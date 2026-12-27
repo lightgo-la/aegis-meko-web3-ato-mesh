@@ -22,12 +22,12 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 
 ---
 
-## 2. Architecture: 5 Agents, 2 Governed Datapacks, 2-Tier Gate
-- **2-Tier Cognitive Gate**: Benign baseline traffic (`99.15%`) stays on the local Rust + Postgres fast path; only anomalous events (`score >= 18`) enter Meko & LLM reasoning.
-- **4 Specialized Detection Agents + 1 AI Security Copilot**: `login_agent`, `device_agent`, `support_agent`, `transaction_agent`, plus `analyst_copilot_agent`.
-- **Datapack A (`web3-risk-signals`)**: Cross-channel risk signals (`memory_add`, `context_search`, `memory_get_all`) and epoch-scoped `[FP-CLEARED]` guardrails.
-- **Datapack B (`web3-confirmed-patterns`)**: Web3 ATO Playbook KB + promoted IOC signatures (`knowledgebase_search`, `memory_promote`).
-- **PostgreSQL In-Context SQL**: Cross-account `/24` IP subnet velocity, spoofed extension spread, and live `account_status` locks.
+## 2. Architecture: 5 Agents, 2 Governed Datapacks, 3-Tier Neuro-Symbolic Gate
+- **3-Tier Neuro-Symbolic Pipeline**:
+  - **Tier 1 (Deterministic Fast Gate)**: Benign baseline traffic (`99.15%`) exits on the local Rust fast path with zero memory pollution.
+  - **Tier 2 (Meko Dual-Datapacks + Postgres In-Context SQL)**: Correlates `web3-risk-signals`, `web3-confirmed-patterns`, and live SQL (`/24` subnet, CRX digest & extension velocity, `account_status` locks).
+  - **Tier 3 (Grey-Zone LLM Adjudication)**: Borderline signals (`24..85` band) invoke structured JSON LLM reasoning bounded by hard anti-poisoning floors.
+- **4 Specialized Detection Agents + Native EVM/Permit2 Decoder + 1 AI Copilot**: `login_agent`, `device_agent` (CRX SHA-256 & permission hooks), `support_agent`, `transaction_agent` (ABI selectors + EIP-712 `PermitSingle`/`PermitBatch`), and `analyst_copilot_agent`.
 
 ---
 
@@ -45,7 +45,7 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 - **Knowledge**: Hybrid semantic + exact IOC playbook search (`knowledgebase_search`)
 - **Learning**: Auto-promotion (`memory_promote`) + `selflearning_status` + live `selflearning_verify`
 - **Conversations**: Per-agent dialog turns (`conversation_create`, `conversation_add_message`)
-- **Decision Tracing & Countermeasures**: Live `/decision-trace`, `track_token_usage`, **138-char ERC-20 `approve(spender, 0)` revoke calldata**, and **SIEM freeze webhook JSON**
+- **Decision Tracing & Countermeasures**: Live `/decision-trace`, `track_token_usage`, **ERC-20 `approve(spender, 0)`**, **NFT `setApprovalForAll(false)`**, **`Permit2.lockdown` (`0xcc53287f...`) calldata**, and **SIEM freeze webhook JSON**
 - **Artifacts & Multi-Format Export**: One-click **PDF, TXT, CSV, JSON, XML** downloads (`GET /api/export`) and Meko upload (`artifact_put`)
 
 ---
@@ -62,10 +62,11 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 
 ---
 
-## 6. Interactive Live Sandbox & Anti-Poisoning Governance
-- **Live Defense Sandbox Tab**: Inject real-time events into isolated PostgreSQL `live_sandbox_*` tables and live Meko Cloud datapacks.
+## 6. EIP-1193 Pre-Sign RPC Firewall, Live Sandbox & Anti-Poisoning Governance
+- **EIP-1193 Pre-Sign RPC Firewall (`POST /api/web3/intercept`)**: Intercepts `eth_sendTransaction` and `eth_signTypedData_v4` (`Permit2`) pre-signature, decoding raw calldata & returning ready-to-broadcast revocation/lockdown payloads.
+- **Live Defense Sandbox Tab**: Inject real-time CRX SHA-256 tampering & drainer events into isolated PostgreSQL `live_sandbox_*` tables and live Meko Cloud datapacks.
 - **Adaptive Passkey Step-Up**: Challenge ambiguous logins via WebAuthn passkey verification (`POST /api/live/stepup-resolve`), unlocking benign users or escalating failures to `BLOCKED`.
-- **Memory Poisoning Prevention**: Verified `[FP-CLEARED]` guardrails dampen benign travel false positives (`ALLOW`), but hard-malicious IOC checks (`ext_*`, headless automation, `MAX_UINT256` drainers) **cannot be bypassed**.
+- **Memory Poisoning Prevention**: Verified `[FP-CLEARED]` guardrails dampen benign travel false positives (`ALLOW`), but hard-malicious IOC checks (`ext_*`, tampered CRX digests, headless automation, `MAX_UINT256`/`uint128` drainers) **cannot be bypassed**.
 
 ---
 
@@ -73,7 +74,7 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 - **5th Agent (`analyst_copilot_agent`)**: Live natural-language triage across **Claude Haiku 5.5**, **OpenCode Zen**, **OpenAI**, **Gemini**, or **Heuristic** engines, with one-click **HITL Rule Promotion** (`POST /api/assistant/memorize`).
 - **Verification Rigor**:
   - `cargo clippy --all-targets -- -D warnings`: **0 warnings / 0 errors**, **0 unsafe blocks**, **0 prod `.unwrap()`**
-  - Rust Unit + 10,000 Web3/SQL Fuzz QC: **19 / 19 PASS (`0.06s`)**
-  - Frontend TypeScript 10,000 QC: **10,000 / 10,000 PASS**
-  - Live Concurrent HTTP/DB/UI QA: **1,000 / 1,000 PASS (`2.06s`)**
+  - Rust Unit + 20,000 Web3/SQL Fuzz QC: **26 / 26 Suites PASS (`0.13s`)**
+  - Frontend TypeScript 10,000 QC: **10,000 / 10,000 PASS (`< 0.5s`)**
+  - Live Concurrent HTTP/DB/UI + EIP-1193 RPC QA: **1,000 / 1,000 PASS (`1.90s`)**
   - Live Sandbox E2E & Edge CDP Browser E2E (Desktop `1440px` + Mobile `390px`): **PASSED (0 errors)**

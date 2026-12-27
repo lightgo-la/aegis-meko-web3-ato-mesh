@@ -238,41 +238,56 @@ export default function DashboardPage() {
           headers: adminMutationHeaders(),
           body: payload,
         });
+        if (!streamRes.ok && streamRes.status !== 404) {
+          throw new Error(await streamRes.text());
+        }
         if (streamRes.ok && streamRes.body) {
           const reader = streamRes.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
+          const processLine = (ln: string) => {
+            const trimmed = ln.trim();
+            if (!trimmed.startsWith("data:")) return;
+            const rawJson = trimmed.slice(5).trim();
+            if (!rawJson) return;
+            let evt: {
+              type?: string;
+              error?: string;
+            } & Partial<BenchmarkStreamProgress>;
+            try {
+              evt = JSON.parse(rawJson);
+            } catch {
+              return;
+            }
+            if (evt.type === "progress" && evt.mode && evt.processed && evt.total) {
+              setBenchStream({
+                mode: evt.mode,
+                run_id: evt.run_id || "",
+                processed: evt.processed,
+                total: evt.total,
+                caught_early: evt.caught_early || 0,
+                total_attacks: evt.total_attacks || 12,
+                signals_saved: evt.signals_saved || 0,
+              });
+            } else if (evt.type === "error") {
+              throw new Error(evt.error || "Streaming benchmark error");
+            } else if (evt.type === "complete") {
+              completedViaStream = true;
+            }
+          };
           while (true) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done) {
+              buffer += decoder.decode();
+              if (buffer.trim()) {
+                for (const ln of buffer.split("\n")) processLine(ln);
+              }
+              break;
+            }
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() || "";
-            for (const ln of lines) {
-              const trimmed = ln.trim();
-              if (!trimmed.startsWith("data:")) continue;
-              const rawJson = trimmed.slice(5).trim();
-              if (!rawJson) continue;
-              const evt = JSON.parse(rawJson) as {
-                type?: string;
-                error?: string;
-              } & Partial<BenchmarkStreamProgress>;
-              if (evt.type === "progress" && evt.mode && evt.processed && evt.total) {
-                setBenchStream({
-                  mode: evt.mode,
-                  run_id: evt.run_id || "",
-                  processed: evt.processed,
-                  total: evt.total,
-                  caught_early: evt.caught_early || 0,
-                  total_attacks: evt.total_attacks || 12,
-                  signals_saved: evt.signals_saved || 0,
-                });
-              } else if (evt.type === "error") {
-                throw new Error(evt.error || "Streaming benchmark error");
-              } else if (evt.type === "complete") {
-                completedViaStream = true;
-              }
-            }
+            for (const ln of lines) processLine(ln);
           }
         }
       }

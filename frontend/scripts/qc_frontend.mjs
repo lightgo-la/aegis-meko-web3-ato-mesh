@@ -73,7 +73,11 @@ for (let i = 0; i < 10000; i++) {
     const patBoost = hasPat ? 48 : 0;
     const hasPg = rand() < 0.4;
     const pgBoost = hasPg ? 12 : 0;
-    const totalScore = Math.min(100, baseRaw + crossBoost + patBoost + pgBoost);
+    const greyDelta = rand() < 0.35 ? Math.floor(rand() * 41) - 15 : 0;
+    const totalScore = Math.max(
+      0,
+      Math.min(100, baseRaw + crossBoost + patBoost + pgBoost + greyDelta)
+    );
 
     const parts = [];
     if (baseRaw > 0) parts.push(`Base anomaly (${baseRaw})`);
@@ -91,10 +95,20 @@ for (let i = 0; i < 10000; i++) {
     if (hasPg) {
       parts.push(`Postgres SQL context: cross-account velocity (subnet_users=3, ext_users=2) +${pgBoost}`);
     }
-    if (rand() < 0.5) {
-      parts[parts.length - 1] =
-        (parts[parts.length - 1] || "Clean") +
-        " — Claude Analyst: Concise explanation with pipes | inside text.";
+    if (greyDelta !== 0) {
+      const sign = greyDelta > 0 ? `+${greyDelta}` : `${greyDelta}`;
+      parts.push(`Neuro-symbolic grey-zone adjudication (${sign})`);
+    }
+    const analystLabels = ["Claude", "OpenCode", "OpenAI", "Gemini", "AI"];
+    const chosenAnalyst = analystLabels[i % analystLabels.length];
+    const hasAnalyst = rand() < 0.5;
+    if (hasAnalyst) {
+      if (parts.length === 0) {
+        parts.push(`${chosenAnalyst} Analyst: Concise explanation with pipes | inside text.`);
+      } else {
+        parts[parts.length - 1] +=
+          ` — ${chosenAnalyst} Analyst: Concise explanation with pipes | inside text.`;
+      }
     }
 
     const reason = parts.join(" | ");
@@ -115,15 +129,32 @@ for (let i = 0; i < 10000; i++) {
       bd.mekoPatternBoost +
       bd.postgresVelocityBoost;
 
-    if (barSum > 100.01) {
-      throw new Error(`Score bar overflow: sum=${barSum} > 100 (total=${totalScore}, reason=${reason})`);
+    if (barSum > 100.01 || barSum < -0.01) {
+      throw new Error(`Score bar out of bounds: sum=${barSum} (total=${totalScore}, reason=${reason})`);
+    }
+    if (
+      bd.barBasePct < 0 ||
+      bd.barCrossPct < 0 ||
+      bd.barPatternPct < 0 ||
+      bd.barPgPct < 0
+    ) {
+      throw new Error(`Negative bar segment in breakdown: ${JSON.stringify(bd)}`);
+    }
+    if (pgBoost === 0 && bd.postgresVelocityBoost !== 0) {
+      throw new Error(`Phantom Postgres boost ${bd.postgresVelocityBoost} when pgBoost=0`);
+    }
+    if (crossBoost === 0 && bd.mekoCrossChannelBoost !== 0) {
+      throw new Error(`Phantom cross-channel boost ${bd.mekoCrossChannelBoost} when crossBoost=0`);
+    }
+    if (patBoost === 0 && bd.mekoPatternBoost !== 0) {
+      throw new Error(`Phantom pattern boost ${bd.mekoPatternBoost} when patBoost=0`);
     }
     if (baseRaw >= 20 && totalScore === 100 && bd.baseChannelScore <= 0) {
       throw new Error(`Base channel score collapsed to 0 when capped at 100 (baseRaw=${baseRaw}, boosts=${crossBoost + patBoost + pgBoost})`);
     }
 
     const sp = splitReasonAndAnalyst(reason);
-    if (reason.includes(" — Claude Analyst: ") && (!sp.analystNote || !sp.analystNote.includes("inside text."))) {
+    if (hasAnalyst && (!sp.analystNote || !sp.analystNote.includes("inside text."))) {
       throw new Error(`Analyst note truncated on pipe char: ${JSON.stringify(sp)}`);
     }
 

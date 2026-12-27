@@ -153,10 +153,11 @@ INSERT INTO live_sandbox_accounts (
     baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd,
     whitelisted_addresses, account_status
 ) VALUES
-    ('sandbox_01', 'trader_alpha.eth', '0xAa1100000000000000000000000000000000aA11', 'KR', 'Seoul', 'dev_sandbox_alpha_mac', '211.45.12', 420.0, 28500.0, '["0xColdVaultAlpha000000000000000000000001"]'::jsonb, 'NORMAL'),
-    ('sandbox_02', 'vault_beta.eth',   '0xBb2200000000000000000000000000000000bB22', 'US', 'Austin', 'dev_sandbox_beta_win', '76.19.88', 650.0, 54000.0, '["0xColdVaultBeta0000000000000000000000002"]'::jsonb, 'NORMAL'),
-    ('sandbox_03', 'dao_ops.eth',      '0xCc3300000000000000000000000000000000cC33', 'SG', 'Singapore', 'dev_sandbox_dao_linux', '118.200.14', 1100.0, 92000.0, '["0xDaoTreasurySafe000000000000000000000003"]'::jsonb, 'NORMAL')
-ON CONFLICT (user_id) DO NOTHING;
+    ('sandbox_01', 'trader_alpha.eth', '0xAa1100000000000000000000000000000000aA11', 'KR', 'Seoul', 'dev_sandbox_alpha_mac', '211.45.12', 420.0, 28500.0, '["0xColdVaultAlpha000000000000000000000001", "0xC01d000000000000000000000000000000000001"]'::jsonb, 'NORMAL'),
+    ('sandbox_02', 'vault_beta.eth',   '0xBb2200000000000000000000000000000000bB22', 'US', 'Austin', 'dev_sandbox_beta_win', '76.19.88', 650.0, 54000.0, '["0xColdVaultBeta0000000000000000000000002", "0xC01d000000000000000000000000000000000002"]'::jsonb, 'NORMAL'),
+    ('sandbox_03', 'dao_ops.eth',      '0xCc3300000000000000000000000000000000cC33', 'SG', 'Singapore', 'dev_sandbox_dao_linux', '118.200.14', 1100.0, 92000.0, '["0xDaoTreasurySafe000000000000000000000003", "0xDa00000000000000000000000000000000000003"]'::jsonb, 'NORMAL')
+ON CONFLICT (user_id) DO UPDATE SET
+    whitelisted_addresses = EXCLUDED.whitelisted_addresses;
 "#;
 
 pub async fn ensure_schema_ready(db: &PgPool) -> anyhow::Result<()> {

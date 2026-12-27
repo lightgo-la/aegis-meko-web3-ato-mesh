@@ -1714,8 +1714,9 @@ pub async fn evaluate_live_sandbox_event(
         "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts WHERE user_id = $1",
     )
     .bind(target_uid)
-    .fetch_one(db)
-    .await?;
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| anyhow::anyhow!("Unknown sandbox account '{target_uid}'"))?;
 
     let user = UserProfile {
         user_id: acct.user_id.clone(),
@@ -1977,7 +1978,7 @@ pub async fn evaluate_live_sandbox_event(
     let hard_malicious = event_has_hard_malicious_ioc(&ev);
 
     if reasons.is_empty() {
-        reasons.push("Clean baseline activity (2-Tier Fast Path)".to_string());
+        reasons.push("Clean baseline activity (Tier 1 Fast Gate)".to_string());
     }
 
     let (mut final_score, mut decision) = if suspicious {
@@ -2218,6 +2219,211 @@ pub async fn evaluate_live_sandbox_event(
     .await?;
 
     Ok(saved)
+}
+
+pub async fn evaluate_rpc_preflight_dry_run(
+    db: &PgPool,
+    req: LiveEvaluateRequest,
+) -> Result<LiveSandboxEvent> {
+    let t0 = Instant::now();
+    let target_uid = req
+        .user_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("sandbox_01");
+
+    let acct: LiveSandboxAccount = sqlx::query_as(
+        "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts WHERE user_id = $1",
+    )
+    .bind(target_uid)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| anyhow::anyhow!("Unknown sandbox account '{target_uid}'"))?;
+
+    let user = UserProfile {
+        user_id: acct.user_id.clone(),
+        handle: acct.handle.clone(),
+        wallet_address: acct.wallet_address.clone(),
+        home_country: acct.home_country.clone(),
+        home_city: acct.home_city.clone(),
+        baseline_device_hash: acct.baseline_device_hash.clone(),
+        baseline_ip_prefix: acct.baseline_ip_prefix.clone(),
+        avg_tx_usd: acct.avg_tx_usd,
+        account_balance_usd: acct.account_balance_usd,
+        whitelisted_addresses: acct.whitelisted_addresses.clone(),
+        account_status: acct.account_status.clone(),
+    };
+
+    let mut payload_obj = serde_json::Map::new();
+    payload_obj.insert(
+        "passkey_verified".to_string(),
+        json!(req.passkey_verified.unwrap_or(false)),
+    );
+    if let Some(ref cd) = req.calldata {
+        if !cd.trim().is_empty() {
+            payload_obj.insert("calldata".to_string(), json!(cd.trim()));
+        }
+    }
+    if let Some(ref td) = req.eip712_typed_data {
+        payload_obj.insert("eip712_typed_data".to_string(), td.clone());
+    }
+    if let Some(ref crx) = req.crx_sha256 {
+        if !crx.trim().is_empty() {
+            payload_obj.insert("crx_sha256".to_string(), json!(crx.trim()));
+        }
+    }
+
+    let eval_id = format!("dry_{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let mut ev = SecurityEvent {
+        event_id: eval_id.clone(),
+        seq_no: 0,
+        event_time: Utc::now(),
+        user_id: user.user_id.clone(),
+        channel: "transaction".to_string(),
+        event_type: req
+            .event_type
+            .clone()
+            .unwrap_or_else(|| "rpc_dry_run".to_string()),
+        ip_address: req
+            .ip_address
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| format!("{}.10", user.baseline_ip_prefix)),
+        geo_country: req
+            .geo_country
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| user.home_country.clone()),
+        geo_city: req
+            .geo_city
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| user.home_city.clone()),
+        is_tor_vpn: req.is_tor_vpn.unwrap_or(false),
+        device_hash: req
+            .device_hash
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| user.baseline_device_hash.clone()),
+        user_agent: req
+            .user_agent
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Mozilla/5.0 Chrome/131.0".to_string()),
+        wallet_extension: req
+            .wallet_extension
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "MetaMask/12.8.1".to_string()),
+        tx_amount_usd: req.tx_amount_usd,
+        tx_asset: Some("USDC".to_string()),
+        destination_address: req
+            .destination_address
+            .clone()
+            .filter(|s| !s.trim().is_empty()),
+        contract_action: req
+            .contract_action
+            .clone()
+            .filter(|s| !s.trim().is_empty()),
+        support_action: None,
+        raw_payload: Value::Object(payload_obj),
+        scenario_tag: "web3_rpc_dry_run".to_string(),
+        is_attack_ground_truth: false,
+        attack_case_id: None,
+        attack_step_index: None,
+        attack_total_steps: None,
+    };
+
+    let decoded_intent = extract_event_web3_intent(&ev);
+    if let Some(ref intent) = decoded_intent {
+        if ev.destination_address.is_none() {
+            ev.destination_address = intent.spender_or_target.clone();
+        }
+        if ev.contract_action.is_none() {
+            ev.contract_action = Some(intent.method.to_string());
+        }
+    }
+
+    let (base_score, mut reasons, suspicious) = local_channel_assessment(&user, &ev);
+    let pg_ctx = query_sandbox_postgres_context(db, &user, &ev).await;
+    let empty_prior = HashSet::new();
+    let (final_score, decision) = if acct.account_status == "BLOCKED" {
+        reasons.push("Account already locked in PostgreSQL".to_string());
+        (100, "BLOCK")
+    } else if suspicious {
+        apply_score_correlation_and_governance(
+            &CorrelationInput {
+                base_score,
+                pg_ctx: &pg_ctx,
+                matched_prior_channels: &empty_prior,
+                pattern_hit: false,
+                matched_auto_learned: false,
+                fp_guardrail_hit: false,
+                hard_malicious_ioc: event_has_hard_malicious_ioc(&ev),
+            },
+            &mut reasons,
+        )
+    } else {
+        reasons.push("Clean pre-sign RPC preflight".to_string());
+        (0, "ALLOW")
+    };
+
+    let revoke_calldata = if decision != "ALLOW" {
+        decoded_intent
+            .and_then(|i| i.countermeasure_calldata)
+            .or_else(|| build_erc20_revoke_calldata(ev.destination_address.as_deref()))
+    } else {
+        None
+    };
+
+    let final_reason = reasons.join(" | ");
+    let siem_payload = if decision != "ALLOW" {
+        build_siem_alert_payload(
+            &user.user_id,
+            &user.handle,
+            "transaction_agent",
+            final_score,
+            &final_reason,
+            revoke_calldata.as_deref(),
+            &json!([]),
+        )
+    } else {
+        json!({})
+    };
+    let (est_in, est_out) = estimate_event_tokens(&ev, &[], &reasons, false, !suspicious);
+
+    Ok(LiveSandboxEvent {
+        eval_id,
+        seq_no: 0,
+        user_id: user.user_id,
+        handle: user.handle,
+        channel: ev.channel,
+        event_type: ev.event_type,
+        ip_address: ev.ip_address,
+        geo_city: ev.geo_city,
+        geo_country: ev.geo_country,
+        is_tor_vpn: ev.is_tor_vpn,
+        device_hash: ev.device_hash,
+        wallet_extension: ev.wallet_extension,
+        tx_amount_usd: ev.tx_amount_usd,
+        destination_address: ev.destination_address,
+        contract_action: ev.contract_action,
+        passkey_verified: req.passkey_verified.unwrap_or(false),
+        agent_name: "transaction_agent".to_string(),
+        decision: decision.to_string(),
+        risk_score: final_score,
+        reason: final_reason,
+        signal_saved: false,
+        auto_promoted: false,
+        meko_retrievals: json!([]),
+        postgres_context: json!(pg_ctx),
+        revoke_calldata,
+        siem_payload,
+        latency_ms: t0.elapsed().as_millis().max(1) as i32,
+        tokens_used: est_in + est_out,
+        created_at: Utc::now(),
+    })
 }
 
 #[cfg(test)]

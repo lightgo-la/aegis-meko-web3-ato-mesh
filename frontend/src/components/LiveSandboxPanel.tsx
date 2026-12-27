@@ -401,14 +401,8 @@ export function LiveSandboxPanel({
           },
         };
       } else {
-        const safeColdTransferHex =
-          "0xa9059cbb000000000000000000000000daotreasurysafe0000000000000000000000003".replace(
-            /[^0-9a-fA-Fx]/g,
-            "0"
-          );
         const paddedTransfer =
-          `0xa9059cbb${"0".repeat(24)}${"0000000000000000000000000000000000000003"}${"0".repeat(58)}05f5e100`;
-        void safeColdTransferHex;
+          "0xa9059cbb000000000000000000000000da000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000032a9f880";
         body = {
           jsonrpc: "2.0",
           id: 103,
@@ -416,7 +410,7 @@ export function LiveSandboxPanel({
           params: [
             {
               from: "0xCc3300000000000000000000000000000000cC33",
-              to: "0xDaoTreasurySafe000000000000000000000003",
+              to: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
               data: paddedTransfer,
             },
           ],

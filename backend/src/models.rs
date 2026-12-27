@@ -164,6 +164,7 @@ pub struct Web3RpcInterceptRequest {
     pub method: String,
     pub params: Option<Vec<Value>>,
     pub context: Option<Web3RpcFirewallContext>,
+    pub dry_run: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

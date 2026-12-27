@@ -15,13 +15,27 @@ API_BASE = "http://127.0.0.1:8080"
 UI_BASE = "http://127.0.0.1:3000"
 
 
-def http_get_bytes(url: str, timeout: float = 8.0) -> tuple[int, bytes, dict]:
-    req = urllib.request.Request(url, method="GET")
+def http_request_bytes(
+    url: str,
+    method: str = "GET",
+    json_body: dict | None = None,
+    timeout: float = 8.0,
+) -> tuple[int, bytes, dict]:
+    raw_payload = None
+    req_headers = {}
+    if json_body is not None:
+        raw_payload = json.dumps(json_body).encode("utf-8")
+        req_headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=raw_payload, headers=req_headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read(), {k.lower(): v for k, v in r.headers.items()}
     except urllib.error.HTTPError as e:
         return e.code, e.read(), {k.lower(): v for k, v in e.headers.items()}
+
+
+def http_get_bytes(url: str, timeout: float = 8.0) -> tuple[int, bytes, dict]:
+    return http_request_bytes(url, method="GET", json_body=None, timeout=timeout)
 
 
 def http_get(url: str, timeout: float = 8.0) -> tuple[int, str, dict]:
@@ -41,6 +55,16 @@ def run_qa_1000() -> dict:
     decs = json.loads(dec_raw).get("decisions", []) if st_d == 200 else []
     valid_dec_ids = [d["decision_id"] for d in decs] or ["dec_missing"]
 
+    st_ls, ls_raw, _ = http_get(f"{API_BASE}/api/live/state")
+    ls_accounts = json.loads(ls_raw).get("accounts", []) if st_ls == 200 else []
+    normal_acct = next((a for a in ls_accounts if a.get("account_status") == "NORMAL"), None)
+    allow_uid = normal_acct["user_id"] if normal_acct else "sandbox_03"
+    allow_vault_word = {
+        "sandbox_01": "c01d000000000000000000000000000000000001",
+        "sandbox_02": "c01d000000000000000000000000000000000002",
+        "sandbox_03": "da00000000000000000000000000000000000003",
+    }.get(allow_uid, "da00000000000000000000000000000000000003")
+
     scenarios = [
         "benign",
         "benign_travel",
@@ -55,60 +79,148 @@ def run_qa_1000() -> dict:
     edge_limits = [-100, -1, 0, 1, 5, 50, 500, 999999]
     edge_offsets = [-50, -1, 0, 10, 500, 1999, 5000]
 
-    tasks = []
+    tasks: list[tuple[str, str, str, dict | None]] = []
     for i in range(1000):
-        kind = i % 10
-        if kind in (0, 1, 2):
+        kind = i % 12
+        if kind in (0, 1):
             lim = edge_limits[i % len(edge_limits)]
             off = edge_offsets[(i // 3) % len(edge_offsets)]
             atk = "true" if (i % 2 == 0) else "false"
-            tasks.append(("events_boundary", f"{API_BASE}/api/events?limit={lim}&offset={off}&attacks_only={atk}"))
-        elif kind == 3:
+            tasks.append(("events_boundary", "GET", f"{API_BASE}/api/events?limit={lim}&offset={off}&attacks_only={atk}", None))
+        elif kind == 2:
             sc = urllib.parse.quote(scenarios[i % len(scenarios)])
             lim = edge_limits[i % len(edge_limits)]
-            tasks.append(("events_scenario", f"{API_BASE}/api/events?scenario={sc}&limit={lim}"))
-        elif kind == 4:
-            if i % 2 == 0:
-                tasks.append(("overview_invariants", f"{API_BASE}/api/overview"))
+            tasks.append(("events_scenario", "GET", f"{API_BASE}/api/events?scenario={sc}&limit={lim}", None))
+        elif kind == 3:
+            sub = i % 3
+            if sub == 0:
+                tasks.append(("overview_invariants", "GET", f"{API_BASE}/api/overview", None))
+            elif sub == 1:
+                tasks.append(("llm_config_invariants", "GET", f"{API_BASE}/api/llm/config", None))
             else:
-                tasks.append(("llm_config_invariants", f"{API_BASE}/api/llm/config"))
+                tasks.append(("health_and_live_state", "GET", f"{API_BASE}/api/live/state" if i % 2 == 0 else f"{API_BASE}/api/health", None))
+        elif kind == 4:
+            tasks.append(("cases_invariants", "GET", f"{API_BASE}/api/cases", None))
         elif kind == 5:
-            tasks.append(("cases_invariants", f"{API_BASE}/api/cases"))
-        elif kind == 6:
             lim = edge_limits[i % len(edge_limits)]
             flag = "true" if (i % 2 == 0) else "false"
-            tasks.append(("decisions_boundary", f"{API_BASE}/api/runs/{run_id}/decisions?limit={lim}&attacks_or_flagged_only={flag}"))
-        elif kind == 7:
+            tasks.append(("decisions_boundary", "GET", f"{API_BASE}/api/runs/{run_id}/decisions?limit={lim}&attacks_or_flagged_only={flag}", None))
+        elif kind == 6:
             did = rng.choice(valid_dec_ids)
-            tasks.append(("trace_valid", f"{API_BASE}/api/traces/{did}"))
-        elif kind == 8:
+            tasks.append(("trace_valid", "GET", f"{API_BASE}/api/traces/{did}", None))
+        elif kind == 7:
             sub = i % 3
             if sub == 0:
                 bad_id = urllib.parse.quote(rng.choice(["dec_does_not_exist", "dec_' OR 1=1--", "dec_0000"]))
-                tasks.append(("trace_404", f"{API_BASE}/api/traces/{bad_id}"))
+                tasks.append(("trace_404", "GET", f"{API_BASE}/api/traces/{bad_id}", None))
             elif sub == 1:
-                tasks.append(("export_400", f"{API_BASE}/api/export?format=yaml&scope=cases"))
+                tasks.append(("export_400", "GET", f"{API_BASE}/api/export?format=yaml&scope=cases", None))
             else:
                 fmt = ("csv", "json", "xml", "txt", "pdf")[i % 5]
                 scope = ("cases", "decisions", "full")[(i // 5) % 3]
-                tasks.append((f"export_{fmt}", f"{API_BASE}/api/export?format={fmt}&scope={scope}"))
+                tasks.append((f"export_{fmt}", "GET", f"{API_BASE}/api/export?format={fmt}&scope={scope}", None))
+        elif kind == 8:
+            variant = i % 3
+            if variant == 0:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": i,
+                    "dry_run": True,
+                    "method": "eth_sendTransaction",
+                    "params": [{
+                        "from": "0xAa1100000000000000000000000000000000aA11",
+                        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "data": "0x095ea7b3000000000000000000000000deadbeef0000000000000000000000000000d4a100000000000000000000000000000000ffffffffffffffffffffffffffffffff",
+                    }],
+                    "context": {"user_id": "sandbox_01", "is_tor_vpn": True},
+                }
+            elif variant == 1:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": i,
+                    "dry_run": True,
+                    "method": "eth_signTypedData_v4",
+                    "params": [
+                        "0xAa1100000000000000000000000000000000aA11",
+                        {
+                            "domain": {"name": "Permit2", "chainId": 1},
+                            "primaryType": "PermitBatch",
+                            "message": {
+                                "details": [
+                                    {"token": "0x1111111111111111111111111111111111111111", "amount": "50", "expiration": "1750000000"},
+                                    {"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7", "amount": "1461501637330902918203684832716283019655932542975", "expiration": "281474976710655"},
+                                ],
+                                "spender": "0xCafeBabe00000000000000000000000000009999",
+                                "sigDeadline": "281474976710655",
+                            },
+                        },
+                    ],
+                    "context": {"user_id": "sandbox_02"},
+                }
+            else:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": i,
+                    "dry_run": True,
+                    "method": "eth_sendTransaction",
+                    "params": [{
+                        "from": "0xCc3300000000000000000000000000000000cC33",
+                        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "data": f"0xa9059cbb000000000000000000000000{allow_vault_word}0000000000000000000000000000000000000000000000000000000005f5e100",
+                    }],
+                    "context": {"user_id": allow_uid, "tx_amount_usd": 120.0},
+                }
+            kind_label = "rpc_dry_allow" if variant == 2 else "rpc_dry_block"
+            tasks.append((kind_label, "POST", f"{API_BASE}/api/web3/intercept", payload))
+        elif kind == 9:
+            bad_variant = i % 3
+            if bad_variant == 0:
+                payload = {"jsonrpc": "2.0", "id": i, "dry_run": True, "method": "eth_unsupportedMethod", "params": []}
+            elif bad_variant == 1:
+                payload = {"jsonrpc": "2.0", "id": i, "dry_run": True, "method": "eth_sendTransaction", "params": [{"to": "0x1111111111111111111111111111111111111111", "data": "0xZZZZ"}]}
+            else:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": i,
+                    "dry_run": True,
+                    "method": "eth_sendTransaction",
+                    "params": [{"to": "0x1111111111111111111111111111111111111111", "data": "0x"}],
+                    "context": {"user_id": "nonexistent_sandbox_acct"},
+                }
+            tasks.append(("rpc_invalid_400", "POST", f"{API_BASE}/api/web3/intercept", payload))
+        elif kind == 10:
+            v = i % 3
+            if v == 0:
+                tasks.append(("guard_400", "POST", f"{API_BASE}/api/assistant/chat", {"message": "   "}))
+            elif v == 1:
+                tasks.append(("guard_400", "POST", f"{API_BASE}/api/live/stepup-resolve", {"user_id": "  ", "verified": True}))
+            else:
+                tasks.append(("guard_400", "POST", f"{API_BASE}/api/runs/benchmark", {"mode": "unsupported_mode"}))
         else:
-            tasks.append(("frontend_html", f"{UI_BASE}/"))
+            tasks.append(("frontend_html", "GET", f"{UI_BASE}/", None))
 
     passed = 0
     failures = []
 
-    def check_one(idx_task: tuple[int, tuple[str, str]]):
-        idx, (kind, url) = idx_task
-        status, raw_bytes, headers = http_get_bytes(url)
+    def check_one(idx_task: tuple[int, tuple[str, str, str, dict | None]]):
+        idx, (kind, method, url, req_json) = idx_task
+        status, raw_bytes, headers = http_request_bytes(url, method=method, json_body=req_json)
         body = raw_bytes.decode("utf-8", "replace")
         if kind == "trace_404":
             if status != 404:
                 return f"#{idx} [{kind}] expected 404 got {status} ({url})"
             return None
-        if kind == "export_400":
+        if kind in ("export_400", "guard_400"):
+            if status not in (400, 401):
+                return f"#{idx} [{kind}] expected 400/401 got {status} ({url}): {body[:120]}"
+            return None
+        if kind == "rpc_invalid_400":
             if status != 400:
-                return f"#{idx} [{kind}] expected 400 got {status} ({url})"
+                return f"#{idx} [{kind}] expected 400 got {status}: {body[:120]}"
+            js = json.loads(body)
+            err_obj = js.get("error") or {}
+            if err_obj.get("code") != -32602 or "sqlx" in body.lower() or "no rows returned" in body.lower():
+                return f"#{idx} [{kind}] unexpected rpc error payload: {body[:160]}"
             return None
 
         if status != 200:
@@ -171,6 +283,26 @@ def run_qa_1000() -> dict:
         elif kind == "overview_invariants":
             if data.get("total_events") != 2000 or data.get("total_users") != 120:
                 return f"#{idx} [{kind}] unexpected totals: {data.get('total_events')}/{data.get('total_users')}"
+            if "benign_step_up_challenges" not in data:
+                return f"#{idx} [{kind}] missing benign_step_up_challenges in overview"
+        elif kind == "health_and_live_state":
+            if url.endswith("/api/health"):
+                if data.get("status") != "ok" or data.get("postgres_events_count") != 2000:
+                    return f"#{idx} [{kind}] unhealthy payload: {body[:120]}"
+            else:
+                if len(data.get("accounts", [])) < 3:
+                    return f"#{idx} [{kind}] expected >=3 sandbox accounts"
+        elif kind == "rpc_dry_block":
+            if data.get("intercepted") is not True:
+                return f"#{idx} [{kind}] expected intercepted=True: {body[:160]}"
+            err_data = (data.get("error") or {}).get("data") or {}
+            if err_data.get("decision") != "BLOCK" or not err_data.get("revoke_calldata"):
+                return f"#{idx} [{kind}] missing BLOCK or countermeasure calldata: {body[:180]}"
+        elif kind == "rpc_dry_allow":
+            if data.get("intercepted") is not False:
+                return f"#{idx} [{kind}] expected intercepted=False on whitelisted vault: {body[:160]}"
+            if (data.get("result") or {}).get("status") != "ALLOW":
+                return f"#{idx} [{kind}] expected ALLOW status: {body[:160]}"
         elif kind == "llm_config_invariants":
             prov_ids = {p["id"] for p in data.get("providers", [])}
             if not {"anthropic", "opencode", "openai"}.issubset(prov_ids):

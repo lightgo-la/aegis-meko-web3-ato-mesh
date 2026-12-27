@@ -144,9 +144,6 @@ pub async fn assistant_chat(
     State(state): State<Arc<AppState>>,
     Json(req): Json<AssistantChatRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
-        return resp;
-    }
     let t0 = Instant::now();
     let user_msg: String = req.message.trim().chars().take(2000).collect();
     if user_msg.is_empty() {
@@ -155,6 +152,9 @@ pub async fn assistant_chat(
             Json(json!({ "error": "Message must not be empty" })),
         )
             .into_response();
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
+        return resp;
     }
 
     let (msg_case, msg_user, msg_dec, msg_handle) = extract_entities_from_text(&user_msg);
@@ -661,6 +661,9 @@ pub async fn assistant_memorize(
             Json(json!({ "error": "Analyst note must be at least 5 characters" })),
         )
             .into_response();
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
+        return resp;
     }
 
     let use_signals = req

@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -19,8 +19,9 @@ use uuid::Uuid;
 
 use crate::agents::{
     build_erc20_revoke_calldata, build_siem_alert_payload, evaluate_live_sandbox_event,
-    evaluate_with_meko, evaluate_without_meko, extract_event_web3_intent, extract_safe_ip_subnet,
-    init_agent_conversations, AgentConversations, MekoEvalEnv, SandboxEvalDeps,
+    evaluate_rpc_preflight_dry_run, evaluate_with_meko, evaluate_without_meko,
+    extract_event_web3_intent, extract_safe_ip_subnet, init_agent_conversations,
+    AgentConversations, MekoEvalEnv, SandboxEvalDeps,
 };
 use crate::copilot::{assistant_chat, assistant_memorize};
 use crate::export::{
@@ -82,6 +83,7 @@ pub struct AppState {
     pub rate_limiter: StdMutex<VecDeque<Instant>>,
     pub overview_meko_cache: OverviewMekoCache,
     pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
+    pub telemetry_convs: RwLock<Option<(String, String)>>,
     pub sandbox_run_id: RwLock<String>,
     pub sandbox_convs: RwLock<Option<AgentConversations>>,
 }
@@ -216,6 +218,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/live/guardrail", post(teach_live_guardrail))
         .route("/api/live/reset", post(reset_live_sandbox))
         .route("/api/web3/intercept", post(intercept_web3_rpc))
+        .layer(DefaultBodyLimit::max(512 * 1024))
         .with_state(state)
 }
 
@@ -291,31 +294,28 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     )
     .fetch_optional(&state.db);
 
-    let (counts_res, with_res, without_res, (signal_metrics, pattern_metrics)) = tokio::join!(
+    let step_up_fut = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*)
+         FROM agent_decisions d
+         JOIN events e ON e.event_id = d.event_id
+         WHERE d.run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1)
+           AND e.is_attack_ground_truth = FALSE
+           AND d.decision = 'STEP_UP'",
+    )
+    .fetch_one(&state.db);
+
+    let (counts_res, with_res, without_res, step_up_res, (signal_metrics, pattern_metrics)) = tokio::join!(
         counts_fut,
         latest_with_fut,
         latest_without_fut,
+        step_up_fut,
         get_cached_overview_metrics(&state)
     );
 
     let (total_users, total_events, total_attack_events) = counts_res.unwrap_or((0, 0, 0));
     let latest_with = with_res.ok().flatten();
     let latest_without = without_res.ok().flatten();
-
-    let benign_step_up_challenges: i64 = if let Some(ref w) = latest_with {
-        sqlx::query_scalar(
-            "SELECT COUNT(*)
-             FROM agent_decisions d
-             JOIN events e ON e.event_id = d.event_id
-             WHERE d.run_id = $1 AND e.is_attack_ground_truth = FALSE AND d.decision = 'STEP_UP'",
-        )
-        .bind(&w.run_id)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(0)
-    } else {
-        0
-    };
+    let benign_step_up_challenges = step_up_res.unwrap_or(0);
 
     let llm_status = state
         .llm
@@ -443,9 +443,6 @@ async fn test_llm_connection(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
-        return resp;
-    }
     let req = body.map(|b| b.0).unwrap_or_default();
     let guard = state.llm.read().await;
     let (provider, mut model, mut api_key, mut base_url) = guard
@@ -466,6 +463,9 @@ async fn test_llm_connection(
                 }
             }
         }
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
     }
     if let Some(ref raw_key) = req.api_key {
         let trimmed = raw_key.trim();
@@ -492,16 +492,10 @@ async fn test_llm_connection(
     .into_response()
 }
 
-async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    {
-        let cache = state.telemetry_cache.read().await;
-        if let Some((ts, ref cached)) = *cache {
-            if ts.elapsed() < MEKO_CACHE_TTL {
-                return Json(cached.clone()).into_response();
-            }
-        }
+async fn ensure_telemetry_conversations(state: &AppState) -> (Option<String>, Option<String>) {
+    if let Some((ref sc, ref pc)) = *state.telemetry_convs.read().await {
+        return (Some(sc.clone()), Some(pc.clone()));
     }
-
     let (sig_conv, pat_conv) = tokio::join!(
         state.meko.create_conversation(
             &state.meko.signal_datapack_id,
@@ -514,8 +508,24 @@ async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse
             "Pattern Self-Learning Probe",
         )
     );
-    let sig_conv = sig_conv.ok();
-    let pat_conv = pat_conv.ok();
+    let (sc_opt, pc_opt) = (sig_conv.ok(), pat_conv.ok());
+    if let (Some(ref sc), Some(ref pc)) = (&sc_opt, &pc_opt) {
+        *state.telemetry_convs.write().await = Some((sc.clone(), pc.clone()));
+    }
+    (sc_opt, pc_opt)
+}
+
+async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    {
+        let cache = state.telemetry_cache.read().await;
+        if let Some((ts, ref cached)) = *cache {
+            if ts.elapsed() < MEKO_CACHE_TTL {
+                return Json(cached.clone()).into_response();
+            }
+        }
+    }
+
+    let (sig_conv, pat_conv) = ensure_telemetry_conversations(&state).await;
 
     let savings_path = format!(
         "/api/v1/datapacks/{}/token-savings",
@@ -1077,6 +1087,14 @@ async fn run_benchmark(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
+    let mode = req.mode.unwrap_or_else(|| "both".to_string());
+    if !matches!(mode.as_str(), "both" | "with_meko" | "without_meko") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported benchmark mode. Choose both, with_meko, or without_meko." })),
+        )
+            .into_response();
+    }
     let Ok(_bench_guard) = state.benchmark_lock.try_lock() else {
         return (
             StatusCode::CONFLICT,
@@ -1122,7 +1140,6 @@ async fn run_benchmark(
         }
     };
 
-    let mode = req.mode.unwrap_or_else(|| "both".to_string());
     let llm_target = state
         .llm
         .read()
@@ -1190,6 +1207,14 @@ async fn run_benchmark_stream(
 ) -> Response {
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
+    }
+    let req_mode = req.mode.as_deref().unwrap_or("both");
+    if !matches!(req_mode, "both" | "with_meko" | "without_meko") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported benchmark mode. Choose both, with_meko, or without_meko." })),
+        )
+            .into_response();
     }
     let Ok(bench_guard) = state.benchmark_lock.clone().try_lock_owned() else {
         return (
@@ -1307,7 +1332,10 @@ async fn run_benchmark_stream(
 }
 
 async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundle {
-    let (with_res, without_res) = tokio::join!(
+    let need_cases = matches!(scope, ExportScope::Full | ExportScope::Cases);
+    let need_decisions = matches!(scope, ExportScope::Full | ExportScope::Decisions);
+
+    let (with_res, without_res, cases_data, decisions_vec) = tokio::join!(
         sqlx::query_as::<_, BenchmarkRun>(
             "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
         )
@@ -1315,15 +1343,7 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
         sqlx::query_as::<_, BenchmarkRun>(
             "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
         )
-        .fetch_optional(db)
-    );
-    let latest_with = with_res.ok().flatten();
-    let latest_without = without_res.ok().flatten();
-
-    let need_cases = matches!(scope, ExportScope::Full | ExportScope::Cases);
-    let need_decisions = matches!(scope, ExportScope::Full | ExportScope::Decisions);
-
-    let (cases_data, decisions_vec) = tokio::join!(
+        .fetch_optional(db),
         async {
             if !need_cases {
                 return None;
@@ -1334,57 +1354,36 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
                 )
                 .fetch_all(db),
                 sqlx::query_as::<_, UserProfile>("SELECT * FROM users").fetch_all(db),
-                async {
-                    if let Some(ref r) = latest_with {
-                        sqlx::query_as::<_, AgentDecision>(
-                            "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
-                        )
-                        .bind(&r.run_id)
-                        .fetch_all(db)
-                        .await
-                        .unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    }
-                },
-                async {
-                    if let Some(ref r) = latest_without {
-                        sqlx::query_as::<_, AgentDecision>(
-                            "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
-                        )
-                        .bind(&r.run_id)
-                        .fetch_all(db)
-                        .await
-                        .unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    }
-                }
+                sqlx::query_as::<_, AgentDecision>(
+                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                )
+                .fetch_all(db),
+                sqlx::query_as::<_, AgentDecision>(
+                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                )
+                .fetch_all(db)
             );
             Some((
                 atk_res.unwrap_or_default(),
                 users_res.unwrap_or_default(),
-                w_dec_res,
-                wo_dec_res,
+                w_dec_res.unwrap_or_default(),
+                wo_dec_res.unwrap_or_default(),
             ))
         },
         async {
             if !need_decisions {
                 return Vec::new();
             }
-            if let Some(ref r) = latest_with {
-                sqlx::query_as::<_, AgentDecision>(
-                    "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
-                )
-                .bind(&r.run_id)
-                .fetch_all(db)
-                .await
-                .unwrap_or_default()
-            } else {
-                Vec::new()
-            }
+            sqlx::query_as::<_, AgentDecision>(
+                "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1) AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
+            )
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
         }
     );
+    let latest_with = with_res.ok().flatten();
+    let latest_without = without_res.ok().flatten();
 
     let cases_vec = if let Some((attack_events, users, with_decisions, without_decisions)) =
         cases_data
@@ -1695,6 +1694,27 @@ pub struct ExtractedRpcIntent {
     pub destination: Option<String>,
     pub calldata: Option<String>,
     pub eip712_typed_data: Option<Value>,
+    pub inferred_value_usd: Option<f64>,
+}
+
+fn parse_wei_hex_to_est_usd(raw_val: &str) -> Option<f64> {
+    let trimmed = raw_val.trim();
+    let hex = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))?;
+    if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let nz = hex.trim_start_matches('0');
+    if nz.is_empty() {
+        return Some(0.0);
+    }
+    if nz.len() > 30 {
+        return Some(1_000_000_000.0);
+    }
+    let wei = u128::from_str_radix(nz, 16).ok()?;
+    let eth = (wei as f64) / 1e18_f64;
+    Some(((eth * 3200.0) * 100.0).round() / 100.0)
 }
 
 pub fn extract_rpc_firewall_intent(
@@ -1710,13 +1730,30 @@ pub fn extract_rpc_firewall_intent(
             let to_addr = tx_obj
                 .get("to")
                 .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
                 .map(str::to_string);
-            let data_hex = tx_obj
+            let data_raw = tx_obj
                 .get("data")
                 .or_else(|| tx_obj.get("input"))
                 .and_then(|v| v.as_str())
-                .map(str::to_string);
-            let decoded = data_hex.as_deref().and_then(decode_evm_calldata);
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            let (decoded, data_hex) = match data_raw {
+                None | Some("0x") | Some("0X") => (None, None),
+                Some(raw_hex) => {
+                    let dec = decode_evm_calldata(raw_hex)
+                        .ok_or("Invalid hex calldata in transaction data field")?;
+                    (Some(dec), Some(raw_hex.to_string()))
+                }
+            };
+
+            let inferred_value_usd = tx_obj
+                .get("value")
+                .and_then(|v| v.as_str())
+                .and_then(parse_wei_hex_to_est_usd);
+
             let destination = decoded
                 .as_ref()
                 .and_then(|d| d.spender_or_target.clone())
@@ -1726,6 +1763,7 @@ pub fn extract_rpc_firewall_intent(
                 destination,
                 calldata: data_hex,
                 eip712_typed_data: None,
+                inferred_value_usd,
             })
         }
         "eth_signTypedData_v4" | "eth_signTypedData" => {
@@ -1744,6 +1782,7 @@ pub fn extract_rpc_firewall_intent(
                 destination,
                 calldata: None,
                 eip712_typed_data: Some(td_val.clone()),
+                inferred_value_usd: None,
             })
         }
         _ => Err("Unsupported RPC method. Supported: eth_sendTransaction, eth_signTransaction, eth_signTypedData_v4"),
@@ -1754,18 +1793,17 @@ async fn intercept_web3_rpc(
     State(state): State<Arc<AppState>>,
     Json(rpc): Json<Web3RpcInterceptRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
-        return resp;
-    }
     let rpc_id = rpc.id.unwrap_or(json!(1));
     let jsonrpc_ver = rpc.jsonrpc.unwrap_or_else(|| "2.0".to_string());
     let params = rpc.params.unwrap_or_default();
+    let is_dry_run = rpc.dry_run.unwrap_or(false);
 
     let ExtractedRpcIntent {
         decoded: decoded_intent,
         destination: dest_addr,
         calldata,
         eip712_typed_data: eip712_val,
+        inferred_value_usd,
     } = match extract_rpc_firewall_intent(rpc.method.trim(), &params) {
         Ok(parsed) => parsed,
         Err(msg) => {
@@ -1780,6 +1818,12 @@ async fn intercept_web3_rpc(
                 .into_response();
         }
     };
+
+    if !is_dry_run {
+        if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+            return resp;
+        }
+    }
 
     let ctx = rpc.context.unwrap_or(crate::models::Web3RpcFirewallContext {
         user_id: None,
@@ -1806,9 +1850,18 @@ async fn intercept_web3_rpc(
         device_hash: ctx.device_hash,
         user_agent: ctx.user_agent,
         wallet_extension: ctx.wallet_extension,
-        tx_amount_usd: ctx.tx_amount_usd,
+        tx_amount_usd: ctx.tx_amount_usd.or(inferred_value_usd),
         destination_address: dest_addr,
-        contract_action: decoded_intent.as_ref().map(|d| d.method.to_string()),
+        contract_action: decoded_intent
+            .as_ref()
+            .map(|d| d.method.to_string())
+            .or_else(|| {
+                if inferred_value_usd.unwrap_or(0.0) > 0.0 {
+                    Some("NATIVE_ETH_TRANSFER".to_string())
+                } else {
+                    None
+                }
+            }),
         support_action: None,
         passkey_verified: ctx.passkey_verified,
         failed_attempts: None,
@@ -1820,21 +1873,29 @@ async fn intercept_web3_rpc(
         support_ticket_text: None,
     };
 
-    let llm_target = state.llm.read().await.resolve_target(None, None);
-    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
-    let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
-    let deps = SandboxEvalDeps {
-        db: &state.db,
-        llm: &llm_target,
-        meko: &state.meko,
-        http: &state.http,
-        sandbox_run_id: &sandbox_run_id,
-        session_convs: session_convs.as_ref(),
+    let eval_res = if is_dry_run {
+        evaluate_rpc_preflight_dry_run(&state.db, eval_req).await
+    } else {
+        let llm_target = state.llm.read().await.resolve_target(None, None);
+        let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+        let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
+        let deps = SandboxEvalDeps {
+            db: &state.db,
+            llm: &llm_target,
+            meko: &state.meko,
+            http: &state.http,
+            sandbox_run_id: &sandbox_run_id,
+            session_convs: session_convs.as_ref(),
+        };
+        let res = evaluate_live_sandbox_event(&deps, eval_req).await;
+        if res.is_ok() {
+            invalidate_meko_caches(&state).await;
+        }
+        res
     };
 
-    match evaluate_live_sandbox_event(&deps, eval_req).await {
+    match eval_res {
         Ok(ev) => {
-            invalidate_meko_caches(&state).await;
             if ev.decision == "BLOCK" {
                 Json(json!({
                     "jsonrpc": jsonrpc_ver,
@@ -1885,15 +1946,24 @@ async fn intercept_web3_rpc(
                 .into_response()
             }
         }
-        Err(e) => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({
-                "jsonrpc": jsonrpc_ver,
-                "id": rpc_id,
-                "error": { "code": -32603, "message": format!("Firewall evaluation error: {e}") }
-            })),
-        )
-            .into_response(),
+        Err(e) => {
+            tracing::error!("RPC firewall evaluation error: {e}");
+            let raw = e.to_string();
+            let (code, client_msg) = if raw.starts_with("Unknown sandbox account") {
+                (-32602, raw)
+            } else {
+                (-32603, "Firewall evaluation failed".to_string())
+            };
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "error": { "code": code, "message": client_msg }
+                })),
+            )
+                .into_response()
+        }
     }
 }
 
@@ -1901,13 +1971,13 @@ async fn resolve_live_stepup(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LiveStepUpResolveRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
-        return resp;
-    }
     let clean_uid = req.user_id.trim();
     if clean_uid.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Missing user_id" })))
             .into_response();
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
     }
 
     let dev = req

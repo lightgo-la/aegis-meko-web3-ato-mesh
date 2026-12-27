@@ -42,12 +42,10 @@ fn word_is_unlimited_uint(word_hex: &str) -> bool {
     if word_hex.len() != 64 || !word_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return false;
     }
-    let upper_128 = &word_hex[..32];
-    if upper_128.bytes().any(|b| b != b'0') {
+    if word_hex[..40].bytes().any(|b| b != b'0') {
         return true;
     }
-    let lower_160_top = &word_hex[24..36];
-    lower_160_top.eq_ignore_ascii_case("ffffffffffff")
+    word_hex[40..48].eq_ignore_ascii_case("ffffffff")
 }
 
 fn word_is_nonzero(word_hex: &str) -> bool {
@@ -66,18 +64,29 @@ pub fn build_set_approval_for_all_revoke_calldata(operator: Option<&str>) -> Opt
     Some(format!("0xa22cb465{:0>64}{:0>64}", &addr[2..], "0"))
 }
 
-pub fn build_permit2_lockdown_calldata(token: Option<&str>, spender: Option<&str>) -> Option<String> {
+pub fn build_permit2_lockdown_batch_calldata(
+    tokens: &[&str],
+    spender: Option<&str>,
+) -> Option<String> {
     let sp = normalize_evm_address(spender?)?;
-    let tok = token
-        .and_then(normalize_evm_address)
-        .unwrap_or_else(|| "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48".to_string());
-    Some(format!(
-        "0xcc53287f{:0>64}{:0>64}{:0>64}{:0>64}",
-        "20",
-        "1",
-        &tok[2..],
-        &sp[2..]
-    ))
+    let mut normalized_tokens: Vec<String> = Vec::new();
+    for raw_tok in tokens {
+        if let Some(t) = normalize_evm_address(raw_tok) {
+            if !normalized_tokens.contains(&t) {
+                normalized_tokens.push(t);
+            }
+        }
+    }
+    if normalized_tokens.is_empty() {
+        normalized_tokens.push("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48".to_string());
+    }
+
+    let count_hex = format!("{:x}", normalized_tokens.len());
+    let mut out = format!("0xcc53287f{:0>64}{:0>64}", "20", count_hex);
+    for tok in &normalized_tokens {
+        out.push_str(&format!("{:0>64}{:0>64}", &tok[2..], &sp[2..]));
+    }
+    Some(out)
 }
 
 pub fn decode_evm_calldata(raw_hex: &str) -> Option<DecodedWeb3Intent> {
@@ -245,19 +254,35 @@ fn value_looks_unlimited(raw: &str) -> bool {
         return false;
     }
     if let Some(hex) = clean.strip_prefix("0x").or_else(|| clean.strip_prefix("0X")) {
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
         let trimmed_zeros = hex.trim_start_matches('0');
-        return trimmed_zeros.len() >= 33
-            || trimmed_zeros.eq_ignore_ascii_case("ffffffffffffffffffffffffffffffffffffffff");
+        return trimmed_zeros.len() >= 25
+            || (trimmed_zeros.len() == 24
+                && trimmed_zeros[..8].eq_ignore_ascii_case("ffffffff"));
     }
-    clean.len() >= 39
-        || clean.starts_with("1461501637330902918203684832716283019655")
-        || clean.starts_with("1157920892373161954235709850086879078532")
+    if !clean.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let trimmed_zeros = clean.trim_start_matches('0');
+    trimmed_zeros.len() >= 29
 }
 
 fn deadline_looks_unbounded(raw: &str) -> bool {
     let clean = raw.trim();
     if let Some(hex) = clean.strip_prefix("0x").or_else(|| clean.strip_prefix("0X")) {
-        return hex.trim_start_matches('0').len() >= 9;
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
+        let trimmed = hex.trim_start_matches('0');
+        if trimmed.len() > 16 {
+            return true;
+        }
+        return u64::from_str_radix(trimmed, 16).unwrap_or(0) > 4_000_000_000;
+    }
+    if !clean.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
     }
     clean.parse::<u128>().unwrap_or(0) > 4_000_000_000
 }
@@ -300,24 +325,58 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
     let spender = spender_raw.and_then(normalize_evm_address);
 
     let details = message.get("details");
-    let first_batch = message
-        .get("details")
-        .and_then(|d| d.as_array())
-        .and_then(|arr| arr.first());
+    let batch_items = details.and_then(|d| d.as_array());
+    let is_batch = primary.eq_ignore_ascii_case("PermitBatch") || batch_items.is_some();
 
-    let token_addr = details
+    let mut batch_tokens: Vec<String> = Vec::new();
+    let mut any_batch_unlimited = false;
+    let mut any_batch_unbounded_exp = false;
+    let mut representative_amount = String::new();
+
+    if let Some(arr) = batch_items {
+        for item in arr {
+            if let Some(tok) = item
+                .get("token")
+                .and_then(|v| v.as_str())
+                .and_then(normalize_evm_address)
+            {
+                if !batch_tokens.contains(&tok) {
+                    batch_tokens.push(tok);
+                }
+            }
+            let item_amt = item.get("amount").map(json_val_to_str).unwrap_or_default();
+            if value_looks_unlimited(&item_amt) {
+                any_batch_unlimited = true;
+                representative_amount = item_amt;
+            } else if representative_amount.is_empty() && !item_amt.is_empty() {
+                representative_amount = item_amt;
+            }
+            let item_exp = item
+                .get("expiration")
+                .map(json_val_to_str)
+                .unwrap_or_default();
+            if deadline_looks_unbounded(&item_exp) {
+                any_batch_unbounded_exp = true;
+            }
+        }
+    } else if let Some(tok) = details
         .and_then(|d| d.get("token"))
-        .or_else(|| first_batch.and_then(|d| d.get("token")))
         .and_then(|v| v.as_str())
-        .and_then(normalize_evm_address);
+        .and_then(normalize_evm_address)
+    {
+        batch_tokens.push(tok);
+    }
 
-    let amount_str = details
-        .and_then(|d| d.get("amount"))
-        .or_else(|| first_batch.and_then(|d| d.get("amount")))
-        .or_else(|| message.get("value"))
-        .or_else(|| message.get("amount"))
-        .map(json_val_to_str)
-        .unwrap_or_default();
+    let amount_str = if !representative_amount.is_empty() {
+        representative_amount
+    } else {
+        details
+            .and_then(|d| d.get("amount"))
+            .or_else(|| message.get("value"))
+            .or_else(|| message.get("amount"))
+            .map(json_val_to_str)
+            .unwrap_or_default()
+    };
 
     let deadline_str = message
         .get("sigDeadline")
@@ -327,21 +386,22 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         .unwrap_or_default();
 
     let is_permit2 = primary.eq_ignore_ascii_case("PermitSingle")
-        || primary.eq_ignore_ascii_case("PermitBatch")
+        || is_batch
         || domain_name.eq_ignore_ascii_case("Permit2");
     let is_permit = is_permit2 || primary.eq_ignore_ascii_case("Permit");
     if !is_permit && spender.is_none() {
         return None;
     }
 
-    let unlimited = value_looks_unlimited(&amount_str);
-    let unbounded_dl = deadline_looks_unbounded(&deadline_str);
+    let unlimited = any_batch_unlimited || value_looks_unlimited(&amount_str);
+    let unbounded_dl = any_batch_unbounded_exp || deadline_looks_unbounded(&deadline_str);
 
+    let tok_refs: Vec<&str> = batch_tokens.iter().map(String::as_str).collect();
     let (method, cm_kind, cm_calldata) = if is_permit2 {
         (
             "PERMIT2_GASLESS_APPROVAL",
             "PERMIT2_LOCKDOWN",
-            build_permit2_lockdown_calldata(token_addr.as_deref(), spender.as_deref()),
+            build_permit2_lockdown_batch_calldata(&tok_refs, spender.as_deref()),
         )
     } else {
         (
@@ -351,13 +411,19 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         )
     };
 
+    let selector_label = if is_permit2 {
+        if is_batch {
+            "Permit2::PermitBatch".to_string()
+        } else {
+            "Permit2::PermitSingle".to_string()
+        }
+    } else {
+        format!("{domain_name}::{primary}")
+    };
+
     Some(DecodedWeb3Intent {
         protocol: "EIP712_TYPED_DATA",
-        selector: if is_permit2 {
-            "Permit2::PermitSingle".to_string()
-        } else {
-            format!("{domain_name}::{primary}")
-        },
+        selector: selector_label,
         method,
         spender_or_target: spender.clone(),
         raw_amount_hex: if amount_str.is_empty() {
@@ -446,5 +512,77 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .starts_with("0xcc53287f"));
+    }
+
+    #[test]
+    fn catches_uint128_and_permit_batch_decoy_drainers_and_passes_10000_fuzz() {
+        let uint128_max = "0x095ea7b3000000000000000000000000deadbeef0000000000000000000000000000d4a100000000000000000000000000000000ffffffffffffffffffffffffffffffff";
+        let d128 = decode_evm_calldata(uint128_max).expect("uint128 max approve");
+        assert!(d128.is_unlimited_approval);
+        assert_eq!(d128.method, "ERC20_APPROVE_MAX_UINT256");
+
+        let batch_decoy = json!({
+            "domain": { "name": "Permit2", "chainId": 1 },
+            "primaryType": "PermitBatch",
+            "message": {
+                "details": [
+                    {
+                        "token": "0x1111111111111111111111111111111111111111",
+                        "amount": "100",
+                        "expiration": "1750000000"
+                    },
+                    {
+                        "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+                        "amount": "340282366920938463463374607431768211455",
+                        "expiration": "281474976710655"
+                    }
+                ],
+                "spender": "0xCafeBabe00000000000000000000000000009999",
+                "sigDeadline": "1750000000"
+            }
+        });
+        let dbatch = decode_eip712_typed_data(&batch_decoy).expect("valid PermitBatch");
+        assert_eq!(dbatch.selector, "Permit2::PermitBatch");
+        assert!(dbatch.is_unlimited_approval);
+        assert!(dbatch.deadline_unbounded);
+        let lockdown = dbatch.countermeasure_calldata.expect("multi-token lockdown");
+        assert_eq!(lockdown.len(), 2 + 8 + 64 * 6);
+        assert!(lockdown.contains("dac17f958d2ee523a2206206994597c13d831ec7"));
+
+        assert!(!value_looks_unlimited("not_a_number_even_though_longer_than_40_chars_xxxx"));
+        assert!(!value_looks_unlimited("0xZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"));
+
+        let mut seed: u64 = 0xAE61_5EC0_2026;
+        let mut next_u32 = || -> u32 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 32) as u32
+        };
+        let selectors = ["095ea7b3", "a22cb465", "d505accf", "a9059cbb", "23b872dd", "deadbeef"];
+        for i in 0..10_000usize {
+            let sel = selectors[(next_u32() as usize) % selectors.len()];
+            let payload = match i % 5 {
+                0 => format!("0x{sel}"),
+                1 => format!("0x{sel}000"),
+                2 => format!("0x{sel}zzzzzzzz"),
+                3 => format!(
+                    "0x{sel}000000000000000000000000{:040x}{:064x}",
+                    (next_u32() as u64) + 1,
+                    if i % 2 == 0 { u128::MAX } else { 500u128 }
+                ),
+                _ => format!(
+                    "0x{sel}{}",
+                    "f".repeat(256)
+                ),
+            };
+            let res = decode_evm_calldata(&payload);
+            if i % 5 == 1 || i % 5 == 2 {
+                assert!(res.is_none());
+            } else if let Some(d) = res {
+                if let Some(cm) = d.countermeasure_calldata {
+                    assert!(cm.starts_with("0x"));
+                    assert_eq!((cm.len() - 2) % 2, 0);
+                }
+            }
+        }
     }
 }

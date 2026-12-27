@@ -1,4 +1,4 @@
-# 5-Minute Recorded Demo Video Script (`~4:15`, Strictly `< 5:00`)
+# 5-Minute Recorded Demo Video Script (`3m 50s`, Strictly `< 5:00`)
 
 Recorded at 1920x1080 against the live dashboard and backend (`submission/AEGIS_MEKO_Demo_Video.mp4`).
 
@@ -23,9 +23,9 @@ Recorded at 1920x1080 against the live dashboard and backend (`submission/AEGIS_
 - **Narration**: Proves live real-time pre-sign protection, Adaptive WebAuthn Step-Up, Fraud Ring Herd Immunity, and anti-poisoning guardrail enforcement in Meko Cloud + PostgreSQL.
 
 ## Scene 6: Meko Self-Learning Telemetry & AI Security Copilot HITL (`3:15 - 3:55`)
-- **Visual**: `Meko Self-Learning` tab (`2-Tier Cognitive Gate`, `Fraud Ring Herd Immunity Graph`, `6.30M+ Meko Tokens Saved`, live `selflearning_verify`) + slide-over `AI Copilot` drawer answering with Meko + Postgres grounding and `Teach HITL Rule`.
+- **Visual**: `Meko Self-Learning` tab (`3-Tier Neuro-Symbolic Gate`, `Fraud Ring Herd Immunity Graph`, `6.30M+ Meko Tokens Saved`, live `selflearning_verify`) + slide-over `AI Copilot` drawer answering with Meko + Postgres grounding and `Teach HITL Rule`.
 - **Narration**: Highlights all 6 Meko Context Pillars, `2.60x` LLM token savings (`99.15%` noise filtered), and human-in-the-loop collaborative memory promotion.
 
-## Scene 7: Multi-Format Audit Exports, Settings & Verification (`3:55 - 4:25`)
-- **Visual**: `Export Results` menu (`PDF, TXT, CSV, JSON, XML`), `Appearance Settings` (Claude Haiku 5.5 / OpenCode Zen / OpenAI + 20 Gradients), and closing metrics/verification summary (`0` Clippy warnings, `10,000` QC & `1,000` QA 100% PASS).
+## Scene 7: Multi-Format Audit Exports, Settings & Verification (`3:35 - 3:50`)
+- **Visual**: `Export Results` menu (`PDF, TXT, CSV, JSON, XML`), `Appearance Settings` (Claude Haiku 5.5 / OpenCode Zen / OpenAI + 20 Gradients), and closing metrics/verification summary (`0` Clippy warnings, `26/26` Rust suites, `10,000` QC & `1,000` QA 100% PASS).
 - **Narration**: Summarizes enterprise readiness, verification rigor, and closing pitch for Challenge 3.

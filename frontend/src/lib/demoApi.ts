@@ -105,7 +105,10 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "211.45.12",
     avg_tx_usd: 420,
     account_balance_usd: 28500,
-    whitelisted_addresses: ["0xColdVaultAlpha000000000000000000000001"],
+    whitelisted_addresses: [
+      "0xColdVaultAlpha000000000000000000000001",
+      "0xC01d000000000000000000000000000000000001",
+    ],
     account_status: "NORMAL",
   },
   {
@@ -118,7 +121,10 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "76.19.88",
     avg_tx_usd: 650,
     account_balance_usd: 54000,
-    whitelisted_addresses: ["0xColdVaultBeta0000000000000000000000002"],
+    whitelisted_addresses: [
+      "0xColdVaultBeta0000000000000000000000002",
+      "0xC01d000000000000000000000000000000000002",
+    ],
     account_status: "NORMAL",
   },
   {
@@ -131,7 +137,10 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "118.200.14",
     avg_tx_usd: 1100,
     account_balance_usd: 92000,
-    whitelisted_addresses: ["0xDaoTreasurySafe000000000000000000000003"],
+    whitelisted_addresses: [
+      "0xDaoTreasurySafe000000000000000000000003",
+      "0xDa00000000000000000000000000000000000003",
+    ],
     account_status: "NORMAL",
   },
 ];
@@ -206,7 +215,8 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
   const wordAddr = (w: string) =>
     w.length === 64 && !/^0+$/.test(w.slice(24, 64)) ? `0x${w.slice(24, 64).toLowerCase()}` : null;
   const wordUnlimited = (w: string) =>
-    w.length === 64 && (!/^0+$/.test(w.slice(0, 32)) || w.slice(24, 36).toLowerCase() === "ffffffffffff");
+    w.length === 64 &&
+    (!/^0+$/.test(w.slice(0, 40)) || w.slice(40, 48).toLowerCase() === "ffffffff");
 
   if (sel === "095ea7b3" && args.length >= 128) {
     const spender = wordAddr(args.slice(0, 64));
@@ -294,29 +304,72 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   const domain = (obj.domain as Record<string, unknown>) || {};
   const domainName = String(domain.name || "EIP712");
   const msg = (obj.message as Record<string, unknown>) || {};
-  const details = (msg.details as Record<string, unknown>) || {};
+  const rawDetails = msg.details;
+  const batchArr = Array.isArray(rawDetails)
+    ? (rawDetails as Record<string, unknown>[])
+    : null;
+  const details =
+    !batchArr && rawDetails && typeof rawDetails === "object"
+      ? (rawDetails as Record<string, unknown>)
+      : {};
   const spenderRaw = String(msg.spender || msg.operator || "").trim();
   const spender =
     /^0x[0-9a-fA-F]{40}$/.test(spenderRaw) ? spenderRaw.toLowerCase() : null;
-  const tokenRaw = String(details.token || "").trim();
-  const token = /^0x[0-9a-fA-F]{40}$/.test(tokenRaw) ? tokenRaw.toLowerCase() : null;
-  const amtStr = String(details.amount ?? msg.value ?? msg.amount ?? "");
+
+  const looksUnlimVal = (v: string) => {
+    const clean = v.trim();
+    if (!clean) return false;
+    if (clean.startsWith("0x") || clean.startsWith("0X")) {
+      const hex = clean.slice(2);
+      if (!/^[0-9a-fA-F]+$/.test(hex)) return false;
+      const nz = hex.replace(/^0+/, "");
+      return nz.length >= 25 || (nz.length === 24 && /^f{8}/i.test(nz));
+    }
+    if (!/^\d+$/.test(clean)) return false;
+    return clean.replace(/^0+/, "").length >= 29;
+  };
+
+  let token: string | null = null;
+  let amtStr = String(details.amount ?? msg.value ?? msg.amount ?? "");
+  let anyBatchUnlim = false;
+  let anyBatchDl = false;
+
+  if (batchArr) {
+    for (const item of batchArr) {
+      const tRaw = String(item?.token || "").trim();
+      if (!token && /^0x[0-9a-fA-F]{40}$/.test(tRaw)) token = tRaw.toLowerCase();
+      const iAmt = String(item?.amount ?? "");
+      if (looksUnlimVal(iAmt)) {
+        anyBatchUnlim = true;
+        amtStr = iAmt;
+      } else if (!amtStr && iAmt) {
+        amtStr = iAmt;
+      }
+      if (Number(item?.expiration ?? 0) > 4_000_000_000) anyBatchDl = true;
+    }
+  } else {
+    const tokenRaw = String(details.token || "").trim();
+    token = /^0x[0-9a-fA-F]{40}$/.test(tokenRaw) ? tokenRaw.toLowerCase() : null;
+  }
+
   const dlStr = String(msg.sigDeadline ?? msg.deadline ?? details.expiration ?? "");
+  const isBatch = primary.toLowerCase() === "permitbatch" || Boolean(batchArr);
   const isPermit2 =
     primary.toLowerCase() === "permitsingle" ||
-    primary.toLowerCase() === "permitbatch" ||
+    isBatch ||
     domainName.toLowerCase() === "permit2";
   if (!isPermit2 && primary.toLowerCase() !== "permit" && !spender) return null;
 
-  const unlimited =
-    amtStr.length >= 39 ||
-    amtStr.startsWith("1461501637330902918203684832716283019655") ||
-    amtStr.toLowerCase().includes("ffffffffffffffff");
-  const unboundedDl = Number(dlStr) > 4_000_000_000;
+  const unlimited = anyBatchUnlim || looksUnlimVal(amtStr);
+  const unboundedDl = anyBatchDl || Number(dlStr) > 4_000_000_000;
 
   return {
     protocol: "EIP712_TYPED_DATA",
-    selector: isPermit2 ? "Permit2::PermitSingle" : `${domainName}::${primary}`,
+    selector: isPermit2
+      ? isBatch
+        ? "Permit2::PermitBatch"
+        : "Permit2::PermitSingle"
+      : `${domainName}::${primary}`,
     method: isPermit2 ? "PERMIT2_GASLESS_APPROVAL" : "EIP2612_GASLESS_PERMIT",
     spender_or_target: spender,
     raw_amount_hex: amtStr || null,
@@ -523,7 +576,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
     reasons.push("Self-learning: auto-promoted live IOC to web3-confirmed-patterns");
   }
 
-  if (reasons.length === 0) reasons.push("Clean baseline activity (2-Tier Fast Path)");
+  if (reasons.length === 0) reasons.push("Clean baseline activity (Tier 1 Fast Gate)");
 
   const revokeCalldata =
     decision === "BLOCK" || (((action || "").toUpperCase().includes("APPROVE") || (action || "").toUpperCase().includes("PERMIT")) && decision !== "ALLOW")

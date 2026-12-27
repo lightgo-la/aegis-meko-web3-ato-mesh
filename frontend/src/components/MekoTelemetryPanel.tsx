@@ -194,7 +194,7 @@ export function MekoTelemetryPanel({
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
           <div className="border-b border-slate-100 pb-3">
             <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-              2-Tier Cognitive Gate
+              3-Tier Neuro-Symbolic Gate
             </div>
             <h3 className="mt-0.5 text-sm font-bold text-slate-900">
               Noise Filtering &amp; Token Budget
@@ -206,7 +206,7 @@ export function MekoTelemetryPanel({
                 <span className="inline-flex items-center gap-1">
                   <Zap className="h-3.5 w-3.5 text-emerald-600" /> Tier 1: Fast Filter
                 </span>
-                <span className="font-mono">20 tok/evt</span>
+                <span className="font-mono">~20 tok/evt</span>
               </div>
               <p className="mt-1 text-[11px] text-slate-600">
                 Zero Meko writes for 99.15% clean baseline traffic — preserves memory signal-to-noise.
@@ -215,12 +215,23 @@ export function MekoTelemetryPanel({
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
               <div className="flex items-center justify-between font-semibold text-indigo-900">
                 <span className="inline-flex items-center gap-1">
-                  <Layers className="h-3.5 w-3.5 text-indigo-600" /> Tier 2: Deep Meko + AI
+                  <Layers className="h-3.5 w-3.5 text-indigo-600" /> Tier 2: Meko + Postgres SQL
                 </span>
-                <span className="font-mono">~160 tok/evt</span>
+                <span className="font-mono">Dual-Datapack</span>
               </div>
               <p className="mt-1 text-[11px] text-slate-600">
-                Only anomalous probes query Dual-Datapacks, Postgres velocity SQL, and LLM reasoning.
+                Correlates cross-channel risk signals, confirmed KB IOCs, and live subnet/CRX SQL velocity.
+              </p>
+            </div>
+            <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-3">
+              <div className="flex items-center justify-between font-semibold text-violet-900">
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="h-3.5 w-3.5 text-violet-600" /> Tier 3: Grey-Zone AI + Guardrails
+                </span>
+                <span className="font-mono">24..85 band</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Structured JSON LLM adjudication bounded by anti-poisoning floors on hard Web3 IOCs.
               </p>
             </div>
           </div>

@@ -411,18 +411,20 @@ export function splitReasonAndAnalyst(reason: string): {
   analystNote: string | null;
   analystLabel: string | null;
 } {
-  const markers: { marker: string; label: string }[] = [
-    { marker: " — Claude Analyst: ", label: "Claude" },
-    { marker: " — OpenCode Analyst: ", label: "OpenCode" },
-    { marker: " — OpenAI Analyst: ", label: "OpenAI" },
-    { marker: " — Gemini Analyst: ", label: "Gemini" },
-    { marker: " — AI Analyst: ", label: "AI Security" },
+  const trimmedReason = String(reason ?? "").trim();
+  const markers: { prefix: string; label: string }[] = [
+    { prefix: "Claude Analyst: ", label: "Claude" },
+    { prefix: "OpenCode Analyst: ", label: "OpenCode" },
+    { prefix: "OpenAI Analyst: ", label: "OpenAI" },
+    { prefix: "Gemini Analyst: ", label: "Gemini" },
+    { prefix: "AI Analyst: ", label: "AI Security" },
   ];
-  for (const { marker, label } of markers) {
-    const idx = reason.indexOf(marker);
+  for (const { prefix, label } of markers) {
+    const delimited = ` — ${prefix}`;
+    const idx = trimmedReason.indexOf(delimited);
     if (idx !== -1) {
-      const left = reason.slice(0, idx);
-      const right = reason.slice(idx + marker.length).trim();
+      const left = trimmedReason.slice(0, idx);
+      const right = trimmedReason.slice(idx + delimited.length).trim();
       return {
         signals: left
           .split(" | ")
@@ -432,9 +434,17 @@ export function splitReasonAndAnalyst(reason: string): {
         analystLabel: label,
       };
     }
+    if (trimmedReason.startsWith(prefix)) {
+      const right = trimmedReason.slice(prefix.length).trim();
+      return {
+        signals: [],
+        analystNote: right || null,
+        analystLabel: label,
+      };
+    }
   }
   return {
-    signals: reason
+    signals: trimmedReason
       .split(" | ")
       .map((s) => s.trim())
       .filter(Boolean),
@@ -516,13 +526,30 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
   const rawSum = rawBase + rawCrossBoost + rawPatternBoost + rawPgBoost;
   const scale = rawSum > 0 ? clampedTotal / rawSum : 0;
 
-  const barBasePct = Number((rawBase * scale).toFixed(2));
-  const barCrossPct = Number((rawCrossBoost * scale).toFixed(2));
-  const barPatternPct = Number((rawPatternBoost * scale).toFixed(2));
-  const barPgPct = Math.max(
-    0,
-    Number((clampedTotal - barBasePct - barCrossPct - barPatternPct).toFixed(2))
-  );
+  let barBasePct = rawBase > 0 ? Number((rawBase * scale).toFixed(2)) : 0;
+  let barCrossPct =
+    rawCrossBoost > 0 ? Number((rawCrossBoost * scale).toFixed(2)) : 0;
+  let barPatternPct =
+    rawPatternBoost > 0 ? Number((rawPatternBoost * scale).toFixed(2)) : 0;
+  let barPgPct = rawPgBoost > 0 ? Number((rawPgBoost * scale).toFixed(2)) : 0;
+
+  if (rawSum > 0 && clampedTotal > 0) {
+    const roundedSum = Number(
+      (barBasePct + barCrossPct + barPatternPct + barPgPct).toFixed(2)
+    );
+    const diff = Number((clampedTotal - roundedSum).toFixed(2));
+    if (diff !== 0) {
+      if (rawPgBoost > 0) {
+        barPgPct = Math.max(0, Number((barPgPct + diff).toFixed(2)));
+      } else if (rawPatternBoost > 0) {
+        barPatternPct = Math.max(0, Number((barPatternPct + diff).toFixed(2)));
+      } else if (rawCrossBoost > 0) {
+        barCrossPct = Math.max(0, Number((barCrossPct + diff).toFixed(2)));
+      } else {
+        barBasePct = Math.max(0, Number((barBasePct + diff).toFixed(2)));
+      }
+    }
+  }
 
   return {
     baseChannelScore: barBasePct,

@@ -126,6 +126,16 @@ pub fn provider_short_name(provider: &str) -> &'static str {
     }
 }
 
+fn is_disallowed_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, _, _] = ip.octets();
+    ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || ip.is_broadcast()
+        || (a == 100 && (64..=127).contains(&b))
+}
+
 fn is_private_or_metadata_host(host: &str) -> bool {
     let h = host
         .trim_start_matches('[')
@@ -145,13 +155,20 @@ fn is_private_or_metadata_host(host: &str) -> bool {
         return true;
     }
 
-    if let Ok(ip) = h.parse::<std::net::Ipv4Addr>() {
-        let [a, b, _, _] = ip.octets();
-        return ip.is_private()
-            || ip.is_link_local()
-            || ip.is_unspecified()
-            || ip.is_multicast()
-            || (a == 100 && (64..=127).contains(&b));
+    if let Ok(ip4) = h.parse::<std::net::Ipv4Addr>() {
+        return is_disallowed_ipv4(ip4);
+    }
+    if let Ok(ip6) = h.parse::<std::net::Ipv6Addr>() {
+        if ip6.is_loopback() || ip6.is_unspecified() || ip6.is_multicast() {
+            return true;
+        }
+        let seg0 = ip6.segments()[0];
+        if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 {
+            return true;
+        }
+        if let Some(mapped) = ip6.to_ipv4_mapped() {
+            return mapped.is_loopback() || is_disallowed_ipv4(mapped);
+        }
     }
     false
 }

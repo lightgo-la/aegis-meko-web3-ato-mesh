@@ -88,6 +88,7 @@ async fn main() -> anyhow::Result<()> {
         rate_limiter: StdMutex::new(VecDeque::new()),
         overview_meko_cache: RwLock::new(None),
         telemetry_cache: RwLock::new(None),
+        telemetry_convs: RwLock::new(None),
         sandbox_run_id: RwLock::new(format!(
             "sandbox_live_{}",
             &Uuid::new_v4().simple().to_string()[..8]

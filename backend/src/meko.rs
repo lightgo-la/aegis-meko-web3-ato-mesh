@@ -75,13 +75,21 @@ impl MekoClient {
             return Err(anyhow!("Meko MCP {tool_name} returned {status}: {body}"));
         }
 
-        let mut parsed: Value = if let Some(data_line) = body
+        let sse_frames: Vec<&str> = body
             .lines()
-            .find(|l| l.starts_with("data: "))
-            .map(|l| &l[6..])
-        {
-            serde_json::from_str(data_line)
-                .with_context(|| format!("Failed to parse SSE JSON for {tool_name}: {data_line}"))?
+            .filter_map(|l| l.trim().strip_prefix("data:").map(str::trim))
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        let mut parsed: Value = if !sse_frames.is_empty() {
+            let chosen = sse_frames
+                .iter()
+                .rev()
+                .copied()
+                .find(|f| f.contains("\"result\"") || f.contains("\"error\""))
+                .unwrap_or(sse_frames[sse_frames.len() - 1]);
+            serde_json::from_str(chosen)
+                .with_context(|| format!("Failed to parse SSE JSON for {tool_name}: {chosen}"))?
         } else {
             serde_json::from_str(&body)
                 .with_context(|| format!("Failed to parse JSON for {tool_name}: {body}"))?
