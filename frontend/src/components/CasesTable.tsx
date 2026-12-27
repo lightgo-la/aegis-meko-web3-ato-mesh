@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -25,6 +25,7 @@ interface CasesTableProps {
   cases: AttackCaseComparison[];
   decisions: AgentDecision[];
   loading?: boolean;
+  focusCaseRequest?: { caseId: string; nonce: number } | null;
   onInspectVictim: (userId: string) => void;
   onAskAiCase?: (c: AttackCaseComparison) => void;
   onExportStatus?: (msg: string) => void;
@@ -186,6 +187,7 @@ export function CasesTable({
   cases,
   decisions,
   loading = false,
+  focusCaseRequest = null,
   onInspectVictim,
   onAskAiCase,
   onExportStatus,
@@ -195,6 +197,13 @@ export function CasesTable({
   const [query, setQuery] = useState("");
   const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
   const [busyFormat, setBusyFormat] = useState<ExportFormat | null>(null);
+
+  useEffect(() => {
+    if (!focusCaseRequest?.caseId) return;
+    setScenarioFilter("ALL");
+    setQuery("");
+    setExpandedCaseId(focusCaseRequest.caseId);
+  }, [focusCaseRequest]);
 
   const handleCasesExport = async (fmt: ExportFormat) => {
     if (busyFormat) return;

@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Compass,
   Database,
   Info,
   Palette,
+  Play,
   RefreshCw,
   Shield,
   Sparkles,
@@ -73,6 +75,13 @@ export default function DashboardPage() {
   const [copilotTrigger, setCopilotTrigger] = useState<CopilotTriggerRequest | null>(
     null
   );
+  const [activeTourStep, setActiveTourStep] = useState<number>(1);
+  const [focusedCaseRequest, setFocusedCaseRequest] = useState<{
+    caseId: string;
+    nonce: number;
+  } | null>(null);
+  const [sandboxAutoPending, setSandboxAutoPending] = useState(false);
+  const handleAutoDemoConsumed = useCallback(() => setSandboxAutoPending(false), []);
   const hasSelectedTraceRef = useRef(false);
 
   // Hydrate persisted UI/UX gradient & wallpaper settings on client
@@ -280,6 +289,69 @@ export default function DashboardPage() {
       focusDecisionId: trace.decision.decision_id,
       focusUserId: trace.decision.user_id,
     });
+  };
+
+  const handleJudgeTourStep = async (step: number) => {
+    setActiveTourStep(step);
+    if (step === 1) {
+      setIsPlaying(false);
+      setActiveTab("cases");
+      const preferred =
+        cases.find((c) => c.scenario_tag === "ato_fraud_ring") || cases[0];
+      if (preferred) {
+        setFocusedCaseRequest({ caseId: preferred.attack_case_id, nonce: Date.now() });
+        pushStatus(
+          `Step 1/5 — Expanded ${preferred.attack_case_id} (${preferred.victim_handle}): Without Meko missed every channel, Meko caught it ${preferred.steps_earlier_with_meko} steps early.`
+        );
+      }
+    } else if (step === 2) {
+      setActiveTab("replay");
+      const firstBlockIdx = withDecisions.findIndex((d) => d.decision === "BLOCK");
+      if (firstBlockIdx >= 0) {
+        setReplayIndex(Math.max(0, firstBlockIdx - 1));
+      }
+      setIsPlaying(true);
+      pushStatus(
+        "Step 2/5 — Playing 4-Agent Cross-Channel Replay showing live correlation across Login, Device, Support & Tx agents."
+      );
+    } else if (step === 3) {
+      setIsPlaying(false);
+      const target =
+        withDecisions.find(
+          (d) =>
+            d.decision === "BLOCK" &&
+            (d.reason.includes("ring") || d.reason.includes("Auto-Promoted") || d.user_id.includes("ring"))
+        ) ||
+        withDecisions.find((d) => d.decision === "BLOCK") ||
+        withDecisions[0];
+      if (target) {
+        await openTraceForDecision(target.decision_id);
+        pushStatus(
+          `Step 3/5 — Opened 2-Minute Decision Trace (${target.decision_id}): Meko retrieval ledger + executable ERC-20 Revoke calldata.`
+        );
+      } else {
+        setActiveTab("trace");
+      }
+    } else if (step === 4) {
+      setIsPlaying(false);
+      setActiveTab("sandbox");
+      setSandboxAutoPending(true);
+      pushStatus(
+        "Step 4/5 — Auto-running Live 4-Step Herd Immunity sequence: Patient Zero -> Auto-Promote -> Victim B Step-1 Block -> Passkey Allow."
+      );
+    } else if (step === 5) {
+      setIsPlaying(false);
+      setActiveTab("telemetry");
+      setAssistantOpen(true);
+      setCopilotTrigger({
+        id: Date.now(),
+        prompt:
+          "Explain how AEGIS-MEKO achieved 12/12 ATO prevention with 0 false positives using Dual-Datapacks and Self-Learning Herd Immunity.",
+      });
+      pushStatus(
+        "Step 5/5 — Reviewing Meko Dual-Datapack Self-Learning Loop metrics & interactive HITL AI Copilot."
+      );
+    }
   };
 
   const totalUsdSaved = useMemo(
@@ -533,6 +605,48 @@ export default function DashboardPage() {
           )}
         </section>
 
+        {/* 1-Click Guided Judge Walkthrough Bar */}
+        <section
+          aria-label="Judge Guided Walkthrough"
+          className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-white to-sky-50/90 px-4 py-3 shadow-card"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <Compass className="h-4 w-4 shrink-0 text-indigo-600" />
+              <span className="text-xs font-bold text-slate-900">Judge Walkthrough</span>
+              <span className="hidden rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 sm:inline-flex">
+                90-Sec Tour
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 1, label: "1. A/B Proof (12/12)" },
+                { id: 2, label: "2. Animate 4-Agent Replay" },
+                { id: 3, label: "3. 2-Min Trace & Revoke" },
+                { id: 4, label: "4. Auto-Run Live Immunity" },
+                { id: 5, label: "5. Meko Proof & Copilot Brief" },
+              ].map((s) => {
+                const isCurrent = activeTourStep === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleJudgeTourStep(s.id)}
+                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      isCurrent
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "border border-slate-200/90 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-800"
+                    }`}
+                  >
+                    {s.id === 4 && <Play className="h-3 w-3" />}
+                    <span>{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* WAI-ARIA Accessible Segmented Pill Navigation */}
         <div
           role="tablist"
@@ -606,6 +720,7 @@ export default function DashboardPage() {
               cases={cases}
               decisions={withDecisions}
               loading={initialLoading && cases.length === 0}
+              focusCaseRequest={focusedCaseRequest}
               onInspectVictim={openTraceForVictim}
               onAskAiCase={handleAskAiCase}
               onExportStatus={pushStatus}
@@ -652,7 +767,12 @@ export default function DashboardPage() {
           )}
 
           {activeTab === "sandbox" && (
-            <LiveSandboxPanel apiBase={API_BASE} onStatus={pushStatus} />
+            <LiveSandboxPanel
+              apiBase={API_BASE}
+              autoDemoPending={sandboxAutoPending}
+              onAutoDemoConsumed={handleAutoDemoConsumed}
+              onStatus={pushStatus}
+            />
           )}
         </div>
       </main>

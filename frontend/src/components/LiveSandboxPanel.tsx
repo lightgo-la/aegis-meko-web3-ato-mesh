@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Copy,
@@ -25,16 +25,133 @@ import {
 
 interface LiveSandboxPanelProps {
   apiBase: string;
+  autoDemoPending?: boolean;
+  onAutoDemoConsumed?: () => void;
   onStatus: (msg: string) => void;
 }
 
 const DEFAULT_DRAINER_ADDR = "0xCafeBabe00000000000000000000000000009999";
 
-export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
+interface GuidedScenarioDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  label: string;
+  cardClass: string;
+  titleClass: string;
+  subtitleClass: string;
+  payload: Record<string, unknown>;
+}
+
+const GUIDED_SCENARIOS: readonly GuidedScenarioDef[] = [
+  {
+    id: "probe_a",
+    title: "1. Victim A: Tor Probe",
+    subtitle: "Writes risk signal -> STEP_UP",
+    label: "1. Victim A Tor Probe",
+    cardClass: "border-amber-200 bg-amber-50/70 hover:bg-amber-100",
+    titleClass: "text-amber-900",
+    subtitleClass: "text-amber-800",
+    payload: {
+      user_id: "sandbox_01",
+      channel: "login",
+      event_type: "tor_credential_stuffing",
+      ip_address: "91.214.124.42",
+      geo_city: "Bucharest",
+      geo_country: "RO",
+      is_tor_vpn: true,
+      device_hash: "dev_hijack_sandbox_99",
+      wallet_extension: "MetaMask/12.8.1",
+      failed_attempts: 5,
+      scenario_tag: "live_ring_step1",
+    },
+  },
+  {
+    id: "drainer_a",
+    title: "2. Victim A: Drainer Ext",
+    subtitle: "Correlates + Auto-Promotes Pattern",
+    label: "2. Victim A Block & Auto-Promote",
+    cardClass: "border-rose-200 bg-rose-50/70 hover:bg-rose-100",
+    titleClass: "text-rose-900",
+    subtitleClass: "text-rose-800",
+    payload: {
+      user_id: "sandbox_01",
+      channel: "device",
+      event_type: "malicious_wallet_ext_attach",
+      ip_address: "91.214.124.42",
+      geo_city: "Bucharest",
+      geo_country: "RO",
+      is_tor_vpn: true,
+      device_hash: "dev_hijack_sandbox_99",
+      user_agent: "HeadlessChrome/130.0",
+      wallet_extension: "ext_phantom_drainer_v4",
+      destination_address: DEFAULT_DRAINER_ADDR,
+      contract_action: "ERC20_APPROVE_MAX_UINT256",
+      tx_amount_usd: 18500,
+      scenario_tag: "live_ring_step2_promote",
+    },
+  },
+  {
+    id: "immunity_b",
+    title: "3. Victim B: Step-1 Block",
+    subtitle: "Instant Immunity from Victim A",
+    label: "3. Victim B Zero-Day Immunity",
+    cardClass: "border-violet-200 bg-violet-50/70 hover:bg-violet-100",
+    titleClass: "text-violet-900",
+    subtitleClass: "text-violet-800",
+    payload: {
+      user_id: "sandbox_02",
+      channel: "device",
+      event_type: "cross_account_ring_hit",
+      ip_address: "91.214.124.77",
+      geo_city: "Bucharest",
+      geo_country: "RO",
+      is_tor_vpn: true,
+      device_hash: "dev_hijack_sandbox_100",
+      user_agent: "Playwright/1.49",
+      wallet_extension: "ext_phantom_drainer_v4",
+      destination_address: DEFAULT_DRAINER_ADDR,
+      contract_action: "ERC20_APPROVE_MAX_UINT256",
+      tx_amount_usd: 32000,
+      scenario_tag: "live_ring_immunity",
+    },
+  },
+  {
+    id: "travel_passkey",
+    title: "4. Passkey Travel Test",
+    subtitle: "Zero False Positives -> ALLOW",
+    label: "4. Passkey Travel Safeguard",
+    cardClass: "border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100",
+    titleClass: "text-emerald-900",
+    subtitleClass: "text-emerald-800",
+    payload: {
+      user_id: "sandbox_03",
+      channel: "login",
+      event_type: "passkey_travel_login",
+      ip_address: "203.112.44.19",
+      geo_city: "Tokyo",
+      geo_country: "JP",
+      is_tor_vpn: false,
+      device_hash: "dev_sandbox_dao_linux",
+      wallet_extension: "MetaMask/12.8.1",
+      passkey_verified: true,
+      scenario_tag: "live_passkey_benign",
+    },
+  },
+];
+
+export function LiveSandboxPanel({
+  apiBase,
+  autoDemoPending = false,
+  onAutoDemoConsumed,
+  onStatus,
+}: LiveSandboxPanelProps) {
   const [accounts, setAccounts] = useState<LiveSandboxAccount[]>([]);
   const [events, setEvents] = useState<LiveSandboxEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [autoDemoStep, setAutoDemoStep] = useState<number | null>(null);
+  const busyLockRef = useRef(false);
 
   // Interactive Event Form State
   const [userId, setUserId] = useState("sandbox_01");
@@ -72,10 +189,8 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
     loadSandbox();
   }, [loadSandbox]);
 
-  const submitEvaluation = async (payload: Record<string, unknown>, label?: string) => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
+  const evaluateSingle = useCallback(
+    async (payload: Record<string, unknown>, label?: string) => {
       const res = await apiFetch(apiBase, "/api/live/evaluate", {
         method: "POST",
         headers: adminMutationHeaders(),
@@ -90,95 +205,80 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
         }`
       );
       await loadSandbox();
-    } catch (err) {
-      onStatus(`Live sandbox error: ${String(err)}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+      return ev;
+    },
+    [apiBase, loadSandbox, onStatus]
+  );
+
+  const resetSandboxState = useCallback(async () => {
+    const res = await apiFetch(apiBase, "/api/live/reset", {
+      method: "POST",
+      headers: adminMutationHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || "Failed resetting sandbox");
+    await loadSandbox();
+  }, [apiBase, loadSandbox]);
+
+  const runWithLock = useCallback(
+    async (errPrefix: string, action: () => Promise<void>) => {
+      if (busyLockRef.current) return;
+      busyLockRef.current = true;
+      setSubmitting(true);
+      try {
+        await action();
+      } catch (err) {
+        onStatus(`${errPrefix}: ${String(err)}`);
+      } finally {
+        busyLockRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [onStatus]
+  );
+
+  const submitEvaluation = (payload: Record<string, unknown>, label?: string) =>
+    runWithLock("Live sandbox error", async () => {
+      await evaluateSingle(payload, label);
+    });
 
   const handlePresetScenario = async (presetId: string) => {
-    if (presetId === "probe_a") {
-      await submitEvaluation(
-        {
-          user_id: "sandbox_01",
-          channel: "login",
-          event_type: "tor_credential_stuffing",
-          ip_address: "91.214.124.42",
-          geo_city: "Bucharest",
-          geo_country: "RO",
-          is_tor_vpn: true,
-          device_hash: "dev_hijack_sandbox_99",
-          wallet_extension: "MetaMask/12.8.1",
-          failed_attempts: 5,
-          scenario_tag: "live_ring_step1",
-        },
-        "1. Victim A Tor Probe"
-      );
-    } else if (presetId === "drainer_a") {
-      await submitEvaluation(
-        {
-          user_id: "sandbox_01",
-          channel: "device",
-          event_type: "malicious_wallet_ext_attach",
-          ip_address: "91.214.124.42",
-          geo_city: "Bucharest",
-          geo_country: "RO",
-          is_tor_vpn: true,
-          device_hash: "dev_hijack_sandbox_99",
-          user_agent: "HeadlessChrome/130.0",
-          wallet_extension: "ext_phantom_drainer_v4",
-          destination_address: DEFAULT_DRAINER_ADDR,
-          contract_action: "ERC20_APPROVE_MAX_UINT256",
-          tx_amount_usd: 18500,
-          scenario_tag: "live_ring_step2_promote",
-        },
-        "2. Victim A Block & Auto-Promote"
-      );
-    } else if (presetId === "immunity_b") {
-      await submitEvaluation(
-        {
-          user_id: "sandbox_02",
-          channel: "device",
-          event_type: "cross_account_ring_hit",
-          ip_address: "91.214.124.77",
-          geo_city: "Bucharest",
-          geo_country: "RO",
-          is_tor_vpn: true,
-          device_hash: "dev_hijack_sandbox_100",
-          user_agent: "Playwright/1.49",
-          wallet_extension: "ext_phantom_drainer_v4",
-          destination_address: DEFAULT_DRAINER_ADDR,
-          contract_action: "ERC20_APPROVE_MAX_UINT256",
-          tx_amount_usd: 32000,
-          scenario_tag: "live_ring_immunity",
-        },
-        "3. Victim B Zero-Day Immunity"
-      );
-    } else if (presetId === "travel_passkey") {
-      await submitEvaluation(
-        {
-          user_id: "sandbox_03",
-          channel: "login",
-          event_type: "passkey_travel_login",
-          ip_address: "203.112.44.19",
-          geo_city: "Tokyo",
-          geo_country: "JP",
-          is_tor_vpn: false,
-          device_hash: "dev_sandbox_dao_linux",
-          wallet_extension: "MetaMask/12.8.1",
-          passkey_verified: true,
-          scenario_tag: "live_passkey_benign",
-        },
-        "4. Passkey Travel Safeguard"
-      );
-    }
+    const match = GUIDED_SCENARIOS.find((s) => s.id === presetId);
+    if (!match) return;
+    await submitEvaluation(match.payload, match.label);
   };
 
-  const handleStepUpResolve = async (acct: LiveSandboxAccount, verified: boolean) => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
+  const handleRunFullDemo = useCallback(async () => {
+    await runWithLock("Auto-demo error", async () => {
+      try {
+        setAutoDemoStep(0);
+        await resetSandboxState();
+        for (let i = 0; i < GUIDED_SCENARIOS.length; i++) {
+          const scenario = GUIDED_SCENARIOS[i];
+          setAutoDemoStep(i + 1);
+          await evaluateSingle(scenario.payload, scenario.label);
+          if (i < GUIDED_SCENARIOS.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 260));
+          }
+        }
+        onStatus(
+          "Full 4-step cross-account demo finished: Victim A STEP_UP -> Auto-Promote BLOCK -> Victim B Step-1 Immunity -> Passkey ALLOW."
+        );
+      } finally {
+        setAutoDemoStep(null);
+      }
+    });
+  }, [evaluateSingle, onStatus, resetSandboxState, runWithLock]);
+
+  useEffect(() => {
+    if (autoDemoPending) {
+      onAutoDemoConsumed?.();
+      handleRunFullDemo();
+    }
+  }, [autoDemoPending, handleRunFullDemo, onAutoDemoConsumed]);
+
+  const handleStepUpResolve = (acct: LiveSandboxAccount, verified: boolean) =>
+    runWithLock("Step-up error", async () => {
       const res = await apiFetch(apiBase, "/api/live/stepup-resolve", {
         method: "POST",
         headers: adminMutationHeaders(),
@@ -192,17 +292,10 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
       if (!res.ok) throw new Error(data?.error || "Step-up resolution failed");
       onStatus(data.message);
       await loadSandbox();
-    } catch (err) {
-      onStatus(`Step-up error: ${String(err)}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    });
 
-  const handleTeachGuardrail = async (ev: LiveSandboxEvent) => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
+  const handleTeachGuardrail = (ev: LiveSandboxEvent) =>
+    runWithLock("Guardrail failed", async () => {
       const res = await apiFetch(apiBase, "/api/live/guardrail", {
         method: "POST",
         headers: adminMutationHeaders(),
@@ -219,31 +312,13 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
         `Saved [FP-CLEARED] guardrail for ${ev.handle} (${ev.user_id}) — future ambiguous probes attenuate -45 pts!`
       );
       await loadSandbox();
-    } catch (err) {
-      onStatus(`Guardrail failed: ${String(err)}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    });
 
-  const handleReset = async () => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const res = await apiFetch(apiBase, "/api/live/reset", {
-        method: "POST",
-        headers: adminMutationHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed resetting sandbox");
+  const handleReset = () =>
+    runWithLock("Sandbox reset failed", async () => {
+      await resetSandboxState();
       onStatus("Live sandbox accounts reset cleanly to NORMAL.");
-      await loadSandbox();
-    } catch (err) {
-      onStatus(`Sandbox reset failed: ${String(err)}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    });
 
   const copyCalldata = async (id: string, text: string) => {
     try {
@@ -276,14 +351,28 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
               Inject live events, trigger cross-account ring auto-promotion, resolve adaptive WebAuthn Step-Up challenges, and generate executable ERC-20 Revoke calldata.
             </p>
           </div>
-          <button
-            onClick={handleReset}
-            disabled={submitting}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
-            Reset Sandbox
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleRunFullDemo}
+              disabled={submitting}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" />
+              {autoDemoStep !== null
+                ? autoDemoStep === 0
+                  ? "Resetting..."
+                  : `Running Step ${autoDemoStep}/4...`
+                : "Play Full 4-Step Demo"}
+            </button>
+            <button
+              onClick={handleReset}
+              disabled={submitting}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
+              Reset Sandbox
+            </button>
+          </div>
         </div>
 
         {/* 3 Live Sandbox Account Cards */}
@@ -368,50 +457,35 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
 
         {/* 1-Click Cross-Account Immunity Walkthrough Buttons */}
         <div className="mt-4 border-t border-slate-100 pt-4">
-          <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-            Guided Live Scenarios (Test Sequential Cross-Account Immunity)
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Guided Live Scenarios (1-Click Auto-Sequence or Individual Steps)
+            </span>
+            {autoDemoStep !== null && (
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                Executing Step {Math.max(1, autoDemoStep)} of {GUIDED_SCENARIOS.length}
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <button
-              disabled={submitting}
-              onClick={() => handlePresetScenario("probe_a")}
-              className="flex min-h-[44px] flex-col items-start rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-left transition hover:bg-amber-100 disabled:opacity-50"
-            >
-              <span className="text-xs font-bold text-amber-900">1. Victim A: Tor Probe</span>
-              <span className="mt-0.5 text-[11px] text-amber-800">
-                Writes risk signal -&gt; STEP_UP
-              </span>
-            </button>
-            <button
-              disabled={submitting}
-              onClick={() => handlePresetScenario("drainer_a")}
-              className="flex min-h-[44px] flex-col items-start rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-left transition hover:bg-rose-100 disabled:opacity-50"
-            >
-              <span className="text-xs font-bold text-rose-900">2. Victim A: Drainer Ext</span>
-              <span className="mt-0.5 text-[11px] text-rose-800">
-                Correlates + Auto-Promotes Pattern
-              </span>
-            </button>
-            <button
-              disabled={submitting}
-              onClick={() => handlePresetScenario("immunity_b")}
-              className="flex min-h-[44px] flex-col items-start rounded-xl border border-violet-200 bg-violet-50/70 p-3 text-left transition hover:bg-violet-100 disabled:opacity-50"
-            >
-              <span className="text-xs font-bold text-violet-900">3. Victim B: Step-1 Block</span>
-              <span className="mt-0.5 text-[11px] text-violet-800">
-                Instant Immunity from Victim A
-              </span>
-            </button>
-            <button
-              disabled={submitting}
-              onClick={() => handlePresetScenario("travel_passkey")}
-              className="flex min-h-[44px] flex-col items-start rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-left transition hover:bg-emerald-100 disabled:opacity-50"
-            >
-              <span className="text-xs font-bold text-emerald-900">4. Passkey Travel Test</span>
-              <span className="mt-0.5 text-[11px] text-emerald-800">
-                Zero False Positives -&gt; ALLOW
-              </span>
-            </button>
+            {GUIDED_SCENARIOS.map((s, idx) => {
+              const isActiveAuto = autoDemoStep === idx + 1;
+              return (
+                <button
+                  key={s.id}
+                  disabled={submitting}
+                  onClick={() => handlePresetScenario(s.id)}
+                  className={`flex min-h-[44px] flex-col items-start rounded-xl border p-3 text-left transition disabled:opacity-50 ${
+                    s.cardClass
+                  } ${isActiveAuto ? "ring-2 ring-indigo-500 ring-offset-1" : ""}`}
+                >
+                  <span className={`text-xs font-bold ${s.titleClass}`}>{s.title}</span>
+                  <span className={`mt-0.5 text-[11px] ${s.subtitleClass}`}>
+                    {s.subtitle}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
