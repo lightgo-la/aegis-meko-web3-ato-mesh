@@ -1,0 +1,28 @@
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+
+# Rust
+target/
+# Keep backend/Cargo.lock tracked for reproducible Docker builds
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Generated data, media binaries & logs
+data/seed.sql
+submission/*.mp4
+*.log
+.DS_Store
+Thumbs.db

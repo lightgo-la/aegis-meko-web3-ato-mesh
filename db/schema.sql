@@ -1,0 +1,147 @@
+-- Web3 ATO Fraud Detection Schema (PostgreSQL / YugabyteDB compatible)
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL,
+    wallet_address TEXT NOT NULL,
+    home_country TEXT NOT NULL,
+    home_city TEXT NOT NULL,
+    baseline_device_hash TEXT NOT NULL,
+    baseline_ip_prefix TEXT NOT NULL,
+    avg_tx_usd DOUBLE PRECISION NOT NULL,
+    account_balance_usd DOUBLE PRECISION NOT NULL,
+    whitelisted_addresses JSONB NOT NULL DEFAULT '[]'::jsonb,
+    account_status TEXT NOT NULL DEFAULT 'NORMAL',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    event_id TEXT PRIMARY KEY,
+    seq_no INTEGER NOT NULL,
+    event_time TIMESTAMPTZ NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(user_id),
+    channel TEXT NOT NULL CHECK (channel IN ('login', 'device', 'support', 'transaction')),
+    event_type TEXT NOT NULL,
+    ip_address TEXT NOT NULL,
+    geo_country TEXT NOT NULL,
+    geo_city TEXT NOT NULL,
+    is_tor_vpn BOOLEAN NOT NULL DEFAULT FALSE,
+    device_hash TEXT NOT NULL,
+    user_agent TEXT NOT NULL,
+    wallet_extension TEXT NOT NULL,
+    tx_amount_usd DOUBLE PRECISION,
+    tx_asset TEXT,
+    destination_address TEXT,
+    contract_action TEXT,
+    support_action TEXT,
+    raw_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    scenario_tag TEXT NOT NULL DEFAULT 'benign',
+    is_attack_ground_truth BOOLEAN NOT NULL DEFAULT FALSE,
+    attack_case_id TEXT,
+    attack_step_index INTEGER,
+    attack_total_steps INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_seq_no ON events(seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_user_time ON events(user_id, event_time);
+CREATE INDEX IF NOT EXISTS idx_events_attack_case ON events(attack_case_id);
+
+CREATE TABLE IF NOT EXISTS benchmark_runs (
+    run_id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL CHECK (mode IN ('with_meko', 'without_meko')),
+    total_events INTEGER NOT NULL DEFAULT 0,
+    total_attacks INTEGER NOT NULL DEFAULT 0,
+    caught_before_takeover INTEGER NOT NULL DEFAULT 0,
+    missed_takeovers INTEGER NOT NULL DEFAULT 0,
+    false_positives INTEGER NOT NULL DEFAULT 0,
+    benign_evaluated INTEGER NOT NULL DEFAULT 0,
+    avg_steps_early DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    avg_latency_ms DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    signals_saved_to_meko INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_decisions (
+    decision_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES benchmark_runs(run_id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK (mode IN ('with_meko', 'without_meko')),
+    event_id TEXT NOT NULL REFERENCES events(event_id),
+    seq_no INTEGER NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(user_id),
+    channel TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('ALLOW', 'STEP_UP', 'BLOCK')),
+    risk_score INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    signal_saved BOOLEAN NOT NULL DEFAULT FALSE,
+    meko_conversation_id TEXT,
+    meko_message_id TEXT,
+    meko_memory_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    meko_retrievals JSONB NOT NULL DEFAULT '[]'::jsonb,
+    postgres_context JSONB NOT NULL DEFAULT '{}'::jsonb,
+    steps_before_takeover INTEGER,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    tokens_used INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_decisions_run_seq ON agent_decisions(run_id, seq_no);
+CREATE INDEX IF NOT EXISTS idx_decisions_user ON agent_decisions(run_id, user_id);
+
+CREATE TABLE IF NOT EXISTS live_sandbox_accounts (
+    user_id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL,
+    wallet_address TEXT NOT NULL,
+    home_country TEXT NOT NULL,
+    home_city TEXT NOT NULL,
+    baseline_device_hash TEXT NOT NULL,
+    baseline_ip_prefix TEXT NOT NULL,
+    avg_tx_usd DOUBLE PRECISION NOT NULL,
+    account_balance_usd DOUBLE PRECISION NOT NULL,
+    whitelisted_addresses JSONB NOT NULL DEFAULT '[]'::jsonb,
+    account_status TEXT NOT NULL DEFAULT 'NORMAL',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS live_sandbox_events (
+    eval_id TEXT PRIMARY KEY,
+    seq_no SERIAL,
+    user_id TEXT NOT NULL REFERENCES live_sandbox_accounts(user_id),
+    handle TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    ip_address TEXT NOT NULL,
+    geo_city TEXT NOT NULL,
+    geo_country TEXT NOT NULL,
+    is_tor_vpn BOOLEAN NOT NULL DEFAULT FALSE,
+    device_hash TEXT NOT NULL,
+    wallet_extension TEXT NOT NULL,
+    tx_amount_usd DOUBLE PRECISION,
+    destination_address TEXT,
+    contract_action TEXT,
+    passkey_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    agent_name TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    risk_score INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    signal_saved BOOLEAN NOT NULL DEFAULT FALSE,
+    auto_promoted BOOLEAN NOT NULL DEFAULT FALSE,
+    meko_retrievals JSONB NOT NULL DEFAULT '[]'::jsonb,
+    postgres_context JSONB NOT NULL DEFAULT '{}'::jsonb,
+    revoke_calldata TEXT,
+    siem_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    tokens_used INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO live_sandbox_accounts (
+    user_id, handle, wallet_address, home_country, home_city,
+    baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd,
+    whitelisted_addresses, account_status
+) VALUES
+    ('sandbox_01', 'trader_alpha.eth', '0xAa1100000000000000000000000000000000aA11', 'KR', 'Seoul', 'dev_sandbox_alpha_mac', '211.45.12', 420.0, 28500.0, '["0xColdVaultAlpha000000000000000000000001"]'::jsonb, 'NORMAL'),
+    ('sandbox_02', 'vault_beta.eth',   '0xBb2200000000000000000000000000000000bB22', 'US', 'Austin', 'dev_sandbox_beta_win', '76.19.88', 650.0, 54000.0, '["0xColdVaultBeta0000000000000000000000002"]'::jsonb, 'NORMAL'),
+    ('sandbox_03', 'dao_ops.eth',      '0xCc3300000000000000000000000000000000cC33', 'SG', 'Singapore', 'dev_sandbox_dao_linux', '118.200.14', 1100.0, 92000.0, '["0xDaoTreasurySafe000000000000000000000003"]'::jsonb, 'NORMAL')
+ON CONFLICT (user_id) DO NOTHING;

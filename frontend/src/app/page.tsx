@@ -1,0 +1,697 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeftRight,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  Info,
+  Palette,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { AiAssistantDrawer } from "@/components/AiAssistantDrawer";
+import { CasesTable } from "@/components/CasesTable";
+import { ExportMenu } from "@/components/ExportMenu";
+import { KpiGrid } from "@/components/KpiGrid";
+import { LiveSandboxPanel } from "@/components/LiveSandboxPanel";
+import { MekoTelemetryPanel } from "@/components/MekoTelemetryPanel";
+import { ReplayMesh } from "@/components/ReplayMesh";
+import { SettingsDrawer } from "@/components/SettingsDrawer";
+import { TraceInspector } from "@/components/TraceInspector";
+import {
+  APPEARANCE_STORAGE_KEY,
+  AppearanceSettings,
+  buildAppearanceBackgroundStyle,
+  cardSurfaceAlpha,
+  DEFAULT_APPEARANCE,
+} from "@/lib/appearance";
+import {
+  adminMutationHeaders,
+  AgentDecision,
+  AttackCaseComparison,
+  CopilotTriggerRequest,
+  formatProviderLabel,
+  MekoTelemetryResponse,
+  OverviewResponse,
+  PublicLlmStatus,
+  StatusNotice,
+  toStatusNotice,
+  TraceDetail,
+} from "@/lib/types";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8080";
+
+export default function DashboardPage() {
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [telemetry, setTelemetry] = useState<MekoTelemetryResponse | null>(null);
+  const [cases, setCases] = useState<AttackCaseComparison[]>([]);
+  const [withDecisions, setWithDecisions] = useState<AgentDecision[]>([]);
+  const [selectedTrace, setSelectedTrace] = useState<TraceDetail | null>(null);
+  const [activeTab, setActiveTab] = useState<
+    "cases" | "replay" | "trace" | "telemetry" | "sandbox"
+  >("cases");
+  const [runningBenchmark, setRunningBenchmark] = useState(false);
+  const [benchElapsedSec, setBenchElapsedSec] = useState(0);
+  const [showArchDetails, setShowArchDetails] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<StatusNotice | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [llmStatus, setLlmStatus] = useState<PublicLlmStatus | null>(null);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
+  const [copilotTrigger, setCopilotTrigger] = useState<CopilotTriggerRequest | null>(
+    null
+  );
+  const hasSelectedTraceRef = useRef(false);
+
+  // Hydrate persisted UI/UX gradient & wallpaper settings on client
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<AppearanceSettings>;
+        setAppearance((prev) => ({ ...prev, ...parsed }));
+      }
+    } catch {
+      // Ignore malformed storage entries
+    }
+  }, []);
+
+  // Apply selected gradient, wallpaper texture/image, and surface glass mode live to document.body
+  useEffect(() => {
+    const computed = buildAppearanceBackgroundStyle(appearance);
+    document.body.style.backgroundColor = computed.backgroundColor;
+    document.body.style.backgroundImage = computed.backgroundImage;
+    document.body.style.backgroundSize = computed.backgroundSize;
+    document.body.style.backgroundAttachment = computed.backgroundAttachment;
+    document.body.dataset.cardSurface = appearance.cardSurface;
+    document.body.dataset.customWallpaper = appearance.customWallpaperUrl
+      ? "true"
+      : "false";
+    document.documentElement.style.setProperty(
+      "--aegis-card-alpha",
+      cardSurfaceAlpha(appearance.cardSurface)
+    );
+    try {
+      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearance));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [appearance]);
+
+  const pushStatus = useCallback((msg: string | StatusNotice) => {
+    setStatusNotice(toStatusNotice(msg));
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [ovRes, casesRes, telRes, llmRes] = await Promise.all([
+        fetch(`${API_BASE}/api/overview`),
+        fetch(`${API_BASE}/api/cases`),
+        fetch(`${API_BASE}/api/meko/telemetry`),
+        fetch(`${API_BASE}/api/llm/config`),
+      ]);
+      if (telRes.ok) {
+        setTelemetry(await telRes.json());
+      }
+      if (llmRes.ok) {
+        setLlmStatus(await llmRes.json());
+      }
+      if (ovRes.ok) {
+        const ov: OverviewResponse = await ovRes.json();
+        setOverview(ov);
+        if (ov.latest_with_meko?.run_id) {
+          const decRes = await fetch(
+            `${API_BASE}/api/runs/${ov.latest_with_meko.run_id}/decisions?attacks_or_flagged_only=true&limit=500`
+          );
+          if (decRes.ok) {
+            const decData = await decRes.json();
+            const list: AgentDecision[] = decData.decisions || [];
+            setWithDecisions(list);
+            if (list.length > 0 && !hasSelectedTraceRef.current) {
+              const firstBlock =
+                list.find(
+                  (d) =>
+                    d.decision === "BLOCK" && d.reason.includes("Cross-channel signals in Meko")
+                ) ||
+                list.find((d) => d.decision === "BLOCK") ||
+                list[0];
+              const trRes = await fetch(`${API_BASE}/api/traces/${firstBlock.decision_id}`);
+              if (trRes.ok) {
+                hasSelectedTraceRef.current = true;
+                setSelectedTrace(await trRes.json());
+              }
+            }
+          }
+        }
+      }
+      if (casesRes.ok) {
+        const cData = await casesRes.json();
+        setCases(cData.cases || []);
+      }
+    } catch {
+      pushStatus({
+        tone: "error",
+        text: "Backend unreachable at " + API_BASE + ". Start Rust server on port 8080.",
+      });
+    } finally {
+      setInitialLoading(false);
+    }
+  }, [pushStatus]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!runningBenchmark) {
+      setBenchElapsedSec(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setBenchElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [runningBenchmark]);
+
+  const playableCount = useMemo(() => {
+    const clean = withDecisions.filter(
+      (d) => !d.reason.includes("Account locked") && !d.reason.includes("already blocked")
+    );
+    return clean.length > 0 ? clean.length : withDecisions.length;
+  }, [withDecisions]);
+
+  useEffect(() => {
+    if (!isPlaying || playableCount === 0) return;
+    const timer = setInterval(() => {
+      setReplayIndex((prev) => {
+        if (prev + 1 >= playableCount) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 1100);
+    return () => clearInterval(timer);
+  }, [isPlaying, playableCount]);
+
+  const handleRunBenchmark = async (persistentLearning = false) => {
+    setRunningBenchmark(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/runs/benchmark`, {
+        method: "POST",
+        headers: adminMutationHeaders(),
+        body: JSON.stringify({
+          mode: "both",
+          max_events: 2000,
+          persistent_learning: persistentLearning,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      pushStatus({
+        tone: "success",
+        text: persistentLearning
+          ? "Persistent Cross-Session Benchmark complete! Prior promoted immunity patterns carried forward."
+          : "Benchmark complete! Postgres & Meko Cloud Self-Learning metrics updated.",
+      });
+      hasSelectedTraceRef.current = false;
+      setSelectedTrace(null);
+      setReplayIndex(0);
+      await loadAll();
+    } catch (e) {
+      pushStatus({ tone: "error", text: "Benchmark failed: " + String(e) });
+    } finally {
+      setRunningBenchmark(false);
+    }
+  };
+
+  const openTraceForDecision = async (decisionId: string) => {
+    const res = await fetch(`${API_BASE}/api/traces/${decisionId}`);
+    if (res.ok) {
+      hasSelectedTraceRef.current = true;
+      setSelectedTrace(await res.json());
+      setActiveTab("trace");
+    }
+  };
+
+  const openTraceForVictim = async (userId: string) => {
+    const match =
+      withDecisions.find(
+        (d) =>
+          d.user_id === userId &&
+          d.decision === "BLOCK" &&
+          !d.reason.includes("Account locked")
+      ) ||
+      withDecisions.find((d) => d.user_id === userId && d.decision === "BLOCK") ||
+      withDecisions.find((d) => d.user_id === userId);
+    if (match) {
+      await openTraceForDecision(match.decision_id);
+    }
+  };
+
+  const handleAskAiCase = (c: AttackCaseComparison) => {
+    setAssistantOpen(true);
+    setCopilotTrigger({
+      id: Date.now(),
+      prompt: `Explain agent by agent how case ${c.attack_case_id} (victim ${c.victim_handle}) bypassed isolated agents without Meko, yet was intercepted ${c.steps_earlier_with_meko} steps earlier with Meko shared memory + PostgreSQL to protect $${c.at_risk_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}.`,
+      focusCaseId: c.attack_case_id,
+      focusUserId: c.victim_user_id,
+    });
+  };
+
+  const handleAskAiTrace = (trace: TraceDetail) => {
+    setAssistantOpen(true);
+    setCopilotTrigger({
+      id: Date.now(),
+      prompt: `Provide a clear 2-minute audit briefing for decision trace ${trace.decision.decision_id} (${trace.decision.user_id}, verdict: ${trace.decision.decision} ${trace.decision.risk_score}/100), detailing which Meko memories, playbook rules, and PostgreSQL telemetry combined to reach this verdict.`,
+      focusDecisionId: trace.decision.decision_id,
+      focusUserId: trace.decision.user_id,
+    });
+  };
+
+  const totalUsdSaved = useMemo(
+    () => cases.reduce((acc, c) => acc + (c.saved_usd || 0), 0),
+    [cases]
+  );
+
+  const w = overview?.latest_with_meko;
+  const wo = overview?.latest_without_meko;
+
+  const activeLlmProvider =
+    overview?.llm_provider || llmStatus?.active_provider || "anthropic";
+  const activeLlmLabel = formatProviderLabel(activeLlmProvider);
+  const activeLlmModel = overview?.llm_model || llmStatus?.active_model || "";
+
+  const benchStage =
+    benchElapsedSec < 8
+      ? 1
+      : benchElapsedSec < 75
+      ? 2
+      : 3;
+  const benchProgressPct = Math.min(96, Math.round((benchElapsedSec / 115) * 100));
+
+  return (
+    <div className="min-h-screen text-slate-900">
+      {/* Sticky Top Bar on Tablet/Desktop; natural flow on Mobile to preserve screen height */}
+      <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-md md:sticky md:top-0 md:z-30">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:flex-nowrap lg:py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-sm shadow-indigo-500/20">
+              <Shield className="h-4.5 w-4.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+                  AEGIS-MEKO
+                </h1>
+                <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-600/15 sm:inline-flex">
+                  Web3 ATO Mesh
+                </span>
+              </div>
+              <p className="hidden truncate text-[11px] text-slate-600 xl:block">
+                4-Agent Shared Memory · Postgres SQL Velocity · Self-Learning
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Compact Status Capsule keeps header single-row at 1024px+ */}
+            <span
+              title={`${(overview?.total_events ?? 0).toLocaleString()} Events | 2 Meko Datapacks | ${activeLlmLabel}${activeLlmModel ? ` (${activeLlmModel})` : ""}`}
+              className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-medium text-slate-700 md:inline-flex"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <Database className="h-3.5 w-3.5 text-slate-500" />
+              <span>{(overview?.total_events ?? 0).toLocaleString()} Evt</span>
+              <span className="hidden text-slate-300 2xl:inline">|</span>
+              <span className="hidden text-sky-800 2xl:inline">2 Datapacks</span>
+              <span className="text-slate-300">|</span>
+              <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+              <span className="font-semibold text-violet-800">
+                {overview?.llm_enabled ? activeLlmLabel : "Rust + Meko"}
+              </span>
+            </span>
+            <button
+              onClick={() => handleRunBenchmark(false)}
+              disabled={runningBenchmark}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-600/15 transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 disabled:opacity-50 md:min-h-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${runningBenchmark ? "animate-spin" : ""}`} />
+              <span>
+                {runningBenchmark
+                  ? `Running (${benchElapsedSec}s)...`
+                  : "Run A/B Benchmark"}
+              </span>
+            </button>
+            <ExportMenu apiBase={API_BASE} disabled={!w} onStatus={pushStatus} />
+            <button
+              onClick={() => setAssistantOpen((v) => !v)}
+              aria-label="Open AI Copilot"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-violet-200 bg-gradient-to-r from-indigo-50 to-violet-50 px-3 py-2 text-xs font-bold text-indigo-800 shadow-sm transition hover:border-violet-300 hover:from-indigo-100 hover:to-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 md:min-h-0"
+            >
+              <Bot className="h-3.5 w-3.5 text-violet-600" />
+              AI Copilot
+            </button>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Appearance Settings"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:min-h-0"
+            >
+              <Palette className="h-3.5 w-3.5 text-indigo-600" />
+              Settings
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+        {/* Multi-Stage Live Benchmark Progress Tracker */}
+        {runningBenchmark && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-elevated"
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-indigo-900">
+                Executing 2,000-Event Live A/B Evaluation ({benchElapsedSec}s elapsed)
+              </span>
+              <span className="font-mono font-semibold text-indigo-600">
+                ~{benchProgressPct}%
+              </span>
+            </div>
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-sky-500 to-emerald-500 transition-all duration-700"
+                style={{ width: `${Math.max(6, benchProgressPct)}%` }}
+              />
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+              <div
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  benchStage === 1
+                    ? "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200"
+                    : "bg-emerald-50 text-emerald-800"
+                }`}
+              >
+                1. Isolated Baseline (2,000 events) {benchStage > 1 ? "✓" : "…"}
+              </div>
+              <div
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  benchStage === 2
+                    ? "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200"
+                    : benchStage > 2
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-slate-50 text-slate-500"
+                }`}
+              >
+                2. Meko Dual-Datapack + Postgres SQL Correlation {benchStage > 2 ? "✓" : ""}
+              </div>
+              <div
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  benchStage === 3
+                    ? "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200"
+                    : "bg-slate-50 text-slate-500"
+                }`}
+              >
+                3. {activeLlmLabel} Analyst Briefs &amp; Traces
+              </div>
+            </div>
+          </div>
+        )}
+
+        {statusNotice && (
+          <div
+            role={statusNotice.tone === "error" ? "alert" : "status"}
+            aria-live={statusNotice.tone === "error" ? "assertive" : "polite"}
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-sm ${
+              statusNotice.tone === "error"
+                ? "border-rose-300 bg-rose-50/90 text-rose-900"
+                : statusNotice.tone === "success"
+                ? "border-emerald-200 bg-emerald-50/90 text-emerald-900"
+                : "border-indigo-200 bg-indigo-50/80 text-indigo-900"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              {statusNotice.tone === "error" ? (
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              ) : statusNotice.tone === "success" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <Info className="h-4 w-4 shrink-0 text-indigo-600" />
+              )}
+              <span>{statusNotice.text}</span>
+            </span>
+            <button
+              onClick={() => setStatusNotice(null)}
+              aria-label="Dismiss notification"
+              className="rounded-md p-1.5 text-slate-500 transition hover:bg-white/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Top KPI Cards */}
+        <KpiGrid
+          withMeko={w}
+          withoutMeko={wo}
+          totalUsdSaved={totalUsdSaved}
+          loading={initialLoading && !w}
+        />
+
+        {/* Slim Visual Pipeline Bar (Collapsible Details) */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Pipeline:
+              </span>
+              <span className="rounded-lg border border-indigo-200/80 bg-indigo-50/60 px-2.5 py-1 font-medium text-indigo-800">
+                PostgreSQL SQL Velocity
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-800">
+                Login · Device · Support · Tx Agents
+              </span>
+              <ArrowLeftRight className="h-3.5 w-3.5 text-sky-500" />
+              <span className="rounded-lg border border-sky-200/80 bg-sky-50/60 px-2.5 py-1 font-medium text-sky-800">
+                Datapack A: Risk Signals
+              </span>
+              <span className="text-slate-300">+</span>
+              <span className="rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-2.5 py-1 font-medium text-emerald-800">
+                Datapack B: Self-Learning KB
+              </span>
+            </div>
+
+            <button
+              onClick={() => setShowArchDetails((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+            >
+              {showArchDetails ? "Hide Details" : "How It Works"}
+              {showArchDetails ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
+          {showArchDetails && (
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 text-xs md:grid-cols-3">
+              <div className="rounded-xl bg-slate-50/80 p-3">
+                <strong className="text-indigo-800">1. PostgreSQL In-Context SQL:</strong> Live{" "}
+                <code>/24</code> subnet &amp; malicious extension spread queries +{" "}
+                <code>users.account_status</code> locks.
+              </div>
+              <div className="rounded-xl bg-slate-50/80 p-3">
+                <strong className="text-sky-800">2. Datapack A (web3-risk-signals):</strong>{" "}
+                99.1% benign noise is filtered out; only genuine risk signals are shared across
+                agents.
+              </div>
+              <div className="rounded-xl bg-slate-50/80 p-3">
+                <strong className="text-emerald-800">
+                  3. Datapack B (web3-confirmed-patterns):
+                </strong>{" "}
+                Hybrid search over Fraud Playbook KB + novel fraud rings promoted via{" "}
+                <code>memory_promote</code>.
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* WAI-ARIA Accessible Segmented Pill Navigation */}
+        <div
+          role="tablist"
+          aria-label="AEGIS-MEKO Dashboard Views"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
+        >
+          {(
+            [
+              { id: "cases", label: "ATO Case Comparison", count: cases.length },
+              { id: "replay", label: "4-Agent Signal Replay", count: playableCount },
+              { id: "trace", label: "Decision Trace Audit", count: playableCount },
+              { id: "telemetry", label: "Meko Self-Learning", count: null },
+              { id: "sandbox", label: "Live Sandbox", count: null },
+            ] as const
+          ).map((t, idx, all) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                id={`tab-${t.id}`}
+                role="tab"
+                aria-selected={active}
+                aria-controls={`panel-${t.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setActiveTab(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    const next = all[(idx + 1) % all.length];
+                    setActiveTab(next.id);
+                    document.getElementById(`tab-${next.id}`)?.focus();
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const prev = all[(idx - 1 + all.length) % all.length];
+                    setActiveTab(prev.id);
+                    document.getElementById(`tab-${prev.id}`)?.focus();
+                  }
+                }}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:min-h-0 ${
+                  active
+                    ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>{t.label}</span>
+                {t.count !== null && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] ${
+                      active
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "bg-slate-200/80 text-slate-700"
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active View Tab Panel */}
+        <div
+          role="tabpanel"
+          id={`panel-${activeTab}`}
+          aria-labelledby={`tab-${activeTab}`}
+        >
+          {activeTab === "cases" && (
+            <CasesTable
+              apiBase={API_BASE}
+              cases={cases}
+              decisions={withDecisions}
+              loading={initialLoading && cases.length === 0}
+              onInspectVictim={openTraceForVictim}
+              onAskAiCase={handleAskAiCase}
+              onExportStatus={pushStatus}
+            />
+          )}
+
+          {activeTab === "replay" && (
+            <ReplayMesh
+              decisions={withDecisions}
+              replayIndex={replayIndex}
+              isPlaying={isPlaying}
+              llmProvider={activeLlmProvider}
+              onTogglePlay={() => setIsPlaying((p) => !p)}
+              onPrev={() => setReplayIndex((i) => Math.max(0, i - 1))}
+              onNext={() =>
+                setReplayIndex((i) => Math.min(i + 1, Math.max(0, playableCount - 1)))
+              }
+              onSelectIndex={(idx) => {
+                setIsPlaying(false);
+                setReplayIndex(idx);
+              }}
+              onOpenTrace={openTraceForDecision}
+            />
+          )}
+
+          {activeTab === "trace" && (
+            <TraceInspector
+              decisions={withDecisions}
+              selectedTrace={selectedTrace}
+              llmProvider={activeLlmProvider}
+              onSelectDecision={openTraceForDecision}
+              onAskAiTrace={handleAskAiTrace}
+            />
+          )}
+
+          {activeTab === "telemetry" && (
+            <MekoTelemetryPanel
+              apiBase={API_BASE}
+              telemetry={telemetry}
+              onVerified={loadAll}
+              runningBenchmark={runningBenchmark}
+              onRunPersistentBenchmark={() => handleRunBenchmark(true)}
+            />
+          )}
+
+          {activeTab === "sandbox" && (
+            <LiveSandboxPanel apiBase={API_BASE} onStatus={pushStatus} />
+          )}
+        </div>
+      </main>
+
+      <AiAssistantDrawer
+        apiBase={API_BASE}
+        isOpen={assistantOpen}
+        onOpen={() => setAssistantOpen(true)}
+        onClose={() => setAssistantOpen(false)}
+        selectedTrace={selectedTrace}
+        externalTrigger={copilotTrigger}
+        activeProvider={activeLlmProvider}
+        activeModel={activeLlmModel}
+        onMemorized={(msg) => pushStatus({ tone: "success", text: msg })}
+      />
+
+      <SettingsDrawer
+        apiBase={API_BASE}
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={appearance}
+        onChange={setAppearance}
+        llmStatus={llmStatus}
+        onLlmUpdated={(next) => {
+          setLlmStatus(next);
+          setOverview((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  llm_provider: next.active_provider,
+                  llm_model: next.active_model,
+                  llm_enabled: next.llm_enabled,
+                }
+              : prev
+          );
+          pushStatus({
+            tone: "success",
+            text: `AI engine switched to ${formatProviderLabel(next.active_provider)} (${next.active_model}).`,
+          });
+        }}
+      />
+    </div>
+  );
+}

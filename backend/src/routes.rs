@@ -1,0 +1,1895 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::extract::{Path, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64_encode_helper::encode_base64;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::{PgPool, Postgres, QueryBuilder};
+use tokio::sync::{Mutex, RwLock};
+use uuid::Uuid;
+
+use crate::agents::{
+    build_erc20_revoke_calldata, build_siem_alert_payload, evaluate_live_sandbox_event,
+    evaluate_with_meko, evaluate_without_meko, extract_safe_ip_subnet, init_agent_conversations,
+    MekoEvalEnv,
+};
+use crate::copilot::{assistant_chat, assistant_memorize};
+use crate::export::{
+    render_export, AuditExportBundle, ExportFormat, ExportScope, ExportSummary,
+};
+use crate::llm::{
+    default_model_for, normalize_provider_id, ping_provider, validate_base_url_with_policy,
+    RuntimeLlmState,
+};
+use crate::meko::{MekoClient, MemoryWriteRequest};
+use crate::models::{
+    AgentDecision, AttackCaseComparison, BenchmarkRun, LiveEvaluateRequest, LiveGuardrailRequest,
+    LiveSandboxAccount, LiveSandboxEvent, LiveStepUpResolveRequest, RunBenchmarkRequest,
+    SecurityEvent, UserProfile,
+};
+
+mod base64_encode_helper {
+    pub fn encode_base64(input: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+        for chunk in input.chunks(3) {
+            let b0 = chunk[0] as u32;
+            let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+            let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            if chunk.len() > 1 {
+                out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+            } else {
+                out.push('=');
+            }
+            if chunk.len() > 2 {
+                out.push(TABLE[(n & 0x3f) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+        out
+    }
+}
+
+const MEKO_CACHE_TTL: Duration = Duration::from_secs(20);
+const MAX_EXPENSIVE_RPM: usize = 60;
+
+pub type CachedMekoMetricPair = (Option<Value>, Option<Value>);
+pub type OverviewMekoCache = RwLock<Option<(Instant, CachedMekoMetricPair)>>;
+
+pub struct AppState {
+    pub db: PgPool,
+    pub llm: RwLock<RuntimeLlmState>,
+    pub meko: MekoClient,
+    pub http: reqwest::Client,
+    pub admin_api_key: String,
+    pub allow_local_llm_endpoints: bool,
+    pub benchmark_lock: Mutex<()>,
+    pub rate_limiter: Mutex<VecDeque<Instant>>,
+    pub overview_meko_cache: OverviewMekoCache,
+    pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
+    pub sandbox_run_id: RwLock<String>,
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub fn require_admin_auth(expected_key: &str, headers: &HeaderMap) -> Option<Response> {
+    if expected_key.is_empty() {
+        return None;
+    }
+    let supplied = headers
+        .get("x-admin-key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .or_else(|| {
+            headers
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.strip_prefix("Bearer "))
+                .map(str::trim)
+        });
+
+    if let Some(tok) = supplied {
+        if constant_time_eq(tok.as_bytes(), expected_key.as_bytes()) {
+            return None;
+        }
+    }
+
+    Some(
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "error": "Admin API key required for this operation (provide X-Admin-Key header)."
+            })),
+        )
+            .into_response(),
+    )
+}
+
+pub async fn check_expensive_rate_limit(
+    limiter: &Mutex<VecDeque<Instant>>,
+    max_per_min: usize,
+) -> Option<Response> {
+    let now = Instant::now();
+    let window = Duration::from_secs(60);
+    let mut guard = limiter.lock().await;
+    while let Some(front) = guard.front() {
+        if now.duration_since(*front) > window {
+            guard.pop_front();
+        } else {
+            break;
+        }
+    }
+    if guard.len() >= max_per_min {
+        return Some(
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "error": "Rate limit exceeded for live LLM/Meko calls. Please retry in a few seconds."
+                })),
+            )
+                .into_response(),
+        );
+    }
+    guard.push_back(now);
+    None
+}
+
+pub async fn invalidate_meko_caches(state: &AppState) {
+    *state.overview_meko_cache.write().await = None;
+    *state.telemetry_cache.write().await = None;
+}
+
+async fn get_cached_overview_metrics(state: &AppState) -> (Option<Value>, Option<Value>) {
+    {
+        let cache = state.overview_meko_cache.read().await;
+        if let Some((ts, ref pair)) = *cache {
+            if ts.elapsed() < MEKO_CACHE_TTL {
+                return pair.clone();
+            }
+        }
+    }
+
+    let sig_path = format!(
+        "/api/v1/datapacks/{}/metrics",
+        state.meko.signal_datapack_id
+    );
+    let pat_path = format!(
+        "/api/v1/datapacks/{}/metrics",
+        state.meko.pattern_datapack_id
+    );
+    let (sig_res, pat_res) = tokio::join!(
+        state.meko.rest_get(&sig_path),
+        state.meko.rest_get(&pat_path)
+    );
+    let pair = (sig_res.ok(), pat_res.ok());
+    *state.overview_meko_cache.write().await = Some((Instant::now(), pair.clone()));
+    pair
+}
+
+pub fn build_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/overview", get(overview))
+        .route("/api/llm/config", get(get_llm_config).post(update_llm_config))
+        .route("/api/llm/test", post(test_llm_connection))
+        .route("/api/meko/telemetry", get(meko_telemetry))
+        .route("/api/meko/selflearning/verify", post(verify_meko_selflearning))
+        .route("/api/events", get(list_events))
+        .route("/api/runs", get(list_runs))
+        .route("/api/runs/benchmark", post(run_benchmark))
+        .route("/api/runs/:run_id/decisions", get(list_decisions))
+        .route("/api/cases", get(compare_cases))
+        .route("/api/traces/:decision_id", get(get_trace_detail))
+        .route("/api/export", get(export_results))
+        .route("/api/artifacts/export", post(export_audit_artifact))
+        .route("/api/assistant/chat", post(assistant_chat))
+        .route("/api/assistant/memorize", post(assistant_memorize))
+        .route("/api/live/state", get(get_live_sandbox_state))
+        .route("/api/live/evaluate", post(evaluate_live_event))
+        .route("/api/live/stepup-resolve", post(resolve_live_stepup))
+        .route("/api/live/guardrail", post(teach_live_guardrail))
+        .route("/api/live/reset", post(reset_live_sandbox))
+        .with_state(state)
+}
+
+#[derive(Deserialize)]
+struct HealthQuery {
+    deep: Option<bool>,
+}
+
+async fn health(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HealthQuery>,
+) -> impl IntoResponse {
+    let db_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM events")
+        .fetch_one(&state.db)
+        .await;
+
+    let Ok(events_count) = db_count else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "status": "unhealthy",
+                "error": "PostgreSQL unavailable",
+            })),
+        )
+            .into_response();
+    };
+
+    if q.deep.unwrap_or(false) {
+        let sig_path = format!(
+            "/api/v1/datapacks/{}/status",
+            state.meko.signal_datapack_id
+        );
+        let pat_path = format!(
+            "/api/v1/datapacks/{}/status",
+            state.meko.pattern_datapack_id
+        );
+        let (meko_sig, meko_pat) =
+            tokio::join!(state.meko.rest_get(&sig_path), state.meko.rest_get(&pat_path));
+        return Json(json!({
+            "status": "ok",
+            "postgres_events_count": events_count,
+            "meko_signal_datapack": meko_sig.ok(),
+            "meko_pattern_datapack": meko_pat.ok(),
+        }))
+        .into_response();
+    }
+
+    Json(json!({
+        "status": "ok",
+        "postgres_events_count": events_count,
+        "admin_auth_required": !state.admin_api_key.is_empty(),
+    }))
+    .into_response()
+}
+
+async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+    let total_events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+    let total_attack_events: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE is_attack_ground_truth = TRUE")
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+
+    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+
+    let latest_without = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+
+    let (signal_metrics, pattern_metrics) = get_cached_overview_metrics(&state).await;
+
+    let llm_status = state
+        .llm
+        .read()
+        .await
+        .to_public_status(!state.admin_api_key.is_empty(), state.allow_local_llm_endpoints);
+
+    Json(json!({
+        "total_users": total_users,
+        "total_events": total_events,
+        "total_attack_events": total_attack_events,
+        "latest_with_meko": latest_with,
+        "latest_without_meko": latest_without,
+        "meko_signal_metrics": signal_metrics,
+        "meko_pattern_metrics": pattern_metrics,
+        "llm_provider": llm_status.active_provider,
+        "llm_model": llm_status.active_model,
+        "llm_enabled": llm_status.llm_enabled,
+        "admin_auth_required": llm_status.admin_auth_required,
+    }))
+}
+
+async fn get_llm_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let status = state
+        .llm
+        .read()
+        .await
+        .to_public_status(!state.admin_api_key.is_empty(), state.allow_local_llm_endpoints);
+    Json(status)
+}
+
+#[derive(Deserialize)]
+struct UpdateLlmConfigRequest {
+    provider: String,
+    model: Option<String>,
+    base_url: Option<String>,
+    api_key: Option<String>,
+}
+
+async fn update_llm_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<UpdateLlmConfigRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    let Some(provider_id) = normalize_provider_id(&req.provider) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported provider. Choose anthropic, opencode, openai, gemini, or heuristic." })),
+        )
+            .into_response();
+    };
+
+    let mut guard = state.llm.write().await;
+
+    if let Some(ref raw_url) = req.base_url {
+        let trimmed = raw_url.trim();
+        if !trimmed.is_empty() && provider_id != "heuristic" {
+            match validate_base_url_with_policy(trimmed, state.allow_local_llm_endpoints) {
+                Ok(clean) => {
+                    if let Some(entry) = guard.providers.get_mut(provider_id) {
+                        entry.base_url = clean;
+                    }
+                }
+                Err(msg) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": msg })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+
+    if let Some(ref raw_key) = req.api_key {
+        let trimmed = raw_key.trim();
+        if !trimmed.is_empty() && provider_id != "heuristic" {
+            if let Some(entry) = guard.providers.get_mut(provider_id) {
+                entry.api_key = trimmed.to_string();
+            }
+        }
+    }
+
+    let next_model = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            guard
+                .providers
+                .get(provider_id)
+                .map(|e| e.default_model.clone())
+                .unwrap_or_else(|| default_model_for(provider_id).to_string())
+        });
+
+    if let Some(entry) = guard.providers.get_mut(provider_id) {
+        entry.default_model = next_model.clone();
+    }
+    guard.active_provider = provider_id.to_string();
+    guard.active_model = next_model;
+
+    Json(guard.to_public_status(!state.admin_api_key.is_empty(), state.allow_local_llm_endpoints))
+        .into_response()
+}
+
+#[derive(Deserialize, Default)]
+struct TestLlmConnectionRequest {
+    provider: Option<String>,
+    model: Option<String>,
+    base_url: Option<String>,
+    api_key: Option<String>,
+}
+
+async fn test_llm_connection(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Option<Json<TestLlmConnectionRequest>>,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+        return resp;
+    }
+    let req = body.map(|b| b.0).unwrap_or_default();
+    let guard = state.llm.read().await;
+    let (provider, mut model, mut api_key, mut base_url) = guard
+        .resolved_target(req.provider.as_deref(), req.model.as_deref());
+    drop(guard);
+
+    if let Some(ref raw_url) = req.base_url {
+        let trimmed = raw_url.trim();
+        if !trimmed.is_empty() && provider != "heuristic" {
+            match validate_base_url_with_policy(trimmed, state.allow_local_llm_endpoints) {
+                Ok(clean) => base_url = clean,
+                Err(msg) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "ok": false, "error": msg })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+    if let Some(ref raw_key) = req.api_key {
+        let trimmed = raw_key.trim();
+        if !trimmed.is_empty() {
+            api_key = trimmed.to_string();
+        }
+    }
+    if model.trim().is_empty() {
+        model = default_model_for(&provider).to_string();
+    }
+
+    let (ok, latency_ms, reply, error) =
+        ping_provider(&state.http, &provider, &model, &api_key, &base_url).await;
+
+    Json(json!({
+        "ok": ok,
+        "provider": provider,
+        "model": model,
+        "base_url": base_url,
+        "latency_ms": latency_ms,
+        "reply": reply,
+        "error": error,
+    }))
+    .into_response()
+}
+
+async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    {
+        let cache = state.telemetry_cache.read().await;
+        if let Some((ts, ref cached)) = *cache {
+            if ts.elapsed() < MEKO_CACHE_TTL {
+                return Json(cached.clone()).into_response();
+            }
+        }
+    }
+
+    let sig_conv = state
+        .meko
+        .create_conversation(
+            &state.meko.signal_datapack_id,
+            "telemetry_inspector",
+            "Self-Learning Status Probe",
+        )
+        .await
+        .ok();
+    let pat_conv = state
+        .meko
+        .create_conversation(
+            &state.meko.pattern_datapack_id,
+            "telemetry_inspector",
+            "Pattern Self-Learning Probe",
+        )
+        .await
+        .ok();
+
+    let savings_path = format!(
+        "/api/v1/datapacks/{}/token-savings",
+        state.meko.signal_datapack_id
+    );
+    let metrics_path = format!(
+        "/api/v1/datapacks/{}/metrics",
+        state.meko.pattern_datapack_id
+    );
+    let (sig_savings, pat_metrics, sig_sl, pat_sl, sig_qlog) = tokio::join!(
+        state.meko.rest_get(&savings_path),
+        state.meko.rest_get(&metrics_path),
+        async {
+            if let Some(ref c) = sig_conv {
+                state
+                    .meko
+                    .selflearning_status(&state.meko.signal_datapack_id, c)
+                    .await
+                    .ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if let Some(ref c) = pat_conv {
+                state
+                    .meko
+                    .selflearning_status(&state.meko.pattern_datapack_id, c)
+                    .await
+                    .ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if let Some(ref c) = sig_conv {
+                state
+                    .meko
+                    .selflearning_query_log(&state.meko.signal_datapack_id, c, 1)
+                    .await
+                    .ok()
+            } else {
+                None
+            }
+        }
+    );
+
+    let blocked_accounts_in_pg: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'BLOCKED'")
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+    let step_up_accounts_in_pg: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'STEP_UP'")
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(0);
+
+    let payload = json!({
+        "signal_token_savings": sig_savings.ok(),
+        "pattern_metrics": pat_metrics.ok(),
+        "signal_self_learning": sig_sl,
+        "pattern_self_learning": pat_sl,
+        "signal_query_log": sig_qlog,
+        "postgres_account_states": {
+            "blocked": blocked_accounts_in_pg,
+            "step_up": step_up_accounts_in_pg,
+        }
+    });
+    *state.telemetry_cache.write().await = Some((Instant::now(), payload.clone()));
+    Json(payload).into_response()
+}
+
+#[derive(Deserialize)]
+struct VerifySelfLearningRequest {
+    log_id: Option<String>,
+}
+
+async fn verify_meko_selflearning(
+    State(state): State<Arc<AppState>>,
+    body: Option<Json<VerifySelfLearningRequest>>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+        return resp;
+    }
+    let sig_conv = match state
+        .meko
+        .create_conversation(
+            &state.meko.signal_datapack_id,
+            "telemetry_inspector",
+            "Self-Learning Replay Verification",
+        )
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("Failed creating self-learning verify conversation: {e}");
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "Failed to connect to Meko Cloud" })),
+            )
+                .into_response();
+        }
+    };
+
+    let mut target_log_ids: Vec<String> = Vec::new();
+    if let Some(Json(req)) = body {
+        if let Some(lid) = req.log_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+            target_log_ids.push(lid);
+        }
+    }
+
+    if target_log_ids.is_empty() {
+        if let Ok(sf) = state
+            .meko
+            .selflearning_shortfalls(&state.meko.signal_datapack_id, &sig_conv, "add_context", 1)
+            .await
+        {
+            if let Some(arr) = sf.get("searches").and_then(|s| s.as_array()) {
+                for item in arr.iter().take(3) {
+                    if let Some(lid) = item.get("log_id").and_then(|v| v.as_str()) {
+                        target_log_ids.push(lid.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    async fn verify_one_opt(state: &AppState, conv: &str, lid: Option<&str>) -> Option<Value> {
+        let id = lid?;
+        state
+            .meko
+            .selflearning_verify(&state.meko.signal_datapack_id, conv, id)
+            .await
+            .ok()
+    }
+
+    let (r0, r1, r2, updated_status) = tokio::join!(
+        verify_one_opt(&state, &sig_conv, target_log_ids.first().map(String::as_str)),
+        verify_one_opt(&state, &sig_conv, target_log_ids.get(1).map(String::as_str)),
+        verify_one_opt(&state, &sig_conv, target_log_ids.get(2).map(String::as_str)),
+        async {
+            state
+                .meko
+                .selflearning_status(&state.meko.signal_datapack_id, &sig_conv)
+                .await
+                .ok()
+        }
+    );
+
+    let verifications: Vec<Value> = [r0, r1, r2].into_iter().flatten().collect();
+    invalidate_meko_caches(&state).await;
+
+    Json(json!({
+        "datapack_id": state.meko.signal_datapack_id,
+        "verified_count": verifications.len(),
+        "verifications": verifications,
+        "updated_status": updated_status,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct EventsQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+    attacks_only: Option<bool>,
+    scenario: Option<String>,
+}
+
+async fn list_events(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EventsQuery>,
+) -> impl IntoResponse {
+    let limit = q.limit.unwrap_or(100).clamp(0, 500);
+    let offset = q.offset.unwrap_or(0).clamp(0, 100_000);
+    let events = if q.attacks_only.unwrap_or(false) {
+        sqlx::query_as::<_, SecurityEvent>(
+            "SELECT * FROM events WHERE is_attack_ground_truth = TRUE ORDER BY seq_no ASC LIMIT $1 OFFSET $2",
+        )
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+    } else if let Some(sc) = q.scenario {
+        sqlx::query_as::<_, SecurityEvent>(
+            "SELECT * FROM events WHERE scenario_tag = $1 ORDER BY seq_no ASC LIMIT $2 OFFSET $3",
+        )
+        .bind(sc)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+    } else {
+        sqlx::query_as::<_, SecurityEvent>(
+            "SELECT * FROM events ORDER BY seq_no ASC LIMIT $1 OFFSET $2",
+        )
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+    };
+
+    match events {
+        Ok(rows) => Json(json!({ "events": rows })).into_response(),
+        Err(e) => {
+            tracing::error!("list_events query error: {e}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to query events" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn list_runs(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs ORDER BY created_at DESC LIMIT 20",
+    )
+    .fetch_all(&state.db)
+    .await
+    {
+        Ok(runs) => Json(json!({ "runs": runs })).into_response(),
+        Err(e) => {
+            tracing::error!("list_runs query error: {e}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to query benchmark runs" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct DecisionsQuery {
+    attacks_or_flagged_only: Option<bool>,
+    limit: Option<i64>,
+}
+
+async fn list_decisions(
+    State(state): State<Arc<AppState>>,
+    Path(run_id): Path<String>,
+    Query(q): Query<DecisionsQuery>,
+) -> impl IntoResponse {
+    let limit = q.limit.unwrap_or(200).clamp(0, 2000);
+    let rows = if q.attacks_or_flagged_only.unwrap_or(false) {
+        sqlx::query_as::<_, AgentDecision>(
+            "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT $2",
+        )
+        .bind(&run_id)
+        .bind(limit)
+        .fetch_all(&state.db)
+        .await
+    } else {
+        sqlx::query_as::<_, AgentDecision>(
+            "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC LIMIT $2",
+        )
+        .bind(&run_id)
+        .bind(limit)
+        .fetch_all(&state.db)
+        .await
+    };
+
+    match rows {
+        Ok(decisions) => Json(json!({ "decisions": decisions })).into_response(),
+        Err(e) => {
+            tracing::error!("list_decisions query error: {e}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to query decisions" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+struct PendingDecisionRow {
+    decision_id: String,
+    run_id: String,
+    mode: String,
+    event_id: String,
+    seq_no: i32,
+    user_id: String,
+    channel: String,
+    agent_name: String,
+    decision: String,
+    risk_score: i32,
+    reason: String,
+    signal_saved: bool,
+    meko_conversation_id: Option<String>,
+    meko_message_id: Option<String>,
+    meko_memory_ids: Value,
+    meko_retrievals: Value,
+    postgres_context: Value,
+    steps_before_takeover: Option<i32>,
+    latency_ms: i32,
+    tokens_used: i32,
+}
+
+async fn execute_single_mode(
+    state: &AppState,
+    llm_snapshot: &RuntimeLlmState,
+    mode: &str,
+    users_map: &HashMap<String, UserProfile>,
+    events: &[SecurityEvent],
+    persistent_learning: bool,
+) -> anyhow::Result<BenchmarkRun> {
+    let run_id = format!("run_{}_{}", mode, &Uuid::new_v4().simple().to_string()[..8]);
+
+    if mode == "with_meko" {
+        let _ = sqlx::query("UPDATE users SET account_status = 'NORMAL'")
+            .execute(&state.db)
+            .await;
+    }
+
+    let convs = if mode == "with_meko" {
+        Some(init_agent_conversations(&state.meko, &run_id).await?)
+    } else {
+        None
+    };
+
+    sqlx::query("INSERT INTO benchmark_runs (run_id, mode) VALUES ($1, $2)")
+        .bind(&run_id)
+        .bind(mode)
+        .execute(&state.db)
+        .await?;
+
+    let mut blocked_cases: HashMap<String, i32> = HashMap::new(); // case_id -> earliest step blocked
+    let mut completed_takeovers: HashSet<String> = HashSet::new();
+    let mut false_positive_users: HashSet<String> = HashSet::new();
+    let mut benign_count = 0i32;
+    let mut total_tokens = 0i64;
+    let mut total_latency = 0i64;
+    let mut signals_saved = 0i32;
+
+    let mut blocked_users: HashSet<String> = HashSet::new();
+    let mut promoted_ring_signatures: HashSet<String> = HashSet::new();
+    let attack_victim_users: HashSet<String> = events
+        .iter()
+        .filter(|e| e.is_attack_ground_truth)
+        .map(|e| e.user_id.clone())
+        .collect();
+    let mut pending_rows: Vec<PendingDecisionRow> = Vec::with_capacity(events.len());
+
+    let eval_env = convs.as_ref().map(|c| MekoEvalEnv {
+        run_id: &run_id,
+        db: &state.db,
+        llm: llm_snapshot,
+        meko: &state.meko,
+        http: &state.http,
+        convs: c,
+        persistent_learning,
+    });
+
+    for (idx, ev) in events.iter().enumerate() {
+        if idx % 500 == 0 {
+            tracing::info!("Run {run_id} ({mode}): processed {idx}/{} events", events.len());
+        }
+        let Some(user) = users_map.get(&ev.user_id) else {
+            continue;
+        };
+
+        let eval = if let Some(ref env) = eval_env {
+            evaluate_with_meko(
+                env,
+                user,
+                ev,
+                &mut blocked_users,
+                &mut promoted_ring_signatures,
+            )
+            .await
+        } else {
+            evaluate_without_meko(user, ev).await
+        };
+
+        total_tokens += eval.tokens_used as i64;
+        total_latency += eval.latency_ms as i64;
+        if eval.signal_saved {
+            signals_saved += 1;
+        }
+
+        let mut steps_before_takeover = None;
+        if ev.is_attack_ground_truth {
+            if let (Some(case_id), Some(step), Some(total_steps)) = (
+                ev.attack_case_id.as_ref(),
+                ev.attack_step_index,
+                ev.attack_total_steps,
+            ) {
+                if eval.decision == "BLOCK" && !blocked_cases.contains_key(case_id) {
+                    let early = (total_steps - step).max(0);
+                    blocked_cases.insert(case_id.clone(), step);
+                    steps_before_takeover = Some(early);
+                } else if step == total_steps && !blocked_cases.contains_key(case_id) {
+                    completed_takeovers.insert(case_id.clone());
+                }
+            }
+        } else {
+            benign_count += 1;
+            if eval.decision == "BLOCK" && !attack_victim_users.contains(&ev.user_id) {
+                false_positive_users.insert(ev.user_id.clone());
+            }
+        }
+
+        let dec_id = format!("dec_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        pending_rows.push(PendingDecisionRow {
+            decision_id: dec_id,
+            run_id: run_id.clone(),
+            mode: mode.to_string(),
+            event_id: ev.event_id.clone(),
+            seq_no: ev.seq_no,
+            user_id: ev.user_id.clone(),
+            channel: ev.channel.clone(),
+            agent_name: eval.agent_name,
+            decision: eval.decision,
+            risk_score: eval.risk_score,
+            reason: eval.reason,
+            signal_saved: eval.signal_saved,
+            meko_conversation_id: eval.meko_conversation_id,
+            meko_message_id: eval.meko_message_id,
+            meko_memory_ids: json!(eval.meko_memory_ids),
+            meko_retrievals: json!(eval.meko_retrievals),
+            postgres_context: json!(eval.postgres_context),
+            steps_before_takeover,
+            latency_ms: eval.latency_ms,
+            tokens_used: eval.tokens_used,
+        });
+    }
+
+    for chunk in pending_rows.chunks(200) {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            "INSERT INTO agent_decisions (
+                decision_id, run_id, mode, event_id, seq_no, user_id, channel, agent_name,
+                decision, risk_score, reason, signal_saved, meko_conversation_id, meko_message_id,
+                meko_memory_ids, meko_retrievals, postgres_context, steps_before_takeover, latency_ms, tokens_used
+            ) ",
+        );
+        qb.push_values(chunk, |mut b, row| {
+            b.push_bind(&row.decision_id)
+                .push_bind(&row.run_id)
+                .push_bind(&row.mode)
+                .push_bind(&row.event_id)
+                .push_bind(row.seq_no)
+                .push_bind(&row.user_id)
+                .push_bind(&row.channel)
+                .push_bind(&row.agent_name)
+                .push_bind(&row.decision)
+                .push_bind(row.risk_score)
+                .push_bind(&row.reason)
+                .push_bind(row.signal_saved)
+                .push_bind(&row.meko_conversation_id)
+                .push_bind(&row.meko_message_id)
+                .push_bind(&row.meko_memory_ids)
+                .push_bind(&row.meko_retrievals)
+                .push_bind(&row.postgres_context)
+                .push_bind(row.steps_before_takeover)
+                .push_bind(row.latency_ms)
+                .push_bind(row.tokens_used);
+        });
+        qb.build().execute(&state.db).await?;
+    }
+
+    let all_cases: HashSet<String> = events
+        .iter()
+        .filter_map(|e| e.attack_case_id.clone())
+        .collect();
+    let total_attacks = all_cases.len() as i32;
+
+    let mut caught_early_count = 0i32;
+    let mut sum_steps_early = 0i32;
+    for (case_id, blocked_step) in &blocked_cases {
+        let total_steps = events
+            .iter()
+            .find(|e| e.attack_case_id.as_deref() == Some(case_id))
+            .and_then(|e| e.attack_total_steps)
+            .unwrap_or(*blocked_step);
+        if *blocked_step < total_steps {
+            caught_early_count += 1;
+            sum_steps_early += total_steps - *blocked_step;
+        }
+    }
+
+    let avg_steps_early = if caught_early_count > 0 {
+        sum_steps_early as f64 / caught_early_count as f64
+    } else {
+        0.0
+    };
+    let avg_latency = if !events.is_empty() {
+        total_latency as f64 / events.len() as f64
+    } else {
+        0.0
+    };
+    let missed = total_attacks - caught_early_count;
+
+    sqlx::query(
+        "UPDATE benchmark_runs SET
+            total_events = $2,
+            total_attacks = $3,
+            caught_before_takeover = $4,
+            missed_takeovers = $5,
+            false_positives = $6,
+            benign_evaluated = $7,
+            avg_steps_early = $8,
+            total_tokens = $9,
+            avg_latency_ms = $10,
+            signals_saved_to_meko = $11
+        WHERE run_id = $1",
+    )
+    .bind(&run_id)
+    .bind(events.len() as i32)
+    .bind(total_attacks)
+    .bind(caught_early_count)
+    .bind(missed)
+    .bind(false_positive_users.len() as i32)
+    .bind(benign_count)
+    .bind(avg_steps_early)
+    .bind(total_tokens as i32)
+    .bind(avg_latency)
+    .bind(signals_saved)
+    .execute(&state.db)
+    .await?;
+
+    let run = sqlx::query_as::<_, BenchmarkRun>("SELECT * FROM benchmark_runs WHERE run_id = $1")
+        .bind(&run_id)
+        .fetch_one(&state.db)
+        .await?;
+
+    Ok(run)
+}
+
+async fn run_benchmark(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<RunBenchmarkRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    let Ok(_bench_guard) = state.benchmark_lock.try_lock() else {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "A benchmark evaluation is already in progress. Please wait for completion."
+            })),
+        )
+            .into_response();
+    };
+    let users = match sqlx::query_as::<_, UserProfile>("SELECT * FROM users")
+        .fetch_all(&state.db)
+        .await
+    {
+        Ok(u) => u,
+        Err(e) => {
+            tracing::error!("run_benchmark users query error: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to load user profiles for benchmark" })),
+            )
+                .into_response();
+        }
+    };
+    let users_map: HashMap<String, UserProfile> =
+        users.into_iter().map(|u| (u.user_id.clone(), u)).collect();
+
+    let limit = req.max_events.unwrap_or(2000).clamp(10, 2000) as i64;
+    let events = match sqlx::query_as::<_, SecurityEvent>(
+        "SELECT * FROM events ORDER BY seq_no ASC LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(&state.db)
+    .await
+    {
+        Ok(ev) => ev,
+        Err(e) => {
+            tracing::error!("run_benchmark events query error: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to load event stream for benchmark" })),
+            )
+                .into_response();
+        }
+    };
+
+    let mode = req.mode.unwrap_or_else(|| "both".to_string());
+    let mut llm_snapshot = state.llm.read().await.clone();
+    if let Some(ref ov_prov) = req.provider {
+        if let Some(norm) = normalize_provider_id(ov_prov) {
+            llm_snapshot.active_provider = norm.to_string();
+        }
+    }
+    if let Some(ref ov_model) = req.model {
+        let trimmed = ov_model.trim();
+        if !trimmed.is_empty() {
+            llm_snapshot.active_model = trimmed.to_string();
+        }
+    }
+
+    let mut results = Vec::new();
+    let persistent_learning = req.persistent_learning.unwrap_or(false);
+
+    if mode == "both" || mode == "without_meko" {
+        match execute_single_mode(
+            &state,
+            &llm_snapshot,
+            "without_meko",
+            &users_map,
+            &events,
+            persistent_learning,
+        )
+        .await
+        {
+            Ok(r) => results.push(r),
+            Err(e) => {
+                tracing::error!("run_benchmark (without_meko) execution error: {e}");
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "Benchmark execution failed (without_meko)" })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    if mode == "both" || mode == "with_meko" {
+        match execute_single_mode(
+            &state,
+            &llm_snapshot,
+            "with_meko",
+            &users_map,
+            &events,
+            persistent_learning,
+        )
+        .await
+        {
+            Ok(r) => results.push(r),
+            Err(e) => {
+                tracing::error!("run_benchmark (with_meko) execution error: {e}");
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "Benchmark execution failed (with_meko)" })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    invalidate_meko_caches(&state).await;
+    Json(json!({ "runs": results })).into_response()
+}
+
+async fn build_audit_bundle(
+    db: &PgPool,
+    scope: ExportScope,
+) -> AuditExportBundle {
+    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+
+    let latest_without = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+
+    let need_cases = matches!(scope, ExportScope::Full | ExportScope::Cases);
+    let need_decisions = matches!(scope, ExportScope::Full | ExportScope::Decisions);
+
+    let cases_vec = if need_cases {
+        let attack_events = sqlx::query_as::<_, SecurityEvent>(
+            "SELECT * FROM events WHERE is_attack_ground_truth = TRUE ORDER BY seq_no ASC",
+        )
+        .fetch_all(db)
+        .await
+        .unwrap_or_default();
+
+        let users = sqlx::query_as::<_, UserProfile>("SELECT * FROM users")
+            .fetch_all(db)
+            .await
+            .unwrap_or_default();
+        let users_map: HashMap<String, UserProfile> =
+            users.into_iter().map(|u| (u.user_id.clone(), u)).collect();
+
+        let with_decisions = if let Some(ref r) = latest_with {
+            sqlx::query_as::<_, AgentDecision>(
+                "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
+            )
+            .bind(&r.run_id)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        let without_decisions = if let Some(ref r) = latest_without {
+            sqlx::query_as::<_, AgentDecision>(
+                "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
+            )
+            .bind(&r.run_id)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        let with_by_ev: HashMap<String, &AgentDecision> = with_decisions
+            .iter()
+            .map(|d| (d.event_id.clone(), d))
+            .collect();
+        let without_by_ev: HashMap<String, &AgentDecision> = without_decisions
+            .iter()
+            .map(|d| (d.event_id.clone(), d))
+            .collect();
+
+        let mut grouped: HashMap<String, Vec<SecurityEvent>> = HashMap::new();
+        for ev in attack_events {
+            if let Some(cid) = ev.attack_case_id.clone() {
+                grouped.entry(cid).or_default().push(ev);
+            }
+        }
+
+        let mut cases = Vec::new();
+        let mut keys: Vec<String> = grouped.keys().cloned().collect();
+        keys.sort();
+
+        for cid in keys {
+            let evs = &grouped[&cid];
+            let first = &evs[0];
+            let last = &evs[evs.len() - 1];
+            let total_steps = first.attack_total_steps.unwrap_or(evs.len() as i32);
+            let at_risk = last.tx_amount_usd.unwrap_or(0.0);
+            let victim_handle = users_map
+                .get(&first.user_id)
+                .map(|u| u.handle.clone())
+                .unwrap_or_else(|| first.user_id.clone());
+
+            let mut wo_block_step = None;
+            let mut wo_dec = "ALLOW".to_string();
+            for e in evs {
+                if let Some(d) = without_by_ev.get(&e.event_id) {
+                    if d.decision == "BLOCK" && wo_block_step.is_none() {
+                        wo_block_step = e.attack_step_index;
+                        wo_dec = "BLOCK".to_string();
+                    } else if wo_block_step.is_none() && d.decision == "STEP_UP" {
+                        wo_dec = "STEP_UP".to_string();
+                    }
+                }
+            }
+
+            let mut w_block_step = None;
+            let mut w_dec = "ALLOW".to_string();
+            for e in evs {
+                if let Some(d) = with_by_ev.get(&e.event_id) {
+                    if d.decision == "BLOCK" && w_block_step.is_none() {
+                        w_block_step = e.attack_step_index;
+                        w_dec = "BLOCK".to_string();
+                    } else if w_block_step.is_none() && d.decision == "STEP_UP" {
+                        w_dec = "STEP_UP".to_string();
+                    }
+                }
+            }
+
+            let wo_eff = wo_block_step.unwrap_or(total_steps);
+            let w_eff = w_block_step.unwrap_or(total_steps);
+            let earlier = (wo_eff - w_eff).max(0);
+            let saved = if w_block_step.map(|s| s < total_steps).unwrap_or(false) {
+                at_risk
+            } else {
+                0.0
+            };
+
+            cases.push(AttackCaseComparison {
+                attack_case_id: cid,
+                scenario_tag: first.scenario_tag.clone(),
+                victim_user_id: first.user_id.clone(),
+                victim_handle,
+                total_steps,
+                at_risk_usd: at_risk,
+                without_meko_decision: wo_dec,
+                without_meko_step: wo_block_step,
+                with_meko_decision: w_dec,
+                with_meko_step: w_block_step,
+                steps_earlier_with_meko: earlier,
+                saved_usd: saved,
+            });
+        }
+        cases
+    } else {
+        Vec::new()
+    };
+
+    let decisions_vec = if need_decisions {
+        if let Some(ref r) = latest_with {
+            sqlx::query_as::<_, AgentDecision>(
+                "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
+            )
+            .bind(&r.run_id)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+
+    let total_saved_usd: f64 = cases_vec.iter().map(|c| c.saved_usd).sum();
+
+    AuditExportBundle {
+        title: "AEGIS-MEKO Web3 ATO Multi-Agent Audit Report".to_string(),
+        generated_at: chrono::Utc::now().to_rfc3339(),
+        scope: scope.as_str().to_string(),
+        summary: if scope == ExportScope::Full {
+            Some(ExportSummary {
+                with_meko: latest_with,
+                without_meko: latest_without,
+                total_saved_usd,
+            })
+        } else {
+            None
+        },
+        cases: if need_cases { Some(cases_vec) } else { None },
+        decisions: if need_decisions {
+            Some(decisions_vec)
+        } else {
+            None
+        },
+    }
+}
+
+async fn compare_cases(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let bundle = build_audit_bundle(&state.db, ExportScope::Cases).await;
+    Json(json!({ "cases": bundle.cases.unwrap_or_default() })).into_response()
+}
+
+async fn get_trace_detail(
+    State(state): State<Arc<AppState>>,
+    Path(decision_id): Path<String>,
+) -> impl IntoResponse {
+    let dec = match sqlx::query_as::<_, AgentDecision>(
+        "SELECT * FROM agent_decisions WHERE decision_id = $1",
+    )
+    .bind(&decision_id)
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(Some(d)) => d,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "Decision not found" })),
+            )
+                .into_response()
+        }
+        Err(e) => {
+            tracing::error!("get_trace_detail query error: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to query decision trace" })),
+            )
+                .into_response();
+        }
+    };
+
+    let event = sqlx::query_as::<_, SecurityEvent>("SELECT * FROM events WHERE event_id = $1")
+        .bind(&dec.event_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten();
+
+    let user = sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
+        .bind(&dec.user_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten();
+
+    let meko_live_trace = if let (Some(cid), Some(mid)) = (
+        dec.meko_conversation_id.as_ref(),
+        dec.meko_message_id.as_ref(),
+    ) {
+        state
+            .meko
+            .rest_get(&format!(
+                "/api/v1/datapacks/{}/conversations/{}/messages/{}/decision-trace",
+                state.meko.signal_datapack_id, cid, mid
+            ))
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    let timeline_decisions = sqlx::query_as::<_, AgentDecision>(
+        "SELECT * FROM agent_decisions WHERE run_id = $1 AND user_id = $2 ORDER BY seq_no ASC",
+    )
+    .bind(&dec.run_id)
+    .bind(&dec.user_id)
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+
+    let revoke_calldata = if dec.decision == "BLOCK" {
+        build_erc20_revoke_calldata(
+            event
+                .as_ref()
+                .and_then(|e| e.destination_address.as_deref()),
+        )
+    } else {
+        None
+    };
+    let siem_payload = if dec.decision == "BLOCK" {
+        Some(build_siem_alert_payload(
+            &dec.user_id,
+            user.as_ref()
+                .map(|u| u.handle.as_str())
+                .unwrap_or(&dec.user_id),
+            &dec.agent_name,
+            dec.risk_score,
+            &dec.reason,
+            revoke_calldata.as_deref(),
+            &dec.meko_memory_ids,
+        ))
+    } else {
+        None
+    };
+
+    Json(json!({
+        "decision": dec,
+        "event": event,
+        "user": user,
+        "user_timeline": timeline_decisions,
+        "meko_live_decision_trace": meko_live_trace,
+        "revoke_calldata": revoke_calldata,
+        "siem_payload": siem_payload,
+    }))
+    .into_response()
+}
+
+async fn get_live_sandbox_state(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let accounts: Vec<LiveSandboxAccount> = sqlx::query_as(
+        "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts ORDER BY user_id ASC",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+
+    let events: Vec<LiveSandboxEvent> = sqlx::query_as(
+        "SELECT * FROM live_sandbox_events ORDER BY seq_no DESC LIMIT 50",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+
+    Json(json!({
+        "accounts": accounts,
+        "events": events,
+    }))
+}
+
+async fn evaluate_live_event(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<LiveEvaluateRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+        return resp;
+    }
+    let llm_snapshot = state.llm.read().await.clone();
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    match evaluate_live_sandbox_event(
+        &state.db,
+        &llm_snapshot,
+        &state.meko,
+        &state.http,
+        &sandbox_run_id,
+        req,
+    )
+    .await
+    {
+        Ok(ev) => {
+            invalidate_meko_caches(&state).await;
+            Json(json!({ "evaluation": ev })).into_response()
+        }
+        Err(e) => {
+            tracing::error!("Live sandbox evaluation failed: {e}");
+            let raw = e.to_string();
+            let client_msg = if raw.starts_with("Unknown sandbox account") {
+                raw
+            } else {
+                "Live sandbox evaluation failed".to_string()
+            };
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": client_msg })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn resolve_live_stepup(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<LiveStepUpResolveRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+        return resp;
+    }
+    let clean_uid = req.user_id.trim();
+    if clean_uid.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Missing user_id" })))
+            .into_response();
+    }
+
+    let dev = req
+        .device_hash
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("trusted_passkey_device");
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+
+    if req.verified {
+        let _ = sqlx::query(
+            "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
+        )
+        .bind(clean_uid)
+        .execute(&state.db)
+        .await;
+
+        if let Ok(conv_id) = state
+            .meko
+            .create_conversation(
+                &state.meko.signal_datapack_id,
+                "adaptive_stepup_agent",
+                "Passkey Step-Up Clearance",
+            )
+            .await
+        {
+            let msg = format!(
+                "[PASSKEY-VERIFIED run={sandbox_run_id}] user={clean_uid} device={dev} :: Hardware passkey challenge passed cleanly; clearing STEP_UP lock."
+            );
+            let _ = state
+                .meko
+                .add_and_optionally_promote_memory(MemoryWriteRequest {
+                    datapack_id: &state.meko.signal_datapack_id,
+                    conversation_id: &conv_id,
+                    agent_id: "adaptive_stepup_agent",
+                    run_id: Some(&sandbox_run_id),
+                    text: &msg,
+                    metadata: json!({"user_id": clean_uid, "verified": true}),
+                    promote_shared: false,
+                })
+                .await;
+        }
+        invalidate_meko_caches(&state).await;
+        Json(json!({
+            "resolved": true,
+            "user_id": clean_uid,
+            "new_status": "NORMAL",
+            "message": format!("WebAuthn Passkey verified for {clean_uid}; account unlocked and clearance recorded in Meko."),
+        }))
+        .into_response()
+    } else {
+        let _ = sqlx::query(
+            "UPDATE live_sandbox_accounts SET account_status = 'BLOCKED', updated_at = NOW() WHERE user_id = $1",
+        )
+        .bind(clean_uid)
+        .execute(&state.db)
+        .await;
+
+        if let Ok(conv_id) = state
+            .meko
+            .create_conversation(
+                &state.meko.pattern_datapack_id,
+                "adaptive_stepup_agent",
+                "Failed Step-Up Escalation",
+            )
+            .await
+        {
+            let msg = format!(
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+            );
+            let _ = state
+                .meko
+                .add_and_optionally_promote_memory(MemoryWriteRequest {
+                    datapack_id: &state.meko.pattern_datapack_id,
+                    conversation_id: &conv_id,
+                    agent_id: "adaptive_stepup_agent",
+                    run_id: Some(&sandbox_run_id),
+                    text: &msg,
+                    metadata: json!({"user_id": clean_uid, "verified": false}),
+                    promote_shared: true,
+                })
+                .await;
+        }
+        invalidate_meko_caches(&state).await;
+        Json(json!({
+            "resolved": true,
+            "user_id": clean_uid,
+            "new_status": "BLOCKED",
+            "message": format!("Step-Up challenge failed for {clean_uid}; escalated to BLOCKED & promoted pattern to Meko."),
+        }))
+        .into_response()
+    }
+}
+
+async fn teach_live_guardrail(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<LiveGuardrailRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+        return resp;
+    }
+
+    let uid = req
+        .user_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("sandbox_01");
+    let dev = req
+        .device_hash
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("verified_hw");
+    let subnet = req
+        .ip_address
+        .as_deref()
+        .map(extract_safe_ip_subnet)
+        .unwrap_or_else(|| "0.0.0".to_string());
+    let reason: String = req
+        .reason
+        .as_deref()
+        .unwrap_or("Analyst verified benign false-positive context")
+        .chars()
+        .take(300)
+        .collect();
+
+    let _ = sqlx::query(
+        "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
+    )
+    .bind(uid)
+    .execute(&state.db)
+    .await;
+
+    let conv_id = match state
+        .meko
+        .create_conversation(
+            &state.meko.signal_datapack_id,
+            "memory_governance_agent",
+            "False-Positive Clearance Guardrail",
+        )
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("Failed creating guardrail conversation: {e}");
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "Failed connecting to Meko Cloud" })),
+            )
+                .into_response();
+        }
+    };
+
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    let guard_text = format!(
+        "[FP-CLEARED run={sandbox_run_id}] user={uid} device={dev} subnet={subnet} :: {reason}"
+    );
+    match state
+        .meko
+        .add_and_optionally_promote_memory(MemoryWriteRequest {
+            datapack_id: &state.meko.signal_datapack_id,
+            conversation_id: &conv_id,
+            agent_id: "memory_governance_agent",
+            run_id: Some(&sandbox_run_id),
+            text: &guard_text,
+            metadata: json!({"type": "fp_clearance_guardrail", "user_id": uid, "device_hash": dev, "subnet": subnet}),
+            promote_shared: false,
+        })
+        .await
+    {
+        Ok(ids) => {
+            invalidate_meko_caches(&state).await;
+            Json(json!({
+                "saved": true,
+                "user_id": uid,
+                "memory_ids": ids,
+                "guardrail": guard_text,
+            }))
+            .into_response()
+        }
+        Err(e) => {
+            tracing::error!("Failed recording Meko guardrail: {e}");
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "Failed recording Meko guardrail" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn reset_live_sandbox(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    let _ = sqlx::query("DELETE FROM live_sandbox_events")
+        .execute(&state.db)
+        .await;
+    let _ = sqlx::query("UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW()")
+        .execute(&state.db)
+        .await;
+    *state.sandbox_run_id.write().await = format!(
+        "sandbox_live_{}",
+        &Uuid::new_v4().simple().to_string()[..8]
+    );
+    invalidate_meko_caches(&state).await;
+    Json(json!({ "reset": true })).into_response()
+}
+
+#[derive(Deserialize)]
+struct ExportQuery {
+    format: Option<String>,
+    scope: Option<String>,
+}
+
+async fn export_results(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ExportQuery>,
+) -> impl IntoResponse {
+    let fmt_str = q.format.as_deref().unwrap_or("json");
+    let Some(format) = ExportFormat::parse(fmt_str) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported export format. Use csv, json, xml, txt, or pdf." })),
+        )
+            .into_response();
+    };
+    let scope_str = q.scope.as_deref().unwrap_or("full");
+    let Some(scope) = ExportScope::parse(scope_str) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported export scope. Use full, cases, or decisions." })),
+        )
+            .into_response();
+    };
+
+    let bundle = build_audit_bundle(&state.db, scope).await;
+    let body = render_export(&bundle, format, scope);
+    let filename = format!("aegis_meko_{}.{}", scope.as_str(), format.ext());
+
+    let mut headers = HeaderMap::new();
+    if let Ok(ct) = HeaderValue::from_str(format.content_type()) {
+        headers.insert(header::CONTENT_TYPE, ct);
+    }
+    if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
+        headers.insert(header::CONTENT_DISPOSITION, cd);
+    }
+
+    (StatusCode::OK, headers, body).into_response()
+}
+
+#[derive(Deserialize, Default)]
+struct ArtifactExportRequest {
+    format: Option<String>,
+    scope: Option<String>,
+}
+
+async fn export_audit_artifact(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Option<Json<ArtifactExportRequest>>,
+) -> impl IntoResponse {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    let req = body.map(|b| b.0).unwrap_or_default();
+    let format = ExportFormat::parse(req.format.as_deref().unwrap_or("json"))
+        .unwrap_or(ExportFormat::Json);
+    let scope = ExportScope::parse(req.scope.as_deref().unwrap_or("full"))
+        .unwrap_or(ExportScope::Full);
+
+    let bundle = build_audit_bundle(&state.db, scope).await;
+    let payload_bytes = render_export(&bundle, format, scope);
+    let b64 = encode_base64(&payload_bytes);
+    let filename = format!("web3_ato_audit_report.{}", format.ext());
+
+    let conv_id = match state
+        .meko
+        .create_conversation(
+            &state.meko.pattern_datapack_id,
+            "audit_reporter",
+            "Audit Artifact Export",
+        )
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("export_audit_artifact create_conversation error: {e}");
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "Failed to initialize Meko audit conversation" })),
+            )
+                .into_response();
+        }
+    };
+
+    match state
+        .meko
+        .put_artifact(
+            &state.meko.pattern_datapack_id,
+            &conv_id,
+            "audit_reporter",
+            &filename,
+            &b64,
+            format.content_type(),
+        )
+        .await
+    {
+        Ok(res) => Json(json!({
+            "artifact": res,
+            "format": format.ext(),
+            "filename": filename,
+            "report": bundle,
+        }))
+        .into_response(),
+        Err(e) => {
+            tracing::error!("export_audit_artifact put_artifact error: {e}");
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "Failed to upload audit artifact to Meko Cloud" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{constant_time_eq, encode_base64, require_admin_auth};
+    use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+
+    #[test]
+    fn encode_base64_matches_rfc_vectors() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn admin_auth_guard_enforces_token_when_configured() {
+        let empty_headers = HeaderMap::new();
+        assert!(require_admin_auth("", &empty_headers).is_none());
+
+        let unauthorized = require_admin_auth("secret-token-123", &empty_headers)
+            .expect("missing header must fail");
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+        let mut hdr_x = HeaderMap::new();
+        hdr_x.insert("x-admin-key", HeaderValue::from_static("secret-token-123"));
+        assert!(require_admin_auth("secret-token-123", &hdr_x).is_none());
+
+        let mut hdr_bearer = HeaderMap::new();
+        hdr_bearer.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer secret-token-123"),
+        );
+        assert!(require_admin_auth("secret-token-123", &hdr_bearer).is_none());
+
+        assert!(constant_time_eq(b"abc123", b"abc123"));
+        assert!(!constant_time_eq(b"abc123", b"abc124"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
+    }
+}

@@ -1,0 +1,399 @@
+use std::time::Duration;
+
+use anyhow::{anyhow, Context, Result};
+use reqwest::Client;
+use serde_json::{json, Value};
+
+use crate::config::AppConfig;
+
+pub struct MemoryWriteRequest<'a> {
+    pub datapack_id: &'a str,
+    pub conversation_id: &'a str,
+    pub agent_id: &'a str,
+    pub run_id: Option<&'a str>,
+    pub text: &'a str,
+    pub metadata: Value,
+    pub promote_shared: bool,
+}
+
+#[derive(Clone)]
+pub struct MekoClient {
+    http: Client,
+    api_key: String,
+    api_base_url: String,
+    mcp_url: String,
+    pub signal_datapack_id: String,
+    pub pattern_datapack_id: String,
+}
+
+impl MekoClient {
+    pub fn new(cfg: &AppConfig) -> Self {
+        let http = Client::builder()
+            .timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
+            .user_agent("hello-meko-rust/0.1")
+            .build()
+            .unwrap_or_else(|_| Client::new());
+
+        Self {
+            http,
+            api_key: cfg.meko_api_key.clone(),
+            api_base_url: cfg.meko_api_base_url.trim_end_matches('/').to_string(),
+            mcp_url: cfg.meko_mcp_url.clone(),
+            signal_datapack_id: cfg.signal_datapack_id.clone(),
+            pattern_datapack_id: cfg.pattern_datapack_id.clone(),
+        }
+    }
+
+    pub async fn call_tool(&self, tool_name: &str, arguments: Value) -> Result<Value> {
+        let payload = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": tool_name,
+                "arguments": arguments
+            }
+        });
+
+        let resp = self
+            .http
+            .post(&self.mcp_url)
+            .bearer_auth(&self.api_key)
+            .header("Accept", "application/json, text/event-stream")
+            .json(&payload)
+            .send()
+            .await
+            .with_context(|| format!("Meko MCP HTTP error calling {tool_name}"))?;
+
+        let status = resp.status();
+        let body = resp.text().await?;
+        if !status.is_success() {
+            return Err(anyhow!("Meko MCP {tool_name} returned {status}: {body}"));
+        }
+
+        // Parse SSE or plain JSON
+        let parsed: Value = if let Some(data_line) = body
+            .lines()
+            .find(|l| l.starts_with("data: "))
+            .map(|l| &l[6..])
+        {
+            serde_json::from_str(data_line)
+                .with_context(|| format!("Failed to parse SSE JSON for {tool_name}: {data_line}"))?
+        } else {
+            serde_json::from_str(&body)
+                .with_context(|| format!("Failed to parse JSON for {tool_name}: {body}"))?
+        };
+
+        if let Some(err) = parsed.get("error") {
+            return Err(anyhow!("Meko MCP RPC error in {tool_name}: {err}"));
+        }
+
+        let result = parsed.get("result").cloned().unwrap_or(Value::Null);
+        if let Some(text) = result
+            .get("content")
+            .and_then(|c| c.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|item| item.get("text"))
+            .and_then(|t| t.as_str())
+        {
+            if let Ok(inner) = serde_json::from_str::<Value>(text) {
+                return Ok(inner);
+            }
+            return Ok(Value::String(text.to_string()));
+        }
+
+        Ok(result)
+    }
+
+    pub async fn create_conversation(
+        &self,
+        datapack_id: &str,
+        agent_id: &str,
+        title: &str,
+    ) -> Result<String> {
+        let res = self
+            .call_tool(
+                "conversation_create",
+                json!({
+                    "datapack_id": datapack_id,
+                    "agent_id": agent_id,
+                    "title": title,
+                }),
+            )
+            .await?;
+
+        res.get("id")
+            .or_else(|| res.get("conversation_id"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| anyhow!("Missing conversation id in response: {res}"))
+    }
+
+    pub async fn add_message(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        agent_id: &str,
+        input: &str,
+        output: &str,
+        reasoning: &str,
+    ) -> Result<Option<String>> {
+        let res = self
+            .call_tool(
+                "conversation_add_message",
+                json!({
+                    "datapack_id": datapack_id,
+                    "conversation_id": conversation_id,
+                    "agent_id": agent_id,
+                    "input": input,
+                    "output": output,
+                    "reasoning": reasoning,
+                }),
+            )
+            .await?;
+
+        Ok(res
+            .get("message_id")
+            .or_else(|| res.get("id"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()))
+    }
+
+    pub async fn add_and_optionally_promote_memory(
+        &self,
+        req: MemoryWriteRequest<'_>,
+    ) -> Result<Vec<String>> {
+        let mut args = json!({
+            "datapack_id": req.datapack_id,
+            "conversation_id": req.conversation_id,
+            "agent_id": req.agent_id,
+            "text": req.text,
+            "metadata": req.metadata.to_string(),
+        });
+        if let Some(rid) = req.run_id {
+            args["run_id"] = json!(rid);
+        }
+        let res = self.call_tool("memory_add", args).await?;
+
+        let mut ids = Vec::new();
+        if let Some(arr) = res.get("results").and_then(|r| r.as_array()) {
+            for item in arr {
+                if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                    ids.push(id.to_string());
+                }
+            }
+        } else if let Some(id) = res.get("id").and_then(|v| v.as_str()) {
+            ids.push(id.to_string());
+        }
+
+        if req.promote_shared && !ids.is_empty() {
+            let _ = self
+                .call_tool(
+                    "memory_promote",
+                    json!({
+                        "datapack_id": req.datapack_id,
+                        "conversation_id": req.conversation_id,
+                        "agent_id": req.agent_id,
+                        "memory_ids": ids,
+                    }),
+                )
+                .await;
+        }
+
+        Ok(ids)
+    }
+
+    pub async fn memory_get_all_for_run(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        run_id: &str,
+    ) -> Result<Value> {
+        self.call_tool(
+            "memory_get_all",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "run_id": run_id,
+                "page": 1,
+                "page_size": 50,
+            }),
+        )
+        .await
+    }
+
+    pub async fn context_search(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        agent_id: Option<&str>,
+        query: &str,
+        limit: usize,
+    ) -> Result<Value> {
+        let mut args = json!({
+            "datapack_id": datapack_id,
+            "conversation_id": conversation_id,
+            "query": query,
+            "limit": limit,
+        });
+        if let Some(aid) = agent_id {
+            args["agent_id"] = json!(aid);
+        }
+        self.call_tool("context_search", args).await
+    }
+
+    pub async fn knowledgebase_search(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        agent_id: &str,
+        query: &str,
+        limit: usize,
+    ) -> Result<Value> {
+        self.call_tool(
+            "knowledgebase_search",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "agent_id": agent_id,
+                "query": query,
+                "limit": limit,
+            }),
+        )
+        .await
+    }
+
+    pub async fn track_token_usage(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        agent_name: &str,
+        input_tokens: i32,
+        output_tokens: i32,
+        model: &str,
+    ) -> Result<Value> {
+        self.call_tool(
+            "track_token_usage",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "name": agent_name,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": input_tokens + output_tokens,
+                "model": model,
+            }),
+        )
+        .await
+    }
+
+    pub async fn put_artifact(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        agent_id: &str,
+        filename: &str,
+        content_base64: &str,
+        content_type: &str,
+    ) -> Result<Value> {
+        self.call_tool(
+            "artifact_put",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "agent_id": agent_id,
+                "filename": filename,
+                "content_base64": content_base64,
+                "content_type": content_type,
+            }),
+        )
+        .await
+    }
+
+    pub async fn selflearning_status(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+    ) -> Result<Value> {
+        self.call_tool(
+            "selflearning_status",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+            }),
+        )
+        .await
+    }
+
+    pub async fn selflearning_query_log(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        page: i32,
+    ) -> Result<Value> {
+        self.call_tool(
+            "selflearning_query_log",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "page": page,
+            }),
+        )
+        .await
+    }
+
+    pub async fn selflearning_shortfalls(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        todo_id: &str,
+        page: i32,
+    ) -> Result<Value> {
+        self.call_tool(
+            "selflearning_shortfalls",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "todo_id": todo_id,
+                "page": page,
+            }),
+        )
+        .await
+    }
+
+    pub async fn selflearning_verify(
+        &self,
+        datapack_id: &str,
+        conversation_id: &str,
+        log_id: &str,
+    ) -> Result<Value> {
+        self.call_tool(
+            "selflearning_verify",
+            json!({
+                "datapack_id": datapack_id,
+                "conversation_id": conversation_id,
+                "log_id": log_id,
+            }),
+        )
+        .await
+    }
+
+    pub async fn rest_get(&self, path: &str) -> Result<Value> {
+        let url = format!("{}{}", self.api_base_url, path);
+        let resp = self
+            .http
+            .get(&url)
+            .bearer_auth(&self.api_key)
+            .send()
+            .await
+            .with_context(|| format!("Meko REST GET failed: {url}"))?;
+        let status = resp.status();
+        let text = resp.text().await?;
+        if !status.is_success() {
+            tracing::warn!("Meko REST {url} -> {status}: {text}");
+            return Err(anyhow!("Meko REST {url} -> {status}: {text}"));
+        }
+        Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+}

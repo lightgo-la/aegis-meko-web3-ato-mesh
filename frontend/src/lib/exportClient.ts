@@ -1,0 +1,53 @@
+/**
+ * Client-side helper to download backend PDF, TXT, CSV, JSON, or XML exports cleanly.
+ */
+
+export type ExportFormat = "csv" | "json" | "xml" | "txt" | "pdf";
+export type ExportScope = "full" | "cases" | "decisions";
+
+export const ALL_EXPORT_FORMATS: ExportFormat[] = [
+  "pdf",
+  "txt",
+  "csv",
+  "json",
+  "xml",
+];
+
+const MIME_BY_FORMAT: Record<ExportFormat, string> = {
+  pdf: "application/pdf",
+  txt: "text/plain;charset=utf-8;",
+  csv: "text/csv;charset=utf-8;",
+  json: "application/json;charset=utf-8;",
+  xml: "application/xml;charset=utf-8;",
+};
+
+export async function downloadExportFile(
+  apiBase: string,
+  format: ExportFormat,
+  scope: ExportScope
+): Promise<string> {
+  const url = `${apiBase}/api/export?format=${format}&scope=${scope}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(await res.text());
+  }
+  const rawBlob = await res.blob();
+  const blob =
+    rawBlob.type === MIME_BY_FORMAT[format]
+      ? rawBlob
+      : new Blob([rawBlob], { type: MIME_BY_FORMAT[format] });
+  const filename = `aegis_meko_${scope}.${format}`;
+
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+  return filename;
+}

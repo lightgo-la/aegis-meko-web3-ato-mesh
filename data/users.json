@@ -1,0 +1,1922 @@
+[
+  {
+    "user_id": "usr_001",
+    "handle": "trader_001.eth",
+    "wallet_address": "0xab3ffed0ad969689019b2bc3b598f94a2eb1d431",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_cc93a18be7c9e0",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 2346.09,
+    "account_balance_usd": 35444.59,
+    "whitelisted_addresses": [
+      "0xe1dcf9873afb2b2ceedcc7142d2286cf9be492b4",
+      "0x9bdf5ffda17987ce44b7f9d8c906c9eea1da5ee1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_002",
+    "handle": "trader_002.eth",
+    "wallet_address": "0x3af9ac450ab95ce8c8b9486406119cc93e4a3218",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_6da4acfc68be9d",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2060.61,
+    "account_balance_usd": 35614.28,
+    "whitelisted_addresses": [
+      "0xd53be18cdcaea248e5013d9524e42e32d782ba75",
+      "0x7daaf7db58f39f5d69ed2fc42a5e7c5915aa0fd1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_003",
+    "handle": "trader_003.eth",
+    "wallet_address": "0xb4cb742bdc628df3cf55715819ce508f230f87ae",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_59ab86cabbedb4",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1101.21,
+    "account_balance_usd": 18945.59,
+    "whitelisted_addresses": [
+      "0x61518e13f1673044e5940332af291e80282a5d40",
+      "0xc7ee6e5f9623b0b5f0013ef98af0f4615c234fed"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_004",
+    "handle": "trader_004.eth",
+    "wallet_address": "0x0bb8b7a9da826dc9ec2a7ed5e2ee032ecc09796f",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_eb3b07073e75f9",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 2335.86,
+    "account_balance_usd": 27283.47,
+    "whitelisted_addresses": [
+      "0xb884624447f5625d8cd83a6303280be5fe5adb19",
+      "0xe6110545f48e59f153a1ebaef3795a4671879b16"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_005",
+    "handle": "trader_005.eth",
+    "wallet_address": "0x199ec6d241878ec470e4ce995aa0421ef1ffdf8a",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_9035ffcb319c92",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 583.17,
+    "account_balance_usd": 6588.1,
+    "whitelisted_addresses": [
+      "0xf670b9b50cba255e66852cd00cb771976e4489ae",
+      "0xa66586a1e01512cc0e7a0098900d1caff3ea75d5"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_006",
+    "handle": "trader_006.eth",
+    "wallet_address": "0x18713c2900bd357f7fd430c0e32acbe43b53e71f",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_38024b5e3bf03b",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 2080.25,
+    "account_balance_usd": 30015.38,
+    "whitelisted_addresses": [
+      "0xac6898a3017fb5cdcb3162c749c32442d30b87ac",
+      "0x34d12839690962b88b7597cabe496ae888b9e52d"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_007",
+    "handle": "trader_007.eth",
+    "wallet_address": "0x137d0fb4d81ff6aed4a8a47f75aa4757ac7e27aa",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_cccd13e80dd320",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 2228.57,
+    "account_balance_usd": 43362.61,
+    "whitelisted_addresses": [
+      "0x5ca2804511906239fc936eefde2e35ebd0f05793",
+      "0x84312409f2c730a5aa08e241069cfd181d7a24fb"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_008",
+    "handle": "trader_008.eth",
+    "wallet_address": "0xb978bf7b38f92cffb676bd3c6527e9500e660526",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_ab60b3fdf48010",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1488.37,
+    "account_balance_usd": 26072.93,
+    "whitelisted_addresses": [
+      "0xbf1996c8cdd2c9ab6d6e6db4bf2165890820c476",
+      "0x441fee58ae0cbc91072815651307349b27626bbb"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_009",
+    "handle": "trader_009.eth",
+    "wallet_address": "0x2ea743d592fdc7629320cdd4afa5a06fd8421ed0",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_1ca76f4474832d",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2179.45,
+    "account_balance_usd": 34574.01,
+    "whitelisted_addresses": [
+      "0xcaac6820699cdbe38cb62e9cb075454cc4ff77a0",
+      "0xea96137cc32fe2d9a6938c221d60d46c2e982c9a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_010",
+    "handle": "trader_010.eth",
+    "wallet_address": "0x690db75be9400dd9ff889318d7e8d869e4edd124",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_bcdd4de002abee",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 141.29,
+    "account_balance_usd": 1676.76,
+    "whitelisted_addresses": [
+      "0xc059de32658f6c7ca05d4b66240d5b6105c721a3",
+      "0xb9d6482852bcd4baa205178af8073dec046a31d6"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_011",
+    "handle": "trader_011.eth",
+    "wallet_address": "0x9397d51539b29954925d25ed4630803921e68fbf",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_cbd57e94f29b91",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1578.88,
+    "account_balance_usd": 11779.68,
+    "whitelisted_addresses": [
+      "0xeff9182617236673197635d3ca62b9006736d41c",
+      "0x5ca62eeabc828198b1e03e9fe10c0d2457f48076"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_012",
+    "handle": "trader_012.eth",
+    "wallet_address": "0xe051e19ec9d06c65405c5c3355f85f1ccd8851cf",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_dd9c4ec5c1f7f6",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 2339.58,
+    "account_balance_usd": 32290.57,
+    "whitelisted_addresses": [
+      "0xf718182a7dda01109b48ae1640f4dd46f1f5c788",
+      "0xd3d74ca203fbe3adb3035907990a0c0a400213c8"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_013",
+    "handle": "trader_013.eth",
+    "wallet_address": "0xd7cf9fbb03f9a89c2adbdf494289fc3446743910",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_134e2ee38dfbf6",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 317.99,
+    "account_balance_usd": 5686.66,
+    "whitelisted_addresses": [
+      "0xcad5415c34e042ad397bf008ab84310945779b10",
+      "0x65710aa3be6ed4e728408671f2c5688ebf8396ef"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_014",
+    "handle": "trader_014.eth",
+    "wallet_address": "0xe9c5e38ac4dc44cd2bbef2b08226ecdd51ac6df8",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_72c2d11e98234a",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1369.23,
+    "account_balance_usd": 18423.31,
+    "whitelisted_addresses": [
+      "0x0fe7d33b0634c73d3ce750eeff653dfbfd2c3b8b",
+      "0x9b829da328fb785e664a556ef0a081f15b9688d6"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_015",
+    "handle": "trader_015.eth",
+    "wallet_address": "0x86cac5c239c7f04ba6431d9ccbda69e65d126b97",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_87f82b72355a0a",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1336.8,
+    "account_balance_usd": 26057.38,
+    "whitelisted_addresses": [
+      "0x4e65042a0767554f1d3daca68bae4b1d8c51657b",
+      "0xbf5f1353c7dbcd32221b5e296fb57bdadc1b53f2"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_016",
+    "handle": "trader_016.eth",
+    "wallet_address": "0x529e8c06d8e4e6a39b0d2870ae7df89aa1ae6db4",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_fe6d01727f62b5",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2317.9,
+    "account_balance_usd": 40605.57,
+    "whitelisted_addresses": [
+      "0x0bbe7c996f057311784ff053dc1524f95596366e",
+      "0x37d6e6451c8bff675eb2c2a8cdff0f7b6fd4170a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_017",
+    "handle": "trader_017.eth",
+    "wallet_address": "0x8be5912a2dfb50c84811109d2e513c87dba75724",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_127f09b2bd447c",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1466.0,
+    "account_balance_usd": 13354.3,
+    "whitelisted_addresses": [
+      "0xd3930e5f66e95a5fd6bc5b6184be9258d626602b",
+      "0xd074391fb576b0ec0f7970f9a599d418aa1c9e7c"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_018",
+    "handle": "trader_018.eth",
+    "wallet_address": "0xd34f284bf8999149affe69b52f4db1b0902fdc98",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_558c55cc57afb2",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 290.14,
+    "account_balance_usd": 4499.08,
+    "whitelisted_addresses": [
+      "0xf74082ea2d91b1f937562a4d3f8d29d599259b9b",
+      "0xc03810c5831ed1445a886070d7dc827f47e9fb3b"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_019",
+    "handle": "trader_019.eth",
+    "wallet_address": "0xe03c0464ae8ff86e626d85a0094f246b63b61122",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_ace4fcbc9ea4be",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 622.02,
+    "account_balance_usd": 3835.04,
+    "whitelisted_addresses": [
+      "0xe23c7125808c7e2263b85d8ffc6bf19f257ef104",
+      "0x89d51391b1057bdcf35adf87d06ad8a742329fc1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_020",
+    "handle": "trader_020.eth",
+    "wallet_address": "0x00ee9a71a7a945b4b742425b04c246edacdfa9ff",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_7907728997310e",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 127.5,
+    "account_balance_usd": 1725.74,
+    "whitelisted_addresses": [
+      "0x4f950e56a2caa2da250541366b842863fb752fdd",
+      "0xfbcf9c9a7a40070c56221d7dac22cd50293e7028"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_021",
+    "handle": "trader_021.eth",
+    "wallet_address": "0x330c44963141557cccd6f8577d60cbd48db08086",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_334581cc56c234",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1765.0,
+    "account_balance_usd": 34171.37,
+    "whitelisted_addresses": [
+      "0x9799d4d7ce270068e232292067bc789038db1a9b",
+      "0xd8cede0acf35ebf4c76dbaad2cd038f174c491f9"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_022",
+    "handle": "trader_022.eth",
+    "wallet_address": "0xf0949498140c2c1b304a820ba25e5c5ac65ca678",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_697ac18fe3051a",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 447.86,
+    "account_balance_usd": 4192.95,
+    "whitelisted_addresses": [
+      "0x633a2acfe53651c4b0f5c42f03497f8fb87a7c72",
+      "0x5730a4ab685db50e2fa6b82c297088dca8aa27b3"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_023",
+    "handle": "trader_023.eth",
+    "wallet_address": "0x9feaa48b6acc57bbb1686ce7f9c8ab7b5f56cc2e",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_6fe16c32e85406",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1636.36,
+    "account_balance_usd": 28011.76,
+    "whitelisted_addresses": [
+      "0x5540aa2fbc5e06067f2bc50872b2cf76833ee28c",
+      "0x86a83f80d42aeda7fff406e09bcce3ffa82f44e0"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_024",
+    "handle": "trader_024.eth",
+    "wallet_address": "0xa3a31a53fcf2fa76765621372fbb48a52dbb4ff9",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_a10422643f45ec",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1649.33,
+    "account_balance_usd": 24446.4,
+    "whitelisted_addresses": [
+      "0xd6164c9156c3cca4c8fe6e05ac4e40af3e649e1b",
+      "0x82956467bb12f6e0e6883bd64c5d86aaab53c075"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_025",
+    "handle": "trader_025.eth",
+    "wallet_address": "0x96b3762685ee490196f0fba81dd2faa167a90830",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_7e57e2d0eb952e",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1808.99,
+    "account_balance_usd": 31220.22,
+    "whitelisted_addresses": [
+      "0x2463b558f81b3faad9f729f8524d52429cca1a0b",
+      "0xee7fd4c7b86a8d4bef18d77b318f3b9741abf70e"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_026",
+    "handle": "trader_026.eth",
+    "wallet_address": "0x276951404e807fc833cb31ddfdb598e70d4de2b6",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_40a9fede2baeb3",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 2323.86,
+    "account_balance_usd": 30344.44,
+    "whitelisted_addresses": [
+      "0x7c63e5b0d85a3c279cacab1619adb0321bd1fbc9",
+      "0x17aa030f8001d62cfc4aa16e897875a410b30997"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_027",
+    "handle": "trader_027.eth",
+    "wallet_address": "0xe49cebe4942e7e3717dc033c18eecc69aedd8962",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_82bd759852bdcd",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1225.16,
+    "account_balance_usd": 9829.76,
+    "whitelisted_addresses": [
+      "0x5983471360e9fe91e54fcabca6384afdd75322bf",
+      "0xb4abf99123499b4185f36f3234cc55b98645b94a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_028",
+    "handle": "trader_028.eth",
+    "wallet_address": "0xff3efa08796f3030e4b4d4e84443143bf6300876",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_ba8a3aa28862fd",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 2043.98,
+    "account_balance_usd": 26090.34,
+    "whitelisted_addresses": [
+      "0x3452d53a456158fe3732ee042097c96cc292a5f5",
+      "0xa11223940077bc16758531c490bed4b01a40af45"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_029",
+    "handle": "trader_029.eth",
+    "wallet_address": "0xcb8808eb0195fc177dc64907b2756f9157e6f283",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_d848b9d3137cd6",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 2101.58,
+    "account_balance_usd": 29000.37,
+    "whitelisted_addresses": [
+      "0xa463b65262d39c5b6305c8491d80d59fcb77e4ec",
+      "0x3d249f033b87e8ebcf2fbcfd0e65ca16346aacfd"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_030",
+    "handle": "trader_030.eth",
+    "wallet_address": "0x494f59acb10d3b1d70dfcdc4adfc9cf54a3a7523",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_baef3ae23c2674",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 696.42,
+    "account_balance_usd": 6935.09,
+    "whitelisted_addresses": [
+      "0xb638f4c199506126b04c0e26952111f2522c2dac",
+      "0xcfb71e1d7f08b17b502d4571c3d796b39b4697f9"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_031",
+    "handle": "trader_031.eth",
+    "wallet_address": "0x76aa69edba6d02371db6c3e862833138155363e4",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_5268b5db26c77f",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 2100.99,
+    "account_balance_usd": 16284.1,
+    "whitelisted_addresses": [
+      "0x2850d1bc5a5a57beb0547d2bceff38e591e2527e",
+      "0xacd8515122a572f60278beb623111658197f6350"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_032",
+    "handle": "trader_032.eth",
+    "wallet_address": "0x57607e7d73ff0b5fd3b3544a3cd3b58562acbc02",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_1253387ff265ec",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 2284.16,
+    "account_balance_usd": 23647.19,
+    "whitelisted_addresses": [
+      "0x1f1b5f68b0d78e0e310635a0cd16e03677779b8f",
+      "0x59d5ff3af4528570154f4862fabd176523f36ab1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_033",
+    "handle": "trader_033.eth",
+    "wallet_address": "0x76463e953d7149fda9857b1e7cf230e5766f3d7a",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_f72d390967f160",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 2095.29,
+    "account_balance_usd": 21671.05,
+    "whitelisted_addresses": [
+      "0xe21c7f1078194e9819608b63bb9e4e165786cac3",
+      "0x56b435ef4b2ab14bd2763fb08a293be1011dfb32"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_034",
+    "handle": "trader_034.eth",
+    "wallet_address": "0x68805242a8ee2f55362740d3a4554027be2d9fb5",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_e7be1d84639f18",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1884.41,
+    "account_balance_usd": 20652.29,
+    "whitelisted_addresses": [
+      "0x3c51ef3110009d01aa7e4981978c54e4fc6febd5",
+      "0xcb1ac0b4ffab3f5d935fa326f7b84062d313eac2"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_035",
+    "handle": "trader_035.eth",
+    "wallet_address": "0xb82504bab22ef8b6d06e9833302cb1c5a5166932",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_a6883dd609cd23",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1510.53,
+    "account_balance_usd": 22693.88,
+    "whitelisted_addresses": [
+      "0xd4528c69fda483e4ea1917d71796e6be9ac4f483",
+      "0xe2cc1bc0a6ca51fe05e61d09063c042ad1b91e74"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_036",
+    "handle": "trader_036.eth",
+    "wallet_address": "0x0bb14cb035bb093719d39ef5d81889ffd4735b01",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_18f280e781285d",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 145.15,
+    "account_balance_usd": 1298.36,
+    "whitelisted_addresses": [
+      "0x7178d346c43257c1e0f8e2ed522b7911e4ee3a11",
+      "0x9f75c5cfae1be254815fd33092f6d46e6bea0b0b"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_037",
+    "handle": "trader_037.eth",
+    "wallet_address": "0xa6625ea5b14b1eebb58a114f753ddff166ced6fc",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_56113959f4737f",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1804.65,
+    "account_balance_usd": 35929.23,
+    "whitelisted_addresses": [
+      "0xc6318111a8711ff62e0f0b88bbf4e55426011409",
+      "0x3a56effc613c537d3ac6d8a35ef53b7dfbc550bc"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_038",
+    "handle": "trader_038.eth",
+    "wallet_address": "0x0614c60f79b74ad6da95bd60ee388c3eaf9f330c",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_d912f378571437",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1258.79,
+    "account_balance_usd": 18600.12,
+    "whitelisted_addresses": [
+      "0x8913e9dc3d57a5ea14109808d6c25b306ce70a73",
+      "0xa19acbf4c1cd6cdcbc6de291d8b53126789dccde"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_039",
+    "handle": "trader_039.eth",
+    "wallet_address": "0x7cd673446c3425ad4a6bad7e47b23d5365e0541c",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_e5955fb8775c2a",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 2084.97,
+    "account_balance_usd": 21317.73,
+    "whitelisted_addresses": [
+      "0x3436eccf6175c82cd579de2a039d2154a99f7849",
+      "0xd914b80b39c58317d12c5ebbabda38d1e281924b"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_040",
+    "handle": "trader_040.eth",
+    "wallet_address": "0x4ea3abb50d3edcb772f753517b41c25df9785441",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_84df897f02c95a",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1174.75,
+    "account_balance_usd": 17054.95,
+    "whitelisted_addresses": [
+      "0xbfb08f01aa457470b94ca8b1a3eb5097e8763a55",
+      "0x2958bf44e23bb2f3c7a86e71166829df7d1ab6df"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_041",
+    "handle": "trader_041.eth",
+    "wallet_address": "0xa05cb7a1fd666334f8b6b2ba4f2e72a05c6745d7",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_fdfe540f09afa5",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 2397.15,
+    "account_balance_usd": 30400.92,
+    "whitelisted_addresses": [
+      "0xe8b0b7f9c5b7e87b922ddec5e632d084e79a032b",
+      "0x302f855dd7ec9d5ca4a1eed219cb2989042b7cd4"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_042",
+    "handle": "trader_042.eth",
+    "wallet_address": "0xd939c32d061229fa71875993a1eff8e2cab95381",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_c20dc8c84b2cf5",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1209.78,
+    "account_balance_usd": 21479.29,
+    "whitelisted_addresses": [
+      "0x640a87afa71f2ef04d9fab2452cd4920cb3f7feb",
+      "0x45aa361e4bfecfdf5ad5c2cac3279aae0fb40c2b"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_043",
+    "handle": "trader_043.eth",
+    "wallet_address": "0x7a749e945f75f8dd425da0bd76f05b45a06141ac",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_1a5e791416d79e",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 2334.84,
+    "account_balance_usd": 14705.36,
+    "whitelisted_addresses": [
+      "0x6dd4a123a38116e86f992265142c474b27858054",
+      "0x54da72a578ea0902fde1e1392a5da914d4fb5e64"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_044",
+    "handle": "trader_044.eth",
+    "wallet_address": "0xb0e334ba77771831e6032748ff80184b6d67d2a4",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_a29cae47f94580",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 662.94,
+    "account_balance_usd": 5724.08,
+    "whitelisted_addresses": [
+      "0xa62f86d500f83d02c6ea890e07b57f541e9b759b",
+      "0xe58dc4f20cff75b78afc38b8d2a2c381606c663f"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_045",
+    "handle": "trader_045.eth",
+    "wallet_address": "0x2dc13ce6f36ff5e90c28b64d00725ca803103d7e",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_6b3f1290de4c19",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1705.6,
+    "account_balance_usd": 19360.74,
+    "whitelisted_addresses": [
+      "0x3f7c6e81bd3963c4fa767ec0491479bdb96a3499",
+      "0x081abc4ba3fb59bb0f4cbe704e5f4a6e8b7f73a4"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_046",
+    "handle": "trader_046.eth",
+    "wallet_address": "0xf9603a30c36e133d6f19abb8fc721a93c86c506b",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_3d19d809edbd86",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 427.39,
+    "account_balance_usd": 5058.8,
+    "whitelisted_addresses": [
+      "0xcd7fd697aeb69cdab5485fb5d46b78020568344c",
+      "0x1f6c386d245b55033f273def3c00a9f697d1f4b7"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_047",
+    "handle": "trader_047.eth",
+    "wallet_address": "0xf908936b207a5101635afe9bf94afdfd8a078547",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_b6e0276298def2",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1529.78,
+    "account_balance_usd": 15693.8,
+    "whitelisted_addresses": [
+      "0x15381f9d6eebd4a4eebb5928a0e042e3be586e0b",
+      "0x28658285c324b9241a3e5068fe6fbb4046cdc08a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_048",
+    "handle": "trader_048.eth",
+    "wallet_address": "0x893ab47b55e1d59d4bed77a9f7f20944f5c8b225",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_f12bd05583be68",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1181.24,
+    "account_balance_usd": 15450.12,
+    "whitelisted_addresses": [
+      "0xf12551fa8ac4cbfdf713235023f47cb9f3898834",
+      "0x4f3fdaf6c8ba04980fa3ef51636b48cc85c13f3a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_049",
+    "handle": "trader_049.eth",
+    "wallet_address": "0x76ef76e8512d1be2c5c585c8050f9e56de18782a",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_7a602ae043aeb7",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 2266.32,
+    "account_balance_usd": 30504.5,
+    "whitelisted_addresses": [
+      "0xfcfca8f076dac8d0616c1a44bfcef762c3064d46",
+      "0xa8174cda8e520109e79c233ef49a0806e54778db"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_050",
+    "handle": "trader_050.eth",
+    "wallet_address": "0x821288f749cee4e5806798cea963d6e3b663a827",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_17dce19c0240cc",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 952.87,
+    "account_balance_usd": 18781.14,
+    "whitelisted_addresses": [
+      "0x867ee28645b76daa23eddbdad2906ef79763dc44",
+      "0xbda1931b7e91536ff7ea0f91f02401c961693cd5"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_051",
+    "handle": "trader_051.eth",
+    "wallet_address": "0x1643d64b8aabe12d6907f4dd5168d1569dd3682c",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_b62933d6c25b28",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1320.3,
+    "account_balance_usd": 12925.74,
+    "whitelisted_addresses": [
+      "0xfb913c29d5d346acdaac64d7dc42f7438a1c4212",
+      "0x49708d343c121e6dc7cdb7701d7c218637eaf2d9"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_052",
+    "handle": "trader_052.eth",
+    "wallet_address": "0xf8f253c2cfd6015216ce1d72da8ffe8985a6d153",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_685c05b2af9bb3",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 895.84,
+    "account_balance_usd": 10210.83,
+    "whitelisted_addresses": [
+      "0xc90a229c3e1c7236d81bb58018b378cea21907d6",
+      "0xe0d3e3b922f5fd9bdf39f7029c900b299d3c472c"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_053",
+    "handle": "trader_053.eth",
+    "wallet_address": "0x35dfb801e2388f3fc2fcc8bca11b17ba5b70e0e8",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_5d46ce0f55b067",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1416.35,
+    "account_balance_usd": 8704.25,
+    "whitelisted_addresses": [
+      "0xa79881be789986f01aecfed976654f3e3a1ce54d",
+      "0x258cf481d6e1a1ebdd6271e7a6a038a01d36889d"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_054",
+    "handle": "trader_054.eth",
+    "wallet_address": "0xb382b8701a9e327e8341535055176be5d0f20b3b",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_d2f021e038a411",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1651.65,
+    "account_balance_usd": 30938.87,
+    "whitelisted_addresses": [
+      "0x76722bae1df7a072f468e80caf703c0c1886250b",
+      "0xcf8c95b4bce13d1d6a0a6245cafcd2dfdfc1d548"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_055",
+    "handle": "trader_055.eth",
+    "wallet_address": "0x2934c8e3dbc5747613d34f49974461eec2393d20",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_f4e45744d88126",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1407.78,
+    "account_balance_usd": 22901.49,
+    "whitelisted_addresses": [
+      "0x7a114b6caf71d99e8b6587c32950560937427ff3",
+      "0x4560f5df119a6f4aaf6550084d83ff9ddce76372"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_056",
+    "handle": "trader_056.eth",
+    "wallet_address": "0x2fcb3b55f4bf42307d8e40c342748a43dbc37330",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_35a69639cdf333",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1219.2,
+    "account_balance_usd": 12382.44,
+    "whitelisted_addresses": [
+      "0x864bf83a3bb692585aecb203604ffad12d5aadd0",
+      "0x6835b2ec1f4e872bb4f43fccfddfaf437d6e28c9"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_057",
+    "handle": "trader_057.eth",
+    "wallet_address": "0x7403236435693c815129e79672ea6fdf244e09ab",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_b6c1a35630a6b6",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1722.0,
+    "account_balance_usd": 14428.08,
+    "whitelisted_addresses": [
+      "0x75e915dd6de3f9a2743b5f5685e483ababf77eb2",
+      "0x0c18212ba588527bd84e289eead980ce55706e28"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_058",
+    "handle": "trader_058.eth",
+    "wallet_address": "0x8dd52c7b6818f4a9d4fce2c343993faf3400566f",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_06ccbccb354e98",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1251.87,
+    "account_balance_usd": 8184.96,
+    "whitelisted_addresses": [
+      "0xdeee94a445ac046c106420418b5bfcfaa1b8271f",
+      "0x6860ac9526a507b484782c1fc2d9af026019ee36"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_059",
+    "handle": "trader_059.eth",
+    "wallet_address": "0xd1ef9a215cf8a1b74eee4b52bc679ec7700a2637",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_70803b080aa1b7",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1286.03,
+    "account_balance_usd": 22444.68,
+    "whitelisted_addresses": [
+      "0xe59f4ac65e66751f0726d647a5d30a230318a15f",
+      "0xf097d26129ad62f12e7910c707439033a66c98a5"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_060",
+    "handle": "trader_060.eth",
+    "wallet_address": "0x1d38baf72c980e1b94496176432ada9a99965168",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_24aa63a30ab66a",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1767.32,
+    "account_balance_usd": 27270.99,
+    "whitelisted_addresses": [
+      "0xf104857f32d80ae43a09505ff55bdb2718743f3e",
+      "0x37a3511aebe8c830f7d4317cc57d37a15d949ad4"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_061",
+    "handle": "trader_061.eth",
+    "wallet_address": "0x7fc107f7a47cd1813f132bffbd541a52e8c7ffdc",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_9d30a1b639bf26",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1537.7,
+    "account_balance_usd": 28155.08,
+    "whitelisted_addresses": [
+      "0x9bbca2232f67137425f11ff60d412dbf506c3da7",
+      "0x2972b3e21875cf1c61cc3c8f9a88205ad0a131e1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_062",
+    "handle": "trader_062.eth",
+    "wallet_address": "0x5a0fa89bb688dd74ca9e54687f8b751af2bf8ee7",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_ca33e4acdecdba",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1075.93,
+    "account_balance_usd": 20736.88,
+    "whitelisted_addresses": [
+      "0xcf82c60ce177b27aeeb31b361ce764db612c4165",
+      "0xf8a7aba40711d75f5983625f5df423b1831939c8"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_063",
+    "handle": "trader_063.eth",
+    "wallet_address": "0x1d215f2864db737af5573621c8f8aa2df2604dc1",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_9e498bbee61680",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 2386.42,
+    "account_balance_usd": 18401.14,
+    "whitelisted_addresses": [
+      "0x6a75bdbdc1174cb92736d6233c38ec942d28e262",
+      "0xaec5a2d46dbb17727463d52e3b25a93353fb3a2b"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_064",
+    "handle": "trader_064.eth",
+    "wallet_address": "0xd7d048c490a67c9100cb747ddbc2c12c7004130c",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_5cd0e5ed538554",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 120.17,
+    "account_balance_usd": 774.88,
+    "whitelisted_addresses": [
+      "0x2c57d3fb5e9765c12a9f0b67f2a05f55e6cc2882",
+      "0x32d3684cf1983d4eb6f4c14af515bef7ef45d346"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_065",
+    "handle": "trader_065.eth",
+    "wallet_address": "0xb51ee9feaa10a8d10b8e57583babcfc2d2d682e5",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_f26d5e48c3e3de",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1035.24,
+    "account_balance_usd": 19151.87,
+    "whitelisted_addresses": [
+      "0x7c198449883c70a7eaf8364355468f35f62f4753",
+      "0xeb2a2b5ee1aabb448bb1dad450eab2d148afe249"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_066",
+    "handle": "trader_066.eth",
+    "wallet_address": "0xdb33c91f0fac11ca0b129d3395d3cf3c75d10dd5",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_f08d86f2a0c9a1",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 868.84,
+    "account_balance_usd": 6612.71,
+    "whitelisted_addresses": [
+      "0x74387736635e4f9befbe40d011177c1ee0245c3b",
+      "0x1981840f929778c3d70b19ee7737ea02b75786a0"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_067",
+    "handle": "trader_067.eth",
+    "wallet_address": "0x435fb322081f968f06932c78ffdc41a41d3b9c52",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_1a0c61f28840a4",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 357.95,
+    "account_balance_usd": 4138.18,
+    "whitelisted_addresses": [
+      "0x97e5d12e730fdaef35be8c5d702b03b15f4629cf",
+      "0x5654529e2c339be0e5be87dc2c4ae6eba2236273"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_068",
+    "handle": "trader_068.eth",
+    "wallet_address": "0xc318439b6bbc309faf6be501b745284b895773df",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_407fd6cd578213",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 713.99,
+    "account_balance_usd": 5804.95,
+    "whitelisted_addresses": [
+      "0x81bce74760d8a8d784a0a36eaf95ea7cc64ffa54",
+      "0x3fb742708f46e56a9727b65171c7cca72b16299c"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_069",
+    "handle": "trader_069.eth",
+    "wallet_address": "0x460a1a2c5a6658d440605877a60d768e05cec02b",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_00fccd80638da9",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1301.75,
+    "account_balance_usd": 19954.69,
+    "whitelisted_addresses": [
+      "0xff998e23dc43b2c12984d42f557690895bc6268c",
+      "0x33dfcad1626861d53b42fce4388c437bb0f58846"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_070",
+    "handle": "trader_070.eth",
+    "wallet_address": "0x94beec681df1c87bc95bb592ba71be56b6620b6b",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_78e66d7b82d3f1",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1923.44,
+    "account_balance_usd": 27576.06,
+    "whitelisted_addresses": [
+      "0xe9815531892205fb9db72639a8c0f5df77aca193",
+      "0xc594e55448defa3f8d298ef6f379dbcb47aa4b11"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_071",
+    "handle": "trader_071.eth",
+    "wallet_address": "0x7b5ed5366e5b55e2f4a18d2e2e54ceba450a3165",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_a66f4e31665167",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1369.71,
+    "account_balance_usd": 24258.7,
+    "whitelisted_addresses": [
+      "0x4b0adb407f7da8929dd5a1bb09fa1e2bc344662b",
+      "0xdf516de6aed707e1115039815a8d0e27c49127d2"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_072",
+    "handle": "trader_072.eth",
+    "wallet_address": "0xab6ec50656d415b1e56404b7742722816c205894",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_6f65b634baa0e4",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1187.2,
+    "account_balance_usd": 7949.65,
+    "whitelisted_addresses": [
+      "0x2e908cbf0135fc0e19884fc3f1256fc5564b0761",
+      "0x3193c75371afd2091fb288f8a363bca0699b1b9f"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_073",
+    "handle": "trader_073.eth",
+    "wallet_address": "0x78cb73cfccd6591fa29c8907f9a77fdbcad7dbab",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_d33d7b0118f32a",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1101.07,
+    "account_balance_usd": 9621.61,
+    "whitelisted_addresses": [
+      "0x14ee1ced3443f3c25a98be0586496304290bc196",
+      "0xe7b031b775ade9c3a6895c29e3a6b77b4465aa4f"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_074",
+    "handle": "trader_074.eth",
+    "wallet_address": "0x16bab3bdfe762178a4458cd98c502faff4de5714",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_c1b98065d73e61",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 894.51,
+    "account_balance_usd": 14171.38,
+    "whitelisted_addresses": [
+      "0x51e205839b6e9e9f9fc07acd5e11497d9afe84c3",
+      "0xd9c9ba5c2024d4e613d79b070ee5de9a5dd18139"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_075",
+    "handle": "trader_075.eth",
+    "wallet_address": "0x2985e1a20d8b99210ebbc14cce614a85aad60c89",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_3d46c4daddee27",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1700.59,
+    "account_balance_usd": 29680.87,
+    "whitelisted_addresses": [
+      "0xc47827ebf4e4c07218793e8ebf5804d812e7a649",
+      "0x8b5945e64ed4b94807f87e2f82d935987aea55e4"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_076",
+    "handle": "trader_076.eth",
+    "wallet_address": "0x53dd917783c6f837ac664598406bc50979cd87c6",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_7eabb519998d1e",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1241.7,
+    "account_balance_usd": 11754.27,
+    "whitelisted_addresses": [
+      "0x24a7dde6cf62ae532e72c87eb5f4bc01e3cb4b68",
+      "0xe1302d61446cafa64baffe404998643633505272"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_077",
+    "handle": "trader_077.eth",
+    "wallet_address": "0x84fcf5f77ab03ac68add511161d7432952ed04b6",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_47ee2f85a91a29",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1118.9,
+    "account_balance_usd": 15999.54,
+    "whitelisted_addresses": [
+      "0xafe4c4ffe5f112ded117b1ea4cdb780e505cca4b",
+      "0xadc6932ef59d1a92e60fd0fc7eae7a1b839177ba"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_078",
+    "handle": "trader_078.eth",
+    "wallet_address": "0x09d59d9610728a9da5c5b3bfea742184e8435bb4",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_7c6e82f53aa32e",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 2355.93,
+    "account_balance_usd": 15706.59,
+    "whitelisted_addresses": [
+      "0xe43f994b2cfb22699917e9b39f7a00f5790eb11c",
+      "0x34b7d446cd4147614adf98674cc5994f8ee90417"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_079",
+    "handle": "trader_079.eth",
+    "wallet_address": "0x81376ebc3ef54bb2197c2a569d8b0cb4cc90856e",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_f102a76c0763a0",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2192.75,
+    "account_balance_usd": 35069.96,
+    "whitelisted_addresses": [
+      "0x08f059137aa1dcf505ab66dc6a745c0c824e2276",
+      "0x71b363990438d148733fa89a2d186af6c105647a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_080",
+    "handle": "trader_080.eth",
+    "wallet_address": "0xee313d44329d46df9938db4477eb09a979e4a147",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_00b35f288e7b27",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1882.48,
+    "account_balance_usd": 31204.72,
+    "whitelisted_addresses": [
+      "0x76e2d82c1313dadd146d0e932c2a285fa6ac16f5",
+      "0xe0563784077d43f22b7e6de8fbb744525d04fbea"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_081",
+    "handle": "trader_081.eth",
+    "wallet_address": "0x5075c30ebb8499197ce09d38eb0d6e8a1c6d2b28",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_97c32d80330505",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 513.12,
+    "account_balance_usd": 4434.48,
+    "whitelisted_addresses": [
+      "0xaad69b893d3ac349bd5d7557ba72ed3309bc1a1a",
+      "0xdc22d1660ca88418b60782b5a9cab57976d57f04"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_082",
+    "handle": "trader_082.eth",
+    "wallet_address": "0x25f67a817acf18939f25b325453943a1fca67d36",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_12e84fdd00bec9",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 257.79,
+    "account_balance_usd": 3425.98,
+    "whitelisted_addresses": [
+      "0x3c51688157191e0331219e5aef18d57fdc955e80",
+      "0x359482a5abb69d6535d369189923e155738db60a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_083",
+    "handle": "trader_083.eth",
+    "wallet_address": "0x8f28aa2e5285ad826af5cb915fd0ea45261b3c6f",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_7477dafcb1ff84",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1695.09,
+    "account_balance_usd": 10190.81,
+    "whitelisted_addresses": [
+      "0x56e24d59f299e940cfd764864c03989f2116e0f2",
+      "0x42691cf436e97003d66805a4790d7f809f69b6a7"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_084",
+    "handle": "trader_084.eth",
+    "wallet_address": "0x72cccf34da6ed8dae84e03732a6ee2b1c1564675",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_780d6922c4fcec",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 510.11,
+    "account_balance_usd": 5186.23,
+    "whitelisted_addresses": [
+      "0xc542195da9eded5fddf04a87da8832cd3032bb7f",
+      "0xd78f29146672e998f55cc5a07d95830425af9adb"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_085",
+    "handle": "trader_085.eth",
+    "wallet_address": "0xc76df1390ddb93d8d36151fdbdc1949da45cded4",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_18347a6145c341",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 2092.77,
+    "account_balance_usd": 13708.46,
+    "whitelisted_addresses": [
+      "0x1d5f73ddfd9fc949cf9e22c3bd3674cb90d74ed2",
+      "0x0451db105f590b34ed316597b4212866773bf398"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_086",
+    "handle": "trader_086.eth",
+    "wallet_address": "0xe67d4bc9dc94e10d0812851eb52a17b8b7b0645b",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_f1712ba255f855",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1981.76,
+    "account_balance_usd": 25438.92,
+    "whitelisted_addresses": [
+      "0xab3fb81822fbda031634917aaf1bcbb2cc42ba8b",
+      "0xa20e5a13285b4f8a45cb8b77c0df1108998f8be3"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_087",
+    "handle": "trader_087.eth",
+    "wallet_address": "0x580d25bdec2ab205fe1acd4df124203c636479a9",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_23c5bca50c1278",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 767.36,
+    "account_balance_usd": 13375.98,
+    "whitelisted_addresses": [
+      "0x69b2b895fb8c660481905a6211301d58f0e03e09",
+      "0x95d3a43b65f79a8fe83bf32b4d149c20ee2b8d66"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_088",
+    "handle": "trader_088.eth",
+    "wallet_address": "0x6c2b1bb86f8ef81480914e0129ae05151db31721",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_dac3e09f8fc1d3",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1687.64,
+    "account_balance_usd": 18106.78,
+    "whitelisted_addresses": [
+      "0xfeac4a145e2eb39c7cc4f93bfbb30a8bcfbcca4f",
+      "0xf808f04d3f3119488d463c5e265ba367d36a8107"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_089",
+    "handle": "trader_089.eth",
+    "wallet_address": "0x8b0b66e873b26176c3950af610ab0a393536a906",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_cec611e10aaf8e",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 655.52,
+    "account_balance_usd": 12215.17,
+    "whitelisted_addresses": [
+      "0xa049894516c122e9f70da619f30c0f5c870942ba",
+      "0x0395b2b995802a7e9276e3b0000830a91d3dd9f7"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_090",
+    "handle": "trader_090.eth",
+    "wallet_address": "0x23b2462a90d40adf2ab724315e8f1d2eb1068dfa",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_b67010f4f92ead",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 2110.28,
+    "account_balance_usd": 35719.38,
+    "whitelisted_addresses": [
+      "0x5aabe0b8ffe3eaba21490e0bcc27eb0c4c7bcc15",
+      "0x3a635157fccbe24858235211adad5d852f4917a2"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_091",
+    "handle": "trader_091.eth",
+    "wallet_address": "0x025bb7e3503c78a3ad115a39931fc34a3f172d99",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_95390cb40cec70",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1575.25,
+    "account_balance_usd": 17392.99,
+    "whitelisted_addresses": [
+      "0xc1e5df1e8bec49a647dc0cf4aba735a2f20cf927",
+      "0xa77e14275b214387d499dfbed86b4c0e5b97a967"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_092",
+    "handle": "trader_092.eth",
+    "wallet_address": "0x900c18b94c49be5353ad32fcc350387a2a3bf77e",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_87f316c6f8b60d",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 937.13,
+    "account_balance_usd": 5738.68,
+    "whitelisted_addresses": [
+      "0xabf4a4c0be98fca9e59eaad434b0e3d15991db02",
+      "0x070d9c3835ef993e5258c4fbe9c5041b2f6afb61"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_093",
+    "handle": "trader_093.eth",
+    "wallet_address": "0xe72000144f334cdbdeb95175d9786dcc09aed845",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_0ce9a61be4e32c",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1275.76,
+    "account_balance_usd": 9411.44,
+    "whitelisted_addresses": [
+      "0x3fccd171d46364d308c2c503abbe1ba81b4d6fce",
+      "0xc6d8ab8460d9a92efb331ad963a962e19a697c5f"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_094",
+    "handle": "trader_094.eth",
+    "wallet_address": "0xf7921e85003b9339e69e4184c9df4f20bd6a77c5",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_2b2710e3706661",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 1408.27,
+    "account_balance_usd": 16939.56,
+    "whitelisted_addresses": [
+      "0x1ac2d7d9cd6c2efe8aff5e5cc5c9fe4ddd345a41",
+      "0xdb47c5e35d659bfd6d896426834deb4c6fd424bb"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_095",
+    "handle": "trader_095.eth",
+    "wallet_address": "0x43b757e387d72210ea0e8bc6cbea2bacf37b02f6",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_214fae950df6bd",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 2323.59,
+    "account_balance_usd": 38355.11,
+    "whitelisted_addresses": [
+      "0x200a56c5047c4b0be1ecf1bcb2d23ea7e23fefef",
+      "0x09670e6915bf335296f6965db4b4ba72f4b4217c"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_096",
+    "handle": "trader_096.eth",
+    "wallet_address": "0x650ac53bd5aa2a8cfcdde2ddadd38b735d93c70c",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_4c1ba404d25835",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 469.81,
+    "account_balance_usd": 5686.72,
+    "whitelisted_addresses": [
+      "0x21f3706e55f39a5d842c3085162acfd29a8bda59",
+      "0x37b5f454790206b77903cbcc8f349325774a2945"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_097",
+    "handle": "trader_097.eth",
+    "wallet_address": "0x43d5bfbef07670a63600bab8fbd44be8980ec8c5",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_e849640c3b5701",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1623.22,
+    "account_balance_usd": 24884.24,
+    "whitelisted_addresses": [
+      "0x1382dc6e8d8057c2203f6f6fa2d688d105cf06e2",
+      "0xed4e91da014c598a2cb1815b388f47b85026b642"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_098",
+    "handle": "trader_098.eth",
+    "wallet_address": "0xc566e5545be7d25dc2d5facb9c683d3fabebe409",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_58ea142f6cb3ed",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1577.81,
+    "account_balance_usd": 15064.99,
+    "whitelisted_addresses": [
+      "0x9ae6be55e0b057a4276bdd7b9368ff6d7d80ed5a",
+      "0xc6e86295d1d9bc8c85c2005624809de4ccf597f7"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_099",
+    "handle": "trader_099.eth",
+    "wallet_address": "0x915363de5d0fa7e8154e0e91888d4b0a14d5c485",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_77bbd105451ea2",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 640.43,
+    "account_balance_usd": 5956.48,
+    "whitelisted_addresses": [
+      "0x893c1b5ecba7aac454164b085bd0d75c9dd69848",
+      "0xd0367390d5f4bf7539238fb50caf71f873393846"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_100",
+    "handle": "trader_100.eth",
+    "wallet_address": "0x539e1d706dcbef859e90f209a4bb0c8cc764b8c6",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_c8b861ad40dacc",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2216.13,
+    "account_balance_usd": 27948.71,
+    "whitelisted_addresses": [
+      "0x5c8e297234c76df6159c26424136200490d4f7be",
+      "0xaf486f565578d88b625917469ee9dfffdd3e50b1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_101",
+    "handle": "trader_101.eth",
+    "wallet_address": "0xb8d8b989a9135a1e4fe1fcea213d5e3d1d9baf29",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_771e072ee38369",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 848.18,
+    "account_balance_usd": 15988.16,
+    "whitelisted_addresses": [
+      "0x63b1d47f0e03fb632eaf92351b081fc72818afa1",
+      "0x0d7de4a9d5ea438bdc689bf2a8547d9bc802b695"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_102",
+    "handle": "trader_102.eth",
+    "wallet_address": "0x321dda283014f44409de91f018c7c85893b4e892",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_e90fa1585288ad",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 1535.94,
+    "account_balance_usd": 10476.9,
+    "whitelisted_addresses": [
+      "0x53456a81847ea28bbbd6141db7b60ce1c2224e2b",
+      "0x4cc0b7ab877baa4811b3f7f41a85f8c137a866eb"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_103",
+    "handle": "trader_103.eth",
+    "wallet_address": "0x5e2b3c100ef54b221495a484ad8887dc8a3bccc4",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_b92234ddea4ece",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 551.01,
+    "account_balance_usd": 7546.39,
+    "whitelisted_addresses": [
+      "0x3329a1ff04de6cd70a4b8fa221696a2573b2353b",
+      "0x9949dbab9045d14b2b93209d5135fd54210437e3"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_104",
+    "handle": "trader_104.eth",
+    "wallet_address": "0xc136067bc3045001244563ba56a29abc089d5ad9",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_b2dd80c8871623",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 1263.18,
+    "account_balance_usd": 22173.24,
+    "whitelisted_addresses": [
+      "0x811c1499253dce08ca80c46f5450ab4bcc82a05c",
+      "0x11be223a288ea4090b53cc6a26b74d07a5377850"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_105",
+    "handle": "trader_105.eth",
+    "wallet_address": "0x4130263c5871092453c859825ba4de8a94ad394f",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_b4020ba12c54c0",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 480.8,
+    "account_balance_usd": 6739.64,
+    "whitelisted_addresses": [
+      "0x1197e35beecf958c224aacfeaed7d3ac1cb7f2e6",
+      "0x4ff661e1d5f4baa192e9e51bf9a5778017560902"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_106",
+    "handle": "trader_106.eth",
+    "wallet_address": "0x0003604deaaed5dd30d15050e326516b8805ef6c",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_a2d8925ed63de8",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1501.69,
+    "account_balance_usd": 23367.25,
+    "whitelisted_addresses": [
+      "0x1373a11ec17016a254553125bd9a62ef8c77be34",
+      "0xf1d91e5824bbdabf4468dbf132fdaaaf503e3867"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_107",
+    "handle": "trader_107.eth",
+    "wallet_address": "0xa621bcae8811424cf699f6afafcd777025a870ac",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_db4d7f399bbfcf",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 1065.5,
+    "account_balance_usd": 11328.98,
+    "whitelisted_addresses": [
+      "0x0f66caa022afb437a9781e78bd88ee8bdc944cab",
+      "0x67f27a47cb2daeae261965d3d8dc92ae5d56ac5e"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_108",
+    "handle": "trader_108.eth",
+    "wallet_address": "0x0ba5cb2832b21b3fdbb9edf41ecc1fe82b55d9dc",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_39757b31f3a1df",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 553.91,
+    "account_balance_usd": 5079.17,
+    "whitelisted_addresses": [
+      "0x0fc0967ece76f2ee4d5556b6121ecf9e677c7658",
+      "0xcbadd1769268e09678151641dc359defc9108ecd"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_109",
+    "handle": "trader_109.eth",
+    "wallet_address": "0x02ef70f308bff0e95cfec7d75f2212bc0b26ef67",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_0e3da3eef977a7",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 521.48,
+    "account_balance_usd": 7426.62,
+    "whitelisted_addresses": [
+      "0x438520bccedcac47c28417707e33553b823ac8e0",
+      "0xc3e2a93e963126f3dec1855feff14381ac91aee2"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_110",
+    "handle": "trader_110.eth",
+    "wallet_address": "0xb9ebd1d9078b814cfedc4fd374d85347c4d01ee9",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_8e016b9ff0aa9a",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 2194.67,
+    "account_balance_usd": 25785.07,
+    "whitelisted_addresses": [
+      "0x5859126fb085be26d450bf5246c850e77c94c09f",
+      "0x0795f438b27804509122590ee718fc3389a7bd91"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_111",
+    "handle": "trader_111.eth",
+    "wallet_address": "0xe6bd61d16cf237ac449d044ed14f1ebcabff6b2d",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_174871a70608f4",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 686.09,
+    "account_balance_usd": 12458.51,
+    "whitelisted_addresses": [
+      "0x441feb3f387226380633902cc1dd61902830324e",
+      "0x344d85f2c8035ea0b97aef6af4637a098ff21820"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_112",
+    "handle": "trader_112.eth",
+    "wallet_address": "0x8c50a1c48400d14678ab1238a0b43f5f59e4be76",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_3158b820dc6042",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 1319.34,
+    "account_balance_usd": 17390.17,
+    "whitelisted_addresses": [
+      "0xb0e6ac74faa40678a827db90404100d1edb7c8e6",
+      "0xaed52219af19afa3c688dcd4c03176aa18294037"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_113",
+    "handle": "trader_113.eth",
+    "wallet_address": "0x27dad3deaef928fde5e0d85050c66166e0ccdd4c",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_b7176d1664d904",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 961.76,
+    "account_balance_usd": 9450.25,
+    "whitelisted_addresses": [
+      "0x4a168abbde6c170e97550215a18bad7412ba879d",
+      "0x7edbb78da5bd3a5a1f46275c50674a447b6486c1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_114",
+    "handle": "trader_114.eth",
+    "wallet_address": "0x371d267f917abdd5918216fd9ffa9d2c43fbc71f",
+    "home_country": "US",
+    "home_city": "San Francisco",
+    "baseline_device_hash": "dev_01dfeee18c94cd",
+    "baseline_ip_prefix": "73.15.",
+    "avg_tx_usd": 2391.32,
+    "account_balance_usd": 25193.13,
+    "whitelisted_addresses": [
+      "0x699b406df8b2496454d88117b4e5c0853b55c0ff",
+      "0x0a5fbd4bcacbbaf8f7b81ee0f6bbd96b1b474b94"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_115",
+    "handle": "trader_115.eth",
+    "wallet_address": "0x652a1e2ba07b692ccf6fea8fdf5ee4271ed1dcbc",
+    "home_country": "GB",
+    "home_city": "London",
+    "baseline_device_hash": "dev_7f0b19b621981a",
+    "baseline_ip_prefix": "82.132.",
+    "avg_tx_usd": 2172.3,
+    "account_balance_usd": 21002.42,
+    "whitelisted_addresses": [
+      "0x7a4551d346b31cc24cdb19064a3ebc5850f6dcdf",
+      "0xb5654d5346d85bba06a059324ebf2d6c2047b9b1"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_116",
+    "handle": "trader_116.eth",
+    "wallet_address": "0xbb3c522372d7a11d9e213eda1ebb1a28c33806cc",
+    "home_country": "DE",
+    "home_city": "Berlin",
+    "baseline_device_hash": "dev_3caff3c62e0d9d",
+    "baseline_ip_prefix": "91.64.",
+    "avg_tx_usd": 990.81,
+    "account_balance_usd": 10836.29,
+    "whitelisted_addresses": [
+      "0x65342764fa6d078edafc8d35b8cb75ac3793f656",
+      "0x7ee8c10804d956ae5d1b38a0b27e2106dfe0057a"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_117",
+    "handle": "trader_117.eth",
+    "wallet_address": "0x2897c48f58024f695a6bfe06555e5bcb4881ab4e",
+    "home_country": "SG",
+    "home_city": "Singapore",
+    "baseline_device_hash": "dev_73ba59bd3495e4",
+    "baseline_ip_prefix": "116.14.",
+    "avg_tx_usd": 1975.26,
+    "account_balance_usd": 31505.46,
+    "whitelisted_addresses": [
+      "0xb23168b9c3ba936016785c972f66ae50c8020540",
+      "0xc2bbf4ae90961f093053c3f607b3e84df44274c6"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_118",
+    "handle": "trader_118.eth",
+    "wallet_address": "0x693bfb0dccdcd1c2b40a381d1023c2fc9b14720c",
+    "home_country": "JP",
+    "home_city": "Tokyo",
+    "baseline_device_hash": "dev_70989ba316daf2",
+    "baseline_ip_prefix": "126.82.",
+    "avg_tx_usd": 2167.06,
+    "account_balance_usd": 40636.38,
+    "whitelisted_addresses": [
+      "0x13b690c51482adf07ff804d23ae14f7a883d9850",
+      "0xce44b5aa4b4f360bee82a751c4cba3e23608883e"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_119",
+    "handle": "trader_119.eth",
+    "wallet_address": "0x2676043ba6861a00514e5e57921b2960678ad62a",
+    "home_country": "KR",
+    "home_city": "Seoul",
+    "baseline_device_hash": "dev_a2c80563937854",
+    "baseline_ip_prefix": "121.134.",
+    "avg_tx_usd": 888.91,
+    "account_balance_usd": 14966.9,
+    "whitelisted_addresses": [
+      "0x85359e335794b57fdadd331bf39df9948dc9af16",
+      "0xa00412ee430bc69a3133a51132d5c29eae5c237f"
+    ],
+    "account_status": "NORMAL"
+  },
+  {
+    "user_id": "usr_120",
+    "handle": "trader_120.eth",
+    "wallet_address": "0xe4d5837ac34030c0f29b96620a94e85b4e8c84e3",
+    "home_country": "US",
+    "home_city": "New York",
+    "baseline_device_hash": "dev_2fd3d352edb1cb",
+    "baseline_ip_prefix": "98.14.",
+    "avg_tx_usd": 1626.64,
+    "account_balance_usd": 31093.89,
+    "whitelisted_addresses": [
+      "0xfa8dafd81585e6d75bcf8c3941e5871985bae7d5",
+      "0xa16146c4a5e8c94ce61ae7ff404a2bc42cd4b9c4"
+    ],
+    "account_status": "NORMAL"
+  }
+]

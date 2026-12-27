@@ -1,0 +1,630 @@
+export interface BenchmarkRun {
+  run_id: string;
+  mode: string;
+  total_events: number;
+  total_attacks: number;
+  caught_before_takeover: number;
+  missed_takeovers: number;
+  false_positives: number;
+  benign_evaluated: number;
+  avg_steps_early: number;
+  total_tokens: number;
+  avg_latency_ms: number;
+  signals_saved_to_meko: number;
+  created_at: string;
+}
+
+export interface AttackCaseComparison {
+  attack_case_id: string;
+  scenario_tag: string;
+  victim_user_id: string;
+  victim_handle: string;
+  total_steps: number;
+  at_risk_usd: number;
+  without_meko_decision: string;
+  without_meko_step: number | null;
+  with_meko_decision: string;
+  with_meko_step: number | null;
+  steps_earlier_with_meko: number;
+  saved_usd: number;
+}
+
+export interface RetrievalItem {
+  source_datapack: string;
+  retrieval_type: string;
+  snippet: string;
+  score?: number | null;
+  memory_id?: string | null;
+}
+
+export interface PostgresContextTelemetry {
+  user_account_status: string;
+  recent_user_events_window: number;
+  subnet_distinct_users: number;
+  extension_distinct_users: number;
+  tx_vs_baseline_ratio?: number | null;
+  sql_velocity_boost: number;
+}
+
+export interface AgentDecision {
+  decision_id: string;
+  run_id: string;
+  mode: string;
+  event_id: string;
+  seq_no: number;
+  user_id: string;
+  channel: string;
+  agent_name: string;
+  decision: "ALLOW" | "STEP_UP" | "BLOCK";
+  risk_score: number;
+  reason: string;
+  signal_saved: boolean;
+  meko_conversation_id: string | null;
+  meko_message_id: string | null;
+  meko_memory_ids: string[];
+  meko_retrievals: RetrievalItem[];
+  postgres_context?: PostgresContextTelemetry;
+  steps_before_takeover: number | null;
+  latency_ms: number;
+  tokens_used: number;
+  created_at: string;
+}
+
+export interface SecurityEvent {
+  event_id: string;
+  seq_no: number;
+  event_time: string;
+  user_id: string;
+  channel: string;
+  event_type: string;
+  ip_address: string;
+  geo_country: string;
+  geo_city: string;
+  is_tor_vpn: boolean;
+  device_hash: string;
+  user_agent: string;
+  wallet_extension: string;
+  tx_amount_usd: number | null;
+  tx_asset: string | null;
+  destination_address: string | null;
+  contract_action: string | null;
+  support_action: string | null;
+  scenario_tag: string;
+  is_attack_ground_truth: boolean;
+  attack_case_id: string | null;
+  attack_step_index: number | null;
+  attack_total_steps: number | null;
+}
+
+export interface UserProfile {
+  user_id: string;
+  handle: string;
+  wallet_address: string;
+  home_country: string;
+  home_city: string;
+  baseline_device_hash: string;
+  baseline_ip_prefix: string;
+  avg_tx_usd: number;
+  account_balance_usd: number;
+  whitelisted_addresses: string[];
+}
+
+export interface TraceDetail {
+  decision: AgentDecision;
+  event: SecurityEvent | null;
+  user: UserProfile | null;
+  user_timeline: AgentDecision[];
+  meko_live_decision_trace: unknown;
+  revoke_calldata?: string | null;
+  siem_payload?: unknown;
+}
+
+export interface LiveSandboxAccount {
+  user_id: string;
+  handle: string;
+  wallet_address: string;
+  home_country: string;
+  home_city: string;
+  baseline_device_hash: string;
+  baseline_ip_prefix: string;
+  avg_tx_usd: number;
+  account_balance_usd: number;
+  whitelisted_addresses: string[];
+  account_status: string;
+}
+
+export interface LiveSandboxEvent {
+  eval_id: string;
+  seq_no: number;
+  user_id: string;
+  handle: string;
+  channel: string;
+  event_type: string;
+  ip_address: string;
+  geo_city: string;
+  geo_country: string;
+  is_tor_vpn: boolean;
+  device_hash: string;
+  wallet_extension: string;
+  tx_amount_usd: number | null;
+  destination_address: string | null;
+  contract_action: string | null;
+  passkey_verified: boolean;
+  agent_name: string;
+  decision: "ALLOW" | "STEP_UP" | "BLOCK";
+  risk_score: number;
+  reason: string;
+  signal_saved: boolean;
+  auto_promoted: boolean;
+  meko_retrievals: RetrievalItem[];
+  postgres_context: PostgresContextTelemetry;
+  revoke_calldata: string | null;
+  siem_payload: unknown;
+  latency_ms: number;
+  tokens_used: number;
+  created_at: string;
+}
+
+export interface OverviewResponse {
+  total_users: number;
+  total_events: number;
+  total_attack_events: number;
+  latest_with_meko: BenchmarkRun | null;
+  latest_without_meko: BenchmarkRun | null;
+  llm_provider?: string;
+  llm_model?: string;
+  llm_enabled?: boolean;
+  admin_auth_required?: boolean;
+}
+
+export interface LlmProviderInfo {
+  id: string;
+  label: string;
+  configured: boolean;
+  key_hint: string;
+  base_url: string;
+  default_model: string;
+  preset_models: string[];
+}
+
+export interface PublicLlmStatus {
+  active_provider: string;
+  active_model: string;
+  llm_enabled: boolean;
+  admin_auth_required?: boolean;
+  local_endpoints_allowed?: boolean;
+  providers: LlmProviderInfo[];
+}
+
+export const ADMIN_KEY_STORAGE_KEY = "aegis_meko_admin_key_v1";
+
+export function getStoredAdminKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.sessionStorage.getItem(ADMIN_KEY_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredAdminKey(value: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = value.trim();
+    if (clean) window.sessionStorage.setItem(ADMIN_KEY_STORAGE_KEY, clean);
+    else window.sessionStorage.removeItem(ADMIN_KEY_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function adminMutationHeaders(
+  extra?: Record<string, string>
+): Record<string, string> {
+  const key = getStoredAdminKey();
+  return {
+    "Content-Type": "application/json",
+    ...(extra || {}),
+    ...(key ? { "X-Admin-Key": key } : {}),
+  };
+}
+
+export interface TestLlmResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  base_url: string;
+  latency_ms: number;
+  reply?: string | null;
+  error?: string | null;
+}
+
+export interface SelfLearningTodo {
+  id: string;
+  group: string;
+  state: string;
+  title: string;
+  why: string;
+}
+
+export interface SelfLearningStatusPayload {
+  datapack_id?: string;
+  quality?: {
+    pct?: number;
+    potential_pct?: number;
+    searches?: number;
+    high?: number;
+  };
+  todos?: SelfLearningTodo[];
+}
+
+export interface SelfLearningVerifyItem {
+  query?: string;
+  before?: {
+    band?: string;
+    best_score?: number;
+  };
+  after?: {
+    band?: string;
+    best_score?: number;
+  };
+  outcome?: string;
+  hits_above_mid?: number;
+}
+
+export interface SelfLearningVerifyResponse {
+  datapack_id: string;
+  verified_count: number;
+  verifications: SelfLearningVerifyItem[];
+  updated_status?: SelfLearningStatusPayload | null;
+}
+
+export interface MekoTelemetryResponse {
+  signal_token_savings?: {
+    data?: {
+      total_requests?: number;
+      total_tokens_saved?: number;
+    };
+  } | null;
+  pattern_metrics?: {
+    data?: {
+      kb_chunk_count?: number;
+      kb_file_count?: number;
+      memory_chunk_count?: number;
+    };
+  } | null;
+  signal_self_learning?: SelfLearningStatusPayload | null;
+  pattern_self_learning?: SelfLearningStatusPayload | null;
+  postgres_account_states?: {
+    blocked: number;
+    step_up: number;
+  };
+}
+
+export function formatProviderLabel(provider?: string | null): string {
+  switch ((provider || "").trim().toLowerCase()) {
+    case "opencode":
+      return "OpenCode";
+    case "openai":
+      return "OpenAI";
+    case "gemini":
+      return "Gemini";
+    case "heuristic":
+      return "Heuristic Engine";
+    case "anthropic":
+      return "Claude";
+    default:
+      return "AI Security";
+  }
+}
+
+export interface StatusNotice {
+  tone: "info" | "success" | "error";
+  text: string;
+}
+
+export function toStatusNotice(input: string | StatusNotice): StatusNotice {
+  if (typeof input !== "string") return input;
+  const lower = input.toLowerCase();
+  if (
+    lower.includes("failed") ||
+    lower.includes("error") ||
+    lower.includes("unreachable")
+  ) {
+    return { tone: "error", text: input };
+  }
+  if (
+    lower.includes("complete") ||
+    lower.includes("exported") ||
+    lower.includes("downloaded") ||
+    lower.includes("uploaded") ||
+    lower.includes("promoted") ||
+    lower.includes("saved") ||
+    lower.includes("switched")
+  ) {
+    return { tone: "success", text: input };
+  }
+  return { tone: "info", text: input };
+}
+
+export function badgeClass(decision: string): string {
+  switch (decision) {
+    case "BLOCK":
+      return "bg-rose-50 text-rose-700 border border-rose-200/90 ring-1 ring-inset ring-rose-600/10";
+    case "STEP_UP":
+      return "bg-amber-50 text-amber-700 border border-amber-200/90 ring-1 ring-inset ring-amber-600/10";
+    default:
+      return "bg-emerald-50 text-emerald-700 border border-emerald-200/90 ring-1 ring-inset ring-emerald-600/10";
+  }
+}
+
+export function splitReasonAndAnalyst(reason: string): {
+  signals: string[];
+  analystNote: string | null;
+  analystLabel: string | null;
+} {
+  const markers: { marker: string; label: string }[] = [
+    { marker: " — Claude Analyst: ", label: "Claude" },
+    { marker: " — OpenCode Analyst: ", label: "OpenCode" },
+    { marker: " — OpenAI Analyst: ", label: "OpenAI" },
+    { marker: " — Gemini Analyst: ", label: "Gemini" },
+    { marker: " — AI Analyst: ", label: "AI Security" },
+  ];
+  for (const { marker, label } of markers) {
+    const idx = reason.indexOf(marker);
+    if (idx !== -1) {
+      const left = reason.slice(0, idx);
+      const right = reason.slice(idx + marker.length).trim();
+      return {
+        signals: left
+          .split(" | ")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        analystNote: right || null,
+        analystLabel: label,
+      };
+    }
+  }
+  return {
+    signals: reason
+      .split(" | ")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    analystNote: null,
+    analystLabel: null,
+  };
+}
+
+export interface RiskScoreBreakdown {
+  baseChannelScore: number;
+  mekoCrossChannelBoost: number;
+  mekoPatternBoost: number;
+  postgresVelocityBoost: number;
+  barBasePct: number;
+  barCrossPct: number;
+  barPatternPct: number;
+  barPgPct: number;
+  totalScore: number;
+  priorChannels: string[];
+  isSelfLearningHit: boolean;
+  isSelfLearningPromoted: boolean;
+}
+
+export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
+  const reason = String(d?.reason ?? "");
+  const clampedTotal = Math.max(0, Math.min(100, Number(d?.risk_score) || 0));
+
+  let rawCrossBoost = 0;
+  let priorChannels: string[] = [];
+  const crossMatch = reason.match(/Cross-channel signals in Meko \(([^)]+)\) boosted risk \+(\d+)/);
+  if (crossMatch) {
+    priorChannels = crossMatch[1]
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    rawCrossBoost = parseInt(crossMatch[2], 10) || 0;
+  }
+
+  const isSelfLearningHit = reason.includes("Self-learning hit:");
+  const isPatternHit =
+    isSelfLearningHit || reason.includes("Matched confirmed attacker pattern");
+  const rawPatternBoost = isPatternHit ? 48 : 0;
+
+  const pgMatch = reason.match(/Postgres SQL context:[^|]+\+(\d+)/);
+  const rawPgBoost = pgMatch
+    ? parseInt(pgMatch[1], 10) || 0
+    : d?.postgres_context?.sql_velocity_boost && clampedTotal >= 14
+    ? d.postgres_context.sql_velocity_boost
+    : 0;
+
+  if (priorChannels.length === 0 && Array.isArray(d?.meko_retrievals)) {
+    const chSet = new Set<string>();
+    for (const r of d.meko_retrievals) {
+      const snip = String(r?.snippet ?? "");
+      const m = snip.match(/channel=(login|device|support|transaction)/);
+      if (m && m[1] !== d.channel) chSet.add(m[1]);
+    }
+    priorChannels = Array.from(chSet);
+  }
+
+  const rawBoosts = rawCrossBoost + rawPatternBoost + rawPgBoost;
+  const isLockedEcho =
+    reason.includes("Account locked") || reason.includes("already blocked");
+
+  // Estimate raw single-channel base score without collapsing to 0 when total is capped at 100
+  let rawBase = isLockedEcho
+    ? clampedTotal
+    : clampedTotal < 100
+    ? Math.max(0, clampedTotal - rawBoosts)
+    : Math.max(25, 100 - rawBoosts);
+  if (clampedTotal === 0) rawBase = 0;
+
+  // Scale rendered bar widths proportionally so their sum NEVER exceeds clampedTotal (<= 100%)
+  const rawSum = rawBase + rawCrossBoost + rawPatternBoost + rawPgBoost;
+  const scale = rawSum > 0 ? clampedTotal / rawSum : 0;
+
+  const barBasePct = Number((rawBase * scale).toFixed(2));
+  const barCrossPct = Number((rawCrossBoost * scale).toFixed(2));
+  const barPatternPct = Number((rawPatternBoost * scale).toFixed(2));
+  const barPgPct = Math.max(
+    0,
+    Number((clampedTotal - barBasePct - barCrossPct - barPatternPct).toFixed(2))
+  );
+
+  return {
+    baseChannelScore: barBasePct,
+    mekoCrossChannelBoost: barCrossPct,
+    mekoPatternBoost: barPatternPct,
+    postgresVelocityBoost: barPgPct,
+    barBasePct,
+    barCrossPct,
+    barPatternPct,
+    barPgPct,
+    totalScore: clampedTotal,
+    priorChannels,
+    isSelfLearningHit,
+    isSelfLearningPromoted: reason.includes("Self-learning: auto-promoted"),
+  };
+}
+
+export interface ParsedMekoCard {
+  kind: "risk_signal" | "pattern" | "playbook";
+  title: string;
+  badge: string;
+  isAutoLearned?: boolean;
+  meta: { label: string; value: string }[];
+  summary: string;
+  raw: string;
+}
+
+export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
+  const txt = String(r?.snippet ?? "").trim();
+  const dp = String(r?.source_datapack ?? "meko");
+
+  if (!txt) {
+    return {
+      kind: "playbook",
+      title: "Empty Context Snippet",
+      badge: "Context",
+      meta: [{ label: "Datapack", value: dp }],
+      summary: "No text content attached.",
+      raw: "",
+    };
+  }
+
+  if (txt.startsWith("RISK SIGNAL")) {
+    const sepIdx = txt.indexOf(" :: ");
+    const head = sepIdx !== -1 ? txt.slice(0, sepIdx) : txt;
+    const detail = sepIdx !== -1 ? txt.slice(sepIdx + 4).trim() : head;
+    const getField = (key: string) => {
+      const m = head.match(new RegExp(`${key}=([^\\s]+)`));
+      return m ? m[1] : "";
+    };
+    const ch = getField("channel") || "signal";
+    const evType = getField("type") || "anomaly";
+    const ip = getField("ip");
+    const dev = getField("device");
+    const score = getField("score");
+    const dec = getField("decision");
+
+    const meta: { label: string; value: string }[] = [];
+    if (ip) meta.push({ label: "IP", value: ip });
+    if (dev) meta.push({ label: "Device", value: dev });
+    if (score) meta.push({ label: "Score", value: `${score} (${dec || "FLAG"})` });
+
+    return {
+      kind: "risk_signal",
+      title: `${ch.toUpperCase()} Agent · ${evType}`,
+      badge: "Shared Signal",
+      meta,
+      summary: detail || head,
+      raw: txt,
+    };
+  }
+
+  if (txt.startsWith("CONFIRMED ATTACKER PATTERN")) {
+    const bracketMatch = txt.match(/\[([^\]]+)\]/);
+    const tag = bracketMatch ? bracketMatch[1] : "CONFIRMED PATTERN";
+    const isAuto = tag.includes("AUTO-LEARNED");
+    const body = txt.replace(/^CONFIRMED ATTACKER PATTERN\s*(\[[^\]]+\])?:?\s*/, "");
+    return {
+      kind: "pattern",
+      title: isAuto ? "Runtime Self-Learned Fraud Ring" : `Threat Intel · ${tag}`,
+      badge: isAuto ? "Auto-Promoted" : "Confirmed IOC",
+      isAutoLearned: isAuto,
+      meta: [{ label: "Datapack", value: dp }],
+      summary: body || txt,
+      raw: txt,
+    };
+  }
+
+  const lines = txt.split("\n").map((l) => l.trim()).filter(Boolean);
+  const sectionLine = lines.find((l) => l.startsWith("Section:")) || "";
+  const ruleMatch = sectionLine.match(/Rule [A-Z]-\d+:[^>\n]+/);
+  const body = lines.filter((l) => !l.startsWith("Section:")).join(" ") || txt;
+
+  return {
+    kind: "playbook",
+    title: ruleMatch ? ruleMatch[0].trim() : "Web3 Fraud Playbook Rule",
+    badge: "Playbook KB",
+    meta: [{ label: "Source", value: "web3_ato_playbook.md" }],
+    summary: body.slice(0, 220) + (body.length > 220 ? "..." : ""),
+    raw: txt,
+  };
+}
+
+export const SCENARIO_STEPS: Record<string, string[]> = {
+  ato_slow_burn: ["Login", "Device", "Support", "Probe", "Drain"],
+  ato_repeat_attacker: ["Login", "Support", "Probe", "Drain"],
+  ato_fraud_ring: ["Device", "Login", "Probe", "Drain"],
+};
+
+export function channelToAgentId(channel: string): string {
+  switch (channel) {
+    case "login":
+      return "login_agent";
+    case "device":
+      return "device_agent";
+    case "support":
+      return "support_agent";
+    case "transaction":
+      return "transaction_agent";
+    default:
+      return "login_agent";
+  }
+}
+
+export interface AssistantHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AssistantChatResponse {
+  answer: string;
+  meko_conversation_id?: string | null;
+  meko_message_id?: string | null;
+  focused_entity?: string | null;
+  sources: RetrievalItem[];
+  postgres_facts: Record<string, unknown>;
+  provider?: string;
+  model: string;
+  tokens_used: number;
+  latency_ms: number;
+  suggested_followups: string[];
+}
+
+export interface AssistantMemorizeResponse {
+  saved: boolean;
+  datapack: string;
+  promoted_to_shared: boolean;
+  memory_ids: string[];
+  meko_conversation_id: string;
+}
+
+export interface CopilotTriggerRequest {
+  id: number;
+  prompt: string;
+  focusDecisionId?: string;
+  focusCaseId?: string;
+  focusUserId?: string;
+}
