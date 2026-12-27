@@ -1,8 +1,10 @@
 # AEGIS-MEKO: Cross-Channel Web3 Account Takeover Defense Mesh
 
-![Google Antigravity](https://custom-icon-badges.demolab.com/badge/Google%20Antigravity-4285F4?style=for-the-badge&logo=google-antigravity&logoColor=white)
-![Antigravity IDE](https://custom-icon-badges.demolab.com/badge/Antigravity%20IDE-1A73E8?style=for-the-badge&logo=google-antigravity&logoColor=white)
+![Google Antigravity IDE](https://custom-icon-badges.demolab.com/badge/Google%20Antigravity%20IDE-4285F4?style=for-the-badge&logo=google-antigravity&logoColor=white)
+![Antigravity CLI](https://custom-icon-badges.demolab.com/badge/Antigravity%20CLI-1A73E8?style=for-the-badge&logo=google-antigravity&logoColor=white)
 ![Meko](https://img.shields.io/badge/Meko-111827?style=for-the-badge&logo=cloudflare&logoColor=white)
+![Google Carbon](https://img.shields.io/badge/Google%20Carbon-202124?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Google Neon](https://img.shields.io/badge/Google%20Neon-0891B2?style=for-the-badge&logo=googlegemini&logoColor=white)
 
 Built for **ContextCon: Remember Everything (Challenge 3: Remember the Attacker)**.
 
