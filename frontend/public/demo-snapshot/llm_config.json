@@ -1,0 +1,71 @@
+{
+  "active_provider": "anthropic",
+  "active_model": "claude-haiku-5-5",
+  "llm_enabled": true,
+  "admin_auth_required": false,
+  "local_endpoints_allowed": true,
+  "providers": [
+    {
+      "id": "anthropic",
+      "label": "Claude (Anthropic)",
+      "configured": true,
+      "key_hint": "",
+      "base_url": "https://api.anthropic.com/v1",
+      "default_model": "claude-haiku-5-5",
+      "preset_models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-4-6",
+        "claude-3-5-haiku-latest"
+      ]
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode Zen API",
+      "configured": false,
+      "key_hint": "",
+      "base_url": "https://opencode.ai/zen/v1",
+      "default_model": "opencode/gpt-5-5",
+      "preset_models": [
+        "opencode/gpt-5-5",
+        "opencode/claude-sonnet-4-5",
+        "deepseek-v4-flash-free"
+      ]
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI API",
+      "configured": false,
+      "key_hint": "",
+      "base_url": "https://api.openai.com/v1",
+      "default_model": "gpt-4o-mini",
+      "preset_models": [
+        "gpt-4o-mini",
+        "gpt-4.1-mini",
+        "gpt-4o"
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "configured": false,
+      "key_hint": "",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "default_model": "gemini-2.5-flash",
+      "preset_models": [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro"
+      ]
+    },
+    {
+      "id": "heuristic",
+      "label": "Heuristic Mesh (No LLM)",
+      "configured": false,
+      "key_hint": "",
+      "base_url": "",
+      "default_model": "meko-context-hybrid-v1",
+      "preset_models": [
+        "meko-context-hybrid-v1"
+      ]
+    }
+  ]
+}

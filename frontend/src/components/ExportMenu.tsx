@@ -17,6 +17,7 @@ import {
   ExportFormat,
   ExportScope,
 } from "@/lib/exportClient";
+import { apiFetch } from "@/lib/demoApi";
 import { adminMutationHeaders } from "@/lib/types";
 
 interface ExportMenuProps {
@@ -85,7 +86,7 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch(`${apiBase}/api/artifacts/export`, {
+      const res = await apiFetch(apiBase, "/api/artifacts/export", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({ format, scope: "full" }),

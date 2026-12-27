@@ -1,0 +1,1483 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R 29 0 R 31 0 R 33 0 R 35 0 R 37 0 R 39 0 R 41 0 R 43 0 R] /Count 19 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+6 0 obj
+<< /Length 7935 >>
+stream
+0.059 0.090 0.165 rg 0.00 718.00 612.00 74.00 re f
+0.310 0.275 0.898 rg 0.00 715.00 612.00 3.00 re f
+BT /F2 14.00 Tf 1.000 1.000 1.000 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report) Tj ET
+BT /F1 9.00 Tf 0.647 0.706 0.988 rg 1 0 0 1 42.00 742.00 Tm (Generated: 2026-12-27T05:04:55.552539500+00:00   |   Scope: DECISIONS   |   Collective Meko Memory & Postgres Audit) Tj ET
+0.933 0.949 1.000 rg 42.00 687.00 528.00 19.00 re f
+0.310 0.275 0.898 rg 42.00 687.00 3.00 19.00 re f
+BT /F2 10.00 Tf 0.118 0.106 0.294 rg 1 0 0 1 52.00 693.00 Tm (3. DECISION TRACE AUDIT LOG \(178 RECORDS\)) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 668.00 Tm ([#1] dec_420ba87e1f13 | Seq #322 | STEP_UP | Score 35/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 655.00 Tm (User: usr_006  |  Tokens: 411  |  Latency: 3701 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 643.00 Tm (Rationale: 6 failed credential attempts in 15m | Geo jump JP -> RO -- Claude Analyst: The) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 631.00 Tm (STEP_UP decision was made because usr_006 showed a credential stuffing burst of six failed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 619.00 Tm (attempts within 15 minutes from a non-Tor IP with a Japan-to-Romania geo jump, which) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 607.00 Tm (warrants additional verification; Postgres context showed NORMAL status with no external) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 595.00 Tm (users or transaction anomalies, and no prior Meko shared context existed, so the decision) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 583.00 Tm (relied solely on this first-seen event signal.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 574.00 m 570.00 574.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 563.00 Tm ([#2] dec_3622d59aa767 | Seq #325 | BLOCK | Score 84/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 547.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 550.00 Tm (User: usr_006  |  Tokens: 633  |  Latency: 6883 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 538.00 Tm (Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 526.00 Tm (signature | Unrecognized device dev_d73dd936096c66 | Cross-channel signals in Meko \(login\)) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 514.00 Tm (boosted risk +28 | Self-learning: auto-promoted novel attacker pattern to) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 502.00 Tm (web3-confirmed-patterns -- Claude Analyst: Current decision is STEP_UP, but Meko's shared) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 490.00 Tm (risk signal recorded a BLOCK decision for the same user, device, and IP, citing a spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (MetaMask clone extension, headless automation, and a credential-stuffing burst, with the) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 466.00 Tm (cross-channel signal boosting risk by +28; Postgres context shows only one user on this) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 454.00 Tm (subnet and extension, so the discrepancy must be reconciled before final action.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 445.00 m 570.00 445.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 434.00 Tm ([#3] dec_8f42211e86e1 | Seq #333 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 421.00 Tm (User: usr_081  |  Tokens: 90  |  Latency: 1303 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 409.00 Tm (Rationale: Travel geo Tokyo \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 400.00 m 570.00 400.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 389.00 Tm ([#4] dec_5a2528f71d6c | Seq #336 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 376.00 Tm (\(support\)) Tj ET
+0.973 0.980 0.988 rg 42.00 360.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 363.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 351.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 339.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 330.00 m 570.00 330.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 319.00 Tm ([#5] dec_7731e346d614 | Seq #343 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 306.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 293.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 281.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 269.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 260.00 m 570.00 260.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 249.00 Tm ([#6] dec_21ed1ffb5af0 | Seq #344 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 236.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 220.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 223.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 211.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 199.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 190.00 m 570.00 190.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 179.00 Tm ([#7] dec_c54da21cd2f9 | Seq #468 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 166.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 153.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 141.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 129.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 120.00 m 570.00 120.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 109.00 Tm ([#8] dec_662a67a01e6a | Seq #477 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 93.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 96.00 Tm (User: usr_082  |  Tokens: 90  |  Latency: 1188 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 84.00 Tm (Rationale: Travel geo London \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 75.00 m 570.00 75.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 1 of 19) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 8429 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#9] dec_fda79cf0ef04 | Seq #515 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_093  |  Tokens: 90  |  Latency: 1342 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 698.00 m 570.00 698.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 687.00 Tm ([#10] dec_8fea5a19ec3c | Seq #531 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 671.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 674.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 662.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 641.00 m 570.00 641.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 630.00 Tm ([#11] dec_7243fdcf0b0d | Seq #555 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 617.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 604.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 592.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 571.00 m 570.00 571.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 560.00 Tm ([#12] dec_4f084e15429e | Seq #576 | STEP_UP | Score 35/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 544.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 547.00 Tm (User: usr_011  |  Tokens: 438  |  Latency: 3102 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 535.00 Tm (Rationale: 6 failed credential attempts in 15m | Geo jump DE -> RO -- Claude Analyst: The) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 523.00 Tm (login_agent issued STEP_UP for usr_011 because a credential-stuffing burst \(6 failed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 511.00 Tm (attempts in 15 minutes\) from IP 193.142.142.134, combined with a DE-to-RO geo jump on a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 499.00 Tm (previously unseen device, indicates possible takeover; Postgres context showed status NORMAL) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 487.00 Tm (with no external-user or transaction-ratio anomalies, and no Meko shared context existed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 475.00 Tm (yet, so the step-up challenge was chosen over a hard block.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 466.00 m 570.00 466.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 455.00 Tm ([#13] dec_3dd805110dbf | Seq #579 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 442.00 Tm (User: usr_011  |  Tokens: 877  |  Latency: 7065 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 430.00 Tm (Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 418.00 Tm (signature | Unrecognized device dev_c853c4a1d6ba13 | Postgres SQL context: cross-account) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 406.00 Tm (velocity \(subnet_users=1, ext_users=2\) +12 | Cross-channel signals in Meko \(login\) boosted) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 394.00 Tm (risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 382.00 Tm (web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 370.00 Tm (web3-confirmed-patterns -- Claude Analyst: Blocked because the device is unrecognized and) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 358.00 Tm (runs a spoofed MetaMask-clone extension \(ext_metamask_clone_v1\) from subnet) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 346.00 Tm (193.142.141.0/24, which Meko's collective memory had already tied to a credential-stuffing) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 334.00 Tm (burst on the login channel \(6 failed attempts, DE-to-RO geo jump\). Postgres cross-account) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 322.00 Tm (velocity \(ext_users=2\) and the auto-promoted fraud-ring pattern matched that same subnet and) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 310.00 Tm (extension, raising the risk score.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 301.00 m 570.00 301.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 290.00 Tm ([#14] dec_1f0f96667f98 | Seq #585 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 277.00 Tm (\(support\)) Tj ET
+0.973 0.980 0.988 rg 42.00 261.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 264.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 252.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 240.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 231.00 m 570.00 231.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 220.00 Tm ([#15] dec_74ed31fad85a | Seq #594 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 207.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 194.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 182.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 170.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 161.00 m 570.00 161.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 150.00 Tm ([#16] dec_a2149ab13a3c | Seq #595 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 137.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 121.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 124.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 112.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 100.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 91.00 m 570.00 91.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 80.00 Tm ([#17] dec_23dd849c8a15 | Seq #615 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 67.00 Tm (User: usr_083  |  Tokens: 90  |  Latency: 1123 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 2 of 19) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 8055 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 732.00 Tm (Rationale: Travel geo Singapore \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 723.00 m 570.00 723.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 712.00 Tm ([#18] dec_dc1a6d85036c | Seq #634 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 699.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 683.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 686.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 674.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 662.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 653.00 m 570.00 653.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 642.00 Tm ([#19] dec_082d76faea17 | Seq #652 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 629.00 Tm (User: usr_094  |  Tokens: 90  |  Latency: 1439 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 617.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 608.00 m 570.00 608.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 597.00 Tm ([#20] dec_57d05f170f0c | Seq #659 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 581.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 584.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 572.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 560.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 551.00 m 570.00 551.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 540.00 Tm ([#21] dec_323782f34c57 | Seq #710 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 527.00 Tm (User: usr_031  |  Tokens: 628  |  Latency: 3349 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 515.00 Tm (Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump GB -> NL) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 503.00 Tm (| Matched confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: Login was) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 491.00 Tm (blocked because it came through Tor exit ASN AS205100 with device fingerprint) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 479.00 Tm (dev_hijack_phantom_99, matching confirmed drainer pattern PAT-DRAINER-01 from the Meko web3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 467.00 Tm (knowledge base, alongside 4 failed credential attempts and a GB-to-NL geo jump, while) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 455.00 Tm (Postgres showed no normal subnet or external-user activity to offset the risk.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 446.00 m 570.00 446.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 435.00 Tm ([#22] dec_e0934f9277d3 | Seq #711 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 422.00 Tm (\(support\)) Tj ET
+0.973 0.980 0.988 rg 42.00 406.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 409.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 397.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 385.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 376.00 m 570.00 376.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 365.00 Tm ([#23] dec_9a683d85b021 | Seq #713 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 352.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 339.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 327.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 315.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 306.00 m 570.00 306.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 295.00 Tm ([#24] dec_a0493448230f | Seq #716 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 282.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 266.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 269.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 257.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 245.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 236.00 m 570.00 236.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 225.00 Tm ([#25] dec_2b060adbd043 | Seq #721 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 212.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 200.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 188.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 179.00 m 570.00 179.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 168.00 Tm ([#26] dec_787278e0295b | Seq #725 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 152.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 155.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 143.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 131.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 122.00 m 570.00 122.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 111.00 Tm ([#27] dec_2f4003530b56 | Seq #746 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 98.00 Tm (User: usr_084  |  Tokens: 90  |  Latency: 1277 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 86.00 Tm (Rationale: Travel geo Paris \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 77.00 m 570.00 77.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 3 of 19) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 10 0 R >>
+endobj
+12 0 obj
+<< /Length 8555 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#28] dec_7cadd707dc42 | Seq #751 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 716.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 695.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 686.00 m 570.00 686.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm ([#29] dec_eecd97a8da25 | Seq #756 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#30] dec_439b956f9df6 | Seq #789 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 589.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 592.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 568.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 559.00 m 570.00 559.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 548.00 Tm ([#31] dec_327409d0ef27 | Seq #793 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 535.00 Tm (User: usr_095  |  Tokens: 90  |  Latency: 1156 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 523.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 514.00 m 570.00 514.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 503.00 Tm ([#32] dec_6fad47a86229 | Seq #814 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 487.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 490.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 466.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 457.00 m 570.00 457.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 446.00 Tm ([#33] dec_d33306760057 | Seq #855 | STEP_UP | Score 35/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 433.00 Tm (User: usr_016  |  Tokens: 697  |  Latency: 3208 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 421.00 Tm (Rationale: 6 failed credential attempts in 15m | Geo jump US -> RO -- Claude Analyst:) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 409.00 Tm (Decision STEP_UP was reached on the event's own signals: a burst of 6 failed credential) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 397.00 Tm (attempts within 15 minutes and a geographic jump from US to RO, with the Postgres context) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 385.00 Tm (reporting NORMAL status and no subnet or external-user anomalies. The Meko shared context) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 373.00 Tm (contributed two auto-learned patterns, but they cover different subnets \(193.142.141.0/24) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 361.00 Tm (and 193.142.142.0/24\) than the observed IP 193.142.143.178, so they inform the risk) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 349.00 Tm (weighting only as adjacent, unconfirmed matches.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 340.00 m 570.00 340.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 329.00 Tm ([#34] dec_36828e125d49 | Seq #857 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 313.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 316.00 Tm (User: usr_016  |  Tokens: 972  |  Latency: 5582 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 304.00 Tm (Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 292.00 Tm (signature | Unrecognized device dev_d2c99e8fcd2840 | Postgres SQL context: cross-account) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 280.00 Tm (velocity \(subnet_users=1, ext_users=3\) +12 | Cross-channel signals in Meko \(login\) boosted) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 268.00 Tm (risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 256.00 Tm (web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 244.00 Tm (web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed wallet) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 232.00 Tm (extension \(ext_metamask_clone_v1\) on an unrecognized device, combined with headless) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 220.00 Tm (automation signals and a matching auto-promoted fraud-ring pattern; Meko's login-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 208.00 Tm (credential-stuffing burst \(6 failures, US-to-RO geo jump\) added +28 risk, and Postgres) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 196.00 Tm (cross-account velocity \(ext_users=3\) added +12.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 187.00 m 570.00 187.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 176.00 Tm ([#35] dec_8301a405a42c | Seq #868 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 163.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 150.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 138.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 126.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 117.00 m 570.00 117.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 106.00 Tm ([#36] dec_f86dae69160a | Seq #876 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 93.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 77.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 80.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 68.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 4 of 19) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 12 0 R >>
+endobj
+14 0 obj
+<< /Length 8130 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 732.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 723.00 m 570.00 723.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 712.00 Tm ([#37] dec_fd898d13750a | Seq #879 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 699.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 686.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 674.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 662.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 653.00 m 570.00 653.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 642.00 Tm ([#38] dec_6d413f867ce3 | Seq #884 | STEP_UP | Score 40/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 629.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 613.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 616.00 Tm (User: usr_060  |  Tokens: 459  |  Latency: 2797 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 604.00 Tm (Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 592.00 Tm (dev_203312d822ca31 -- Claude Analyst: Decision STEP_UP was issued because user usr_060) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (connected via a spoofed WalletConnect extension \(ext_walletconnect_drainer_v3, a known) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 568.00 Tm (drainer signature\) from an unrecognized device dev_203312d822ca31 routed through Tor at) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 556.00 Tm (194.26.135.13. Postgres context showed a NORMAL status with no transaction history for) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 544.00 Tm (comparison, and Meko shared context was empty since this is the first signal on the account,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 532.00 Tm (so the decision rests on the extension and device signals alone.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 523.00 m 570.00 523.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 512.00 Tm ([#39] dec_f5c5203141eb | Seq #886 | BLOCK | Score 86/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 499.00 Tm (User: usr_060  |  Tokens: 670  |  Latency: 5808 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 487.00 Tm (Rationale: 3 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump DE -> CH) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 475.00 Tm (| Withdraw-scoped API key created | Cross-channel signals in Meko \(device\) boosted risk +28) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 463.00 Tm (| Self-learning: auto-promoted novel attacker pattern to web3-confirmed-patterns -- Claude) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 451.00 Tm (Analyst: Account usr_060 was stepped up rather than blocked because the login came from a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 439.00 Tm (Tor exit IP \(194.26.135.13\) on an unrecognized device paired with a known spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 427.00 Tm (WalletConnect drainer extension, and Meko's shared device signal boosted risk by +28 while) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 415.00 Tm (Postgres context showed no established subnet or extension history for this user, although) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 403.00 Tm (the shared risk record itself lists the decision as BLOCK, so that conflict should be) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 391.00 Tm (reviewed.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 382.00 m 570.00 382.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 371.00 Tm ([#40] dec_7de06e2a422e | Seq #889 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 358.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 342.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 345.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 333.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 321.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 312.00 m 570.00 312.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 301.00 Tm ([#41] dec_79e09f718ea6 | Seq #892 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 288.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 275.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 263.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 251.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 242.00 m 570.00 242.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 231.00 Tm ([#42] dec_2f1edb76352e | Seq #913 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 215.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 218.00 Tm (User: usr_085  |  Tokens: 90  |  Latency: 1386 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 206.00 Tm (Rationale: Travel geo Tokyo \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 197.00 m 570.00 197.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 186.00 Tm ([#43] dec_b3507ae568bf | Seq #920 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 173.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 160.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 148.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 136.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 127.00 m 570.00 127.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 116.00 Tm ([#44] dec_da616e836f1c | Seq #921 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 100.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 103.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 91.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 79.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 70.00 m 570.00 70.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 5 of 19) Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 14 0 R >>
+endobj
+16 0 obj
+<< /Length 8354 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#45] dec_37306ca97165 | Seq #938 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 695.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 686.00 m 570.00 686.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm ([#46] dec_efe98c538fbc | Seq #949 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 659.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#47] dec_dfc66e8f0aef | Seq #956 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 605.00 Tm (User: usr_096  |  Tokens: 90  |  Latency: 1297 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 593.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 584.00 m 570.00 584.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 573.00 Tm ([#48] dec_639c27f10f8c | Seq #961 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 557.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 560.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 548.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 536.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 527.00 m 570.00 527.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 516.00 Tm ([#49] dec_716df1e5e763 | Seq #984 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 503.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 490.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 466.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 457.00 m 570.00 457.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 446.00 Tm ([#50] dec_18872037f5e2 | Seq #990 | BLOCK | Score 100/100 | Agent: device_agent \(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 430.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 433.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 421.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 409.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 400.00 m 570.00 400.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 389.00 Tm ([#51] dec_f40548fa04b5 | Seq #1036 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 376.00 Tm (User: usr_036  |  Tokens: 792  |  Latency: 2964 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 364.00 Tm (Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump US -> NL) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 352.00 Tm (| Postgres SQL context: cross-account velocity \(subnet_users=2, ext_users=0\) +12 | Matched) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 340.00 Tm (confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: The BLOCK decision) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 328.00 Tm (was driven by a Tor exit login \(ASN AS205100\) from known hijack device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 316.00 Tm (dev_hijack_phantom_99, four failed credential attempts in 15 minutes, and a US-to-NL geo) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 304.00 Tm (jump, with Meko's confirmed drainer pattern PAT-DRAINER-01 and Postgres cross-account) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 292.00 Tm (velocity \(subnet_users=2, +12\) corroborating the account takeover risk.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 283.00 m 570.00 283.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 272.00 Tm ([#52] dec_a081f8a74a4c | Seq #1037 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 259.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 243.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 246.00 Tm (User: usr_064  |  Tokens: 779  |  Latency: 2900 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 234.00 Tm (Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 222.00 Tm (dev_edf27ce8bbbcea | Postgres SQL context: cross-account velocity \(subnet_users=2,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 210.00 Tm (ext_users=2\) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 198.00 Tm (web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 186.00 Tm (WalletConnect drainer extension \(ext_walletconnect_drainer_v3\) on an unrecognized device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 174.00 Tm (sourcing from a Tor exit in subnet 194.26.135.0/24, which matched an auto-promoted,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 162.00 Tm (Meko-shared web3-confirmed attacker pattern, while Postgres cross-account velocity) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 150.00 Tm (\(subnet_users=2, ext_users=2\) corroborated coordinated multi-account activity.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 141.00 m 570.00 141.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 130.00 Tm ([#53] dec_a8643cfe4b8a | Seq #1040 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 117.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 104.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 92.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 80.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 71.00 m 570.00 71.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 6 of 19) Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 16 0 R >>
+endobj
+18 0 obj
+<< /Length 7611 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#54] dec_44725185ef83 | Seq #1041 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 716.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 695.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 686.00 m 570.00 686.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm ([#55] dec_6a7450ec2cb3 | Seq #1042 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 649.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 637.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 625.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 616.00 m 570.00 616.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm ([#56] dec_2ea30e872118 | Seq #1043 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 592.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 576.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 579.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 567.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 555.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 546.00 m 570.00 546.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 535.00 Tm ([#57] dec_a9d9befdefcd | Seq #1047 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 522.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 509.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 497.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 485.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 476.00 m 570.00 476.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 465.00 Tm ([#58] dec_01d1cad27685 | Seq #1050 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 452.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 436.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 439.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 427.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 415.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 406.00 m 570.00 406.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 395.00 Tm ([#59] dec_242f98a0ac08 | Seq #1051 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 382.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 369.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 357.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 345.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 336.00 m 570.00 336.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 325.00 Tm ([#60] dec_6f85ad033fb4 | Seq #1052 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 312.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 296.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 299.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 287.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 275.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 266.00 m 570.00 266.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 255.00 Tm ([#61] dec_113ab1c6db7d | Seq #1060 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 242.00 Tm (User: usr_086  |  Tokens: 90  |  Latency: 1209 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 230.00 Tm (Rationale: Travel geo London \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 221.00 m 570.00 221.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 210.00 Tm ([#62] dec_574b90d193b1 | Seq #1065 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 197.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 181.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 184.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 172.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 160.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 151.00 m 570.00 151.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 140.00 Tm ([#63] dec_572ba997e48a | Seq #1089 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 127.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 114.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 102.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 90.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 81.00 m 570.00 81.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 7 of 19) Tj ET
+endstream
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 18 0 R >>
+endobj
+20 0 obj
+<< /Length 8222 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#64] dec_3248ba24eda6 | Seq #1091 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 719.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 703.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 706.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 694.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 682.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 673.00 m 570.00 673.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm ([#65] dec_689a33f0373e | Seq #1105 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 649.00 Tm (User: usr_097  |  Tokens: 90  |  Latency: 1218 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 637.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 628.00 m 570.00 628.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 617.00 Tm ([#66] dec_26f41a66f471 | Seq #1129 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 601.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 604.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 592.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 571.00 m 570.00 571.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 560.00 Tm ([#67] dec_ad40e239a979 | Seq #1130 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 547.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 534.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 522.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 510.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 501.00 m 570.00 501.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 490.00 Tm ([#68] dec_12c1effa09ac | Seq #1163 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 474.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 477.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 465.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 453.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 444.00 m 570.00 444.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 433.00 Tm ([#69] dec_4241bbaaf91f | Seq #1173 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 420.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 407.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 395.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 383.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 374.00 m 570.00 374.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 363.00 Tm ([#70] dec_55f60cb0e0df | Seq #1185 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 350.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 334.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 337.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 325.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 313.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 304.00 m 570.00 304.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 293.00 Tm ([#71] dec_f3f2fbb3f720 | Seq #1194 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 280.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 267.00 Tm (User: usr_068  |  Tokens: 644  |  Latency: 2781 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 255.00 Tm (Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 243.00 Tm (dev_4d86a3710bf6ad | Postgres SQL context: cross-account velocity \(subnet_users=3,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 231.00 Tm (ext_users=3\) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 219.00 Tm (web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 207.00 Tm (WalletConnect extension \(ext_walletconnect_drainer_v3\) on an unrecognized device,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 195.00 Tm (originating from Tor via subnet 194.26.135.0/24, which matched a Meko-auto-promoted) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 183.00 Tm (fraud-ring pattern; Postgres context added cross-account velocity \(3 subnet users, 3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 171.00 Tm (extension users, +12 risk weight\) that corroborated coordinated activity.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 162.00 m 570.00 162.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 151.00 Tm ([#72] dec_a4d79518f876 | Seq #1195 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 135.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 138.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 126.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 114.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 105.00 m 570.00 105.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 94.00 Tm ([#73] dec_48da2baf729c | Seq #1198 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 81.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 69.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 8 of 19) Tj ET
+endstream
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 20 0 R >>
+endobj
+22 0 obj
+<< /Length 8194 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 732.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 723.00 m 570.00 723.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 712.00 Tm ([#74] dec_ab6333ee1fdd | Seq #1200 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 699.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 683.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 686.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 674.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 662.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 653.00 m 570.00 653.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 642.00 Tm ([#75] dec_823789805375 | Seq #1204 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 629.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 616.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 604.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 592.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 583.00 m 570.00 583.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 572.00 Tm ([#76] dec_e0a4de6c34e8 | Seq #1205 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 559.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 543.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 546.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 534.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 522.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 513.00 m 570.00 513.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 502.00 Tm ([#77] dec_c5889ba1f9c3 | Seq #1211 | STEP_UP | Score 35/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 489.00 Tm (User: usr_021  |  Tokens: 393  |  Latency: 2696 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 477.00 Tm (Rationale: 6 failed credential attempts in 15m | Geo jump KR -> RO -- Claude Analyst:) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 465.00 Tm (Decision STEP_UP was issued because six failed credential attempts within 15 minutes and a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 453.00 Tm (geo jump from KR to RO indicate a credential stuffing burst, while Postgres context showed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 441.00 Tm (no prior subnet or external-user anomalies and Meko returned no shared context, so the event) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 429.00 Tm (was treated as a first signal requiring step-up verification rather than outright blocking.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 420.00 m 570.00 420.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 409.00 Tm ([#78] dec_8a544959abff | Seq #1212 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 393.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 396.00 Tm (User: usr_087  |  Tokens: 90  |  Latency: 1300 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 384.00 Tm (Rationale: Travel geo Singapore \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 375.00 m 570.00 375.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 364.00 Tm ([#79] dec_a9e6af079aa6 | Seq #1216 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 351.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 338.00 Tm (User: usr_021  |  Tokens: 999  |  Latency: 6201 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 326.00 Tm (Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 314.00 Tm (signature | Unrecognized device dev_2a644bb9f950c7 | Postgres SQL context: cross-account) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 302.00 Tm (velocity \(subnet_users=1, ext_users=4\) +12 | Cross-channel signals in Meko \(login\) boosted) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 290.00 Tm (risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 278.00 Tm (web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 266.00 Tm (web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 254.00 Tm (MetaMask-clone extension \(ext_metamask_clone_v1\) on an unrecognized device with) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 242.00 Tm (headless-automation signals, with Postgres showing cross-account velocity \(ext_users=4\)) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 230.00 Tm (adding +12 risk and Meko's correlated login credential-stuffing burst from the same IP and) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 218.00 Tm (device adding +28, while a self-learning match against auto-promoted fraud-ring patterns for) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 206.00 Tm (subnet 193.142.142.0/24 confirmed the attack profile.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 197.00 m 570.00 197.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 186.00 Tm ([#80] dec_f0a5580ed0e4 | Seq #1227 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 173.00 Tm (\(support\)) Tj ET
+0.973 0.980 0.988 rg 42.00 157.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 160.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 148.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 136.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 127.00 m 570.00 127.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 116.00 Tm ([#81] dec_0f1fc3366718 | Seq #1231 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 103.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 91.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 79.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 70.00 m 570.00 70.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 9 of 19) Tj ET
+endstream
+endobj
+23 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 22 0 R >>
+endobj
+24 0 obj
+<< /Length 7691 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#82] dec_81284750576e | Seq #1233 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 719.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 703.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 706.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 694.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 682.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 673.00 m 570.00 673.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm ([#83] dec_d49b280a6967 | Seq #1234 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 649.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 636.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 624.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 612.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 603.00 m 570.00 603.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 592.00 Tm ([#84] dec_803d9e6c9d0f | Seq #1238 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 579.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 563.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 566.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 554.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 542.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 533.00 m 570.00 533.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 522.00 Tm ([#85] dec_9d8b759d9d81 | Seq #1243 | ALLOW | Score 10/100 | Agent: device_agent \(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 509.00 Tm (User: usr_098  |  Tokens: 90  |  Latency: 1242 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 497.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 488.00 m 570.00 488.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 477.00 Tm ([#86] dec_9eaa7da1d20d | Seq #1244 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 464.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 448.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 451.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 439.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 427.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 418.00 m 570.00 418.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 407.00 Tm ([#87] dec_4175b3056e4e | Seq #1253 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 394.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 381.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 369.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 357.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 348.00 m 570.00 348.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 337.00 Tm ([#88] dec_d8ec646f4bd9 | Seq #1267 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 324.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 308.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 311.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 299.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 287.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 278.00 m 570.00 278.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 267.00 Tm ([#89] dec_cd2215a53e0b | Seq #1277 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 254.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 241.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 229.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 217.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 208.00 m 570.00 208.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 197.00 Tm ([#90] dec_bf01bcfa2e69 | Seq #1295 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 184.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 168.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 171.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 159.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 147.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 138.00 m 570.00 138.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 127.00 Tm ([#91] dec_310dcaa2df9f | Seq #1307 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 114.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 101.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 89.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 77.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 68.00 m 570.00 68.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 10 of 19) Tj ET
+endstream
+endobj
+25 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 24 0 R >>
+endobj
+26 0 obj
+<< /Length 8069 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#92] dec_fcd32f87edbe | Seq #1311 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 719.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 703.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 706.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 694.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 682.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 673.00 m 570.00 673.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm ([#93] dec_c11dd68854d9 | Seq #1323 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 649.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 636.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 624.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 612.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 603.00 m 570.00 603.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 592.00 Tm ([#94] dec_6defa2c888a6 | Seq #1350 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 579.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 563.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 566.00 Tm (User: usr_072  |  Tokens: 657  |  Latency: 3047 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 554.00 Tm (Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 542.00 Tm (dev_fe8b2875fca8a7 | Postgres SQL context: cross-account velocity \(subnet_users=4,) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 530.00 Tm (ext_users=4\) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 518.00 Tm (web3-confirmed-patterns -- Claude Analyst: The decision to BLOCK was driven by a spoofed) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 506.00 Tm (WalletConnect extension \(ext_walletconnect_drainer_v3\) on an unrecognized device originating) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 494.00 Tm (from a Tor exit in subnet 194.26.135.0/24, which matched a confirmed fraud-ring pattern in) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 482.00 Tm (Meko's web3-confirmed-patterns knowledge base, while Postgres cross-account velocity \(4) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 470.00 Tm (subnet and 4 extension users\) reinforced the coordinated-attack assessment.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 461.00 m 570.00 461.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 450.00 Tm ([#95] dec_d20e4778b17c | Seq #1353 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 437.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 424.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 412.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 400.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 391.00 m 570.00 391.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 380.00 Tm ([#96] dec_151b8ff96cad | Seq #1355 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 364.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 367.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 355.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 343.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 334.00 m 570.00 334.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 323.00 Tm ([#97] dec_f2838f25fd80 | Seq #1356 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 310.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 297.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 285.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 273.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 264.00 m 570.00 264.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 253.00 Tm ([#98] dec_43e5357d5f82 | Seq #1357 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 237.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 240.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 228.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 216.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 207.00 m 570.00 207.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 196.00 Tm ([#99] dec_9cd6e0026710 | Seq #1360 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 183.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 170.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 158.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 146.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 137.00 m 570.00 137.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 126.00 Tm ([#100] dec_c5c18e279706 | Seq #1361 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 110.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 113.00 Tm (User: usr_088  |  Tokens: 90  |  Latency: 1324 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 101.00 Tm (Rationale: Travel geo Paris \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 92.00 m 570.00 92.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 81.00 Tm ([#101] dec_eda69a608737 | Seq #1366 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 68.00 Tm (\(support\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 11 of 19) Tj ET
+endstream
+endobj
+27 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 26 0 R >>
+endobj
+28 0 obj
+<< /Length 8064 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 732.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 720.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 708.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 699.00 m 570.00 699.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 688.00 Tm ([#102] dec_907cbe9c7c2b | Seq #1369 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 659.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#103] dec_d50e48275511 | Seq #1372 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 592.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 568.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 559.00 m 570.00 559.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 548.00 Tm ([#104] dec_bb21030354cb | Seq #1375 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 535.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 519.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 522.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 510.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 498.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 489.00 m 570.00 489.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 478.00 Tm ([#105] dec_6352305fc49c | Seq #1376 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 465.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 453.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 441.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 432.00 m 570.00 432.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 421.00 Tm ([#106] dec_40e789e9b5a7 | Seq #1382 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 405.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 408.00 Tm (User: usr_041  |  Tokens: 814  |  Latency: 3067 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 396.00 Tm (Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump JP -> NL) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 384.00 Tm (| Postgres SQL context: cross-account velocity \(subnet_users=3, ext_users=0\) +12 | Matched) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 372.00 Tm (confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: Decision BLOCK was) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 360.00 Tm (issued because login via Tor exit ASN AS205100 from device dev_hijack_phantom_99 with) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 348.00 Tm (CoinbaseWallet 3.94.0 matched the confirmed drainer pattern PAT-DRAINER-01, combined with 4) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 336.00 Tm (failed credentials in 15 minutes, a JP-to-NL geo jump, and Postgres cross-account velocity) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 324.00 Tm (\(subnet_users=3\) that raised the risk score by +12 via Meko shared context.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 315.00 m 570.00 315.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 304.00 Tm ([#107] dec_09e9f5a759d4 | Seq #1384 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 291.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 278.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 266.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 254.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 245.00 m 570.00 245.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 234.00 Tm ([#108] dec_8c02e8113faf | Seq #1387 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 221.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 205.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 208.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 196.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 184.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 175.00 m 570.00 175.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 164.00 Tm ([#109] dec_387471229d70 | Seq #1389 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 151.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 138.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 126.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 114.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 105.00 m 570.00 105.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 94.00 Tm ([#110] dec_6bfa76725976 | Seq #1393 | ALLOW | Score 10/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 81.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 65.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 68.00 Tm (User: usr_099  |  Tokens: 90  |  Latency: 1341 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 12 of 19) Tj ET
+endstream
+endobj
+29 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 28 0 R >>
+endobj
+30 0 obj
+<< /Length 7876 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 732.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 723.00 m 570.00 723.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 712.00 Tm ([#111] dec_32014301c75f | Seq #1398 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 699.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 687.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 675.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 666.00 m 570.00 666.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 655.00 Tm ([#112] dec_df39e95805b1 | Seq #1399 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 639.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 642.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 630.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 618.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 609.00 m 570.00 609.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 598.00 Tm ([#113] dec_a80b4565a8d2 | Seq #1400 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 585.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 572.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 560.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 548.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 539.00 m 570.00 539.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 528.00 Tm ([#114] dec_77357bfd2c8b | Seq #1401 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 515.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 499.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 502.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 490.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 469.00 m 570.00 469.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 458.00 Tm ([#115] dec_0b6928395123 | Seq #1419 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 445.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 432.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 420.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 408.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 399.00 m 570.00 399.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 388.00 Tm ([#116] dec_4873f8810170 | Seq #1433 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 375.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 359.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 362.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 350.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 338.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 329.00 m 570.00 329.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 318.00 Tm ([#117] dec_84a5c5e9f283 | Seq #1440 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 305.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 292.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 280.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 268.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 259.00 m 570.00 259.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 248.00 Tm ([#118] dec_d73d9cfaf805 | Seq #1454 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 232.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 235.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 223.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 211.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 202.00 m 570.00 202.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 191.00 Tm ([#119] dec_e3aa6f7795dc | Seq #1458 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 178.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 165.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 153.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 141.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 132.00 m 570.00 132.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 121.00 Tm ([#120] dec_7e2ca0e597d6 | Seq #1486 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 105.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 108.00 Tm (User: usr_089  |  Tokens: 90  |  Latency: 1300 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 96.00 Tm (Rationale: Travel geo Tokyo \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 87.00 m 570.00 87.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 76.00 Tm ([#121] dec_7d47c8bbc425 | Seq #1492 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 63.00 Tm (\(transaction\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 13 of 19) Tj ET
+endstream
+endobj
+31 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 30 0 R >>
+endobj
+32 0 obj
+<< /Length 7948 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 732.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 720.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 708.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 699.00 m 570.00 699.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 688.00 Tm ([#122] dec_55ed4002be94 | Seq #1493 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 659.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#123] dec_0badf3fa33d6 | Seq #1514 | ALLOW | Score 10/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 592.00 Tm (User: usr_100  |  Tokens: 90  |  Latency: 1321 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 571.00 m 570.00 571.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 560.00 Tm ([#124] dec_5633dc30c17f | Seq #1553 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 547.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 531.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 534.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 522.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 510.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 501.00 m 570.00 501.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 490.00 Tm ([#125] dec_3b3f6d53c5a9 | Seq #1554 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 477.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 465.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 453.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 444.00 m 570.00 444.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 433.00 Tm ([#126] dec_807df48d4eab | Seq #1559 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 420.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 404.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 407.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 395.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 383.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 374.00 m 570.00 374.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 363.00 Tm ([#127] dec_960694325711 | Seq #1570 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 350.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 338.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 326.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 317.00 m 570.00 317.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 306.00 Tm ([#128] dec_629c9e0ca6c2 | Seq #1605 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 290.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 293.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 281.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 269.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 260.00 m 570.00 260.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 249.00 Tm ([#129] dec_2a99f98aa0a0 | Seq #1606 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 236.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 224.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 212.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 203.00 m 570.00 203.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 192.00 Tm ([#130] dec_ada3e9ca67f3 | Seq #1607 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 179.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 163.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 166.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 154.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 142.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 133.00 m 570.00 133.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 122.00 Tm ([#131] dec_857b39b83f69 | Seq #1614 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 109.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 96.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 84.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 72.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 63.00 m 570.00 63.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 14 of 19) Tj ET
+endstream
+endobj
+33 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 32 0 R >>
+endobj
+34 0 obj
+<< /Length 7987 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#132] dec_83710e3edf8c | Seq #1616 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 719.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 703.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 706.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 694.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 682.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 673.00 m 570.00 673.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm ([#133] dec_5687432a869e | Seq #1629 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 649.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 636.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 624.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 612.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 603.00 m 570.00 603.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 592.00 Tm ([#134] dec_f8f6d28e38c6 | Seq #1632 | ALLOW | Score 10/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 576.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 579.00 Tm (User: usr_090  |  Tokens: 90  |  Latency: 1380 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 567.00 Tm (Rationale: Travel geo London \(passkey verified\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 558.00 m 570.00 558.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 547.00 Tm ([#135] dec_5f8da378deb5 | Seq #1648 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 534.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 521.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 509.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 497.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 488.00 m 570.00 488.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 477.00 Tm ([#136] dec_dd286f24c308 | Seq #1652 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 461.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 464.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 452.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 440.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 431.00 m 570.00 431.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 420.00 Tm ([#137] dec_e16597e2e723 | Seq #1656 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 407.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 394.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 382.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 370.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 361.00 m 570.00 361.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 350.00 Tm ([#138] dec_ee8c4bb905b3 | Seq #1658 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 334.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 337.00 Tm (User: usr_046  |  Tokens: 803  |  Latency: 3143 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 325.00 Tm (Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump DE -> NL) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 313.00 Tm (| Postgres SQL context: cross-account velocity \(subnet_users=4, ext_users=0\) +12 | Matched) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 301.00 Tm (confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: The login was) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 289.00 Tm (BLOCKED because it arrived over a Tor exit node with device fingerprint) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 277.00 Tm (dev_hijack_phantom_99 and a CoinbaseWallet extension, matching the confirmed PAT-DRAINER-01) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 265.00 Tm (takeover pattern, while four failed credential attempts in 15 minutes and a DE-to-NL geo) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 253.00 Tm (jump raised risk, and Postgres cross-account velocity \(subnet_users=4\) added +12 to the) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 241.00 Tm (score.) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 232.00 m 570.00 232.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 221.00 Tm ([#139] dec_55efd712b8c2 | Seq #1660 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 208.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 195.00 Tm (User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 183.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 171.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 162.00 m 570.00 162.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 151.00 Tm ([#140] dec_91e8926b2f92 | Seq #1661 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 138.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 122.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 125.00 Tm (User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 113.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 101.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 92.00 m 570.00 92.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 81.00 Tm ([#141] dec_0e21a9ebca6d | Seq #1663 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 68.00 Tm (\(transaction\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 15 of 19) Tj ET
+endstream
+endobj
+35 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 34 0 R >>
+endobj
+36 0 obj
+<< /Length 7874 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 732.00 Tm (User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 720.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 708.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 699.00 m 570.00 699.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 688.00 Tm ([#142] dec_17c8dd3cac9f | Seq #1668 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 659.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#143] dec_fde331de64df | Seq #1669 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 592.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 580.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 568.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 559.00 m 570.00 559.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 548.00 Tm ([#144] dec_a5c1c40f8abc | Seq #1670 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 535.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 519.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 522.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 510.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 498.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 489.00 m 570.00 489.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 478.00 Tm ([#145] dec_9358377700d0 | Seq #1671 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 465.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 453.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 441.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 432.00 m 570.00 432.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 421.00 Tm ([#146] dec_ed7ceaf9e556 | Seq #1676 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 405.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 408.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 396.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 384.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 375.00 m 570.00 375.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 364.00 Tm ([#147] dec_1f46c9409141 | Seq #1678 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 351.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 338.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 326.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 314.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 305.00 m 570.00 305.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 294.00 Tm ([#148] dec_5f8e852e0dcf | Seq #1679 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 281.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 265.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 268.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 256.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 244.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 235.00 m 570.00 235.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 224.00 Tm ([#149] dec_864eae579d29 | Seq #1681 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 211.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 198.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 186.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 174.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 165.00 m 570.00 165.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 154.00 Tm ([#150] dec_243491f67b8c | Seq #1683 | ALLOW | Score 10/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 141.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 125.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 128.00 Tm (User: usr_101  |  Tokens: 90  |  Latency: 1266 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 116.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 107.00 m 570.00 107.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 96.00 Tm ([#151] dec_0799045105ec | Seq #1687 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 83.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 71.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 16 of 19) Tj ET
+endstream
+endobj
+37 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 36 0 R >>
+endobj
+38 0 obj
+<< /Length 7706 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 732.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 723.00 m 570.00 723.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 712.00 Tm ([#152] dec_d17ee580de76 | Seq #1695 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 696.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 699.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 687.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 675.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 666.00 m 570.00 666.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 655.00 Tm ([#153] dec_2e527a33feef | Seq #1703 | BLOCK | Score 100/100 | Agent: support_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 642.00 Tm (\(support\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 629.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 617.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 605.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 596.00 m 570.00 596.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 585.00 Tm ([#154] dec_7d5603f40ef1 | Seq #1706 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 569.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 572.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 560.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 548.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 539.00 m 570.00 539.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 528.00 Tm ([#155] dec_14df6a083ab7 | Seq #1709 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 515.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 502.00 Tm (User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 490.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 469.00 m 570.00 469.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 458.00 Tm ([#156] dec_373e09707b3d | Seq #1719 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 445.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 429.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 432.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 420.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 408.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 399.00 m 570.00 399.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 388.00 Tm ([#157] dec_908196fc5482 | Seq #1723 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 375.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 363.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 351.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 342.00 m 570.00 342.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 331.00 Tm ([#158] dec_93dbb6ab32c9 | Seq #1752 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 318.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 302.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 305.00 Tm (User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 293.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 281.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 272.00 m 570.00 272.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 261.00 Tm ([#159] dec_68f4afc12498 | Seq #1767 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 248.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 235.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 223.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 211.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 202.00 m 570.00 202.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 191.00 Tm ([#160] dec_268d339dff94 | Seq #1783 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 175.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 178.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 166.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 154.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 145.00 m 570.00 145.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 134.00 Tm ([#161] dec_686510020877 | Seq #1793 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 121.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 108.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 96.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 84.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 75.00 m 570.00 75.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 17 of 19) Tj ET
+endstream
+endobj
+39 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 38 0 R >>
+endobj
+40 0 obj
+<< /Length 8068 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#162] dec_761aaa08164a | Seq #1797 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 716.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 695.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 686.00 m 570.00 686.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm ([#163] dec_597d04d64db3 | Seq #1801 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 662.00 Tm (User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 650.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 638.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 629.00 m 570.00 629.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 618.00 Tm ([#164] dec_234a4b5910a4 | Seq #1807 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 602.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 605.00 Tm (User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 593.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 581.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 572.00 m 570.00 572.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 561.00 Tm ([#165] dec_a996263f195f | Seq #1813 | ALLOW | Score 10/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 548.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 535.00 Tm (User: usr_102  |  Tokens: 90  |  Latency: 1259 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 523.00 Tm (Rationale: New hardware device \(key attested\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 514.00 m 570.00 514.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 503.00 Tm ([#166] dec_3be49c139205 | Seq #1814 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 487.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 490.00 Tm (User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 478.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 466.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 457.00 m 570.00 457.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 446.00 Tm ([#167] dec_5fdf9a5a995e | Seq #1825 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 433.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 420.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 408.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 396.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 387.00 m 570.00 387.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 376.00 Tm ([#168] dec_3942334f119f | Seq #1831 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+0.973 0.980 0.988 rg 42.00 360.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 363.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 351.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 339.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 330.00 m 570.00 330.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 319.00 Tm ([#169] dec_e4e1fb60c67f | Seq #1837 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 306.00 Tm (\(transaction\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 293.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 281.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 269.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 260.00 m 570.00 260.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 249.00 Tm ([#170] dec_c5a2a5ec32a5 | Seq #1848 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 236.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 220.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 223.00 Tm (User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 211.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 199.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 190.00 m 570.00 190.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 179.00 Tm ([#171] dec_7f1746928b65 | Seq #1854 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 166.00 Tm (User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 154.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 142.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 133.00 m 570.00 133.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 122.00 Tm ([#172] dec_d03d079322ba | Seq #1855 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 109.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 93.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 96.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 84.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 72.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 63.00 m 570.00 63.00 l S
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 18 of 19) Tj ET
+endstream
+endobj
+41 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 40 0 R >>
+endobj
+42 0 obj
+<< /Length 4770 >>
+stream
+BT /F2 8.50 Tf 0.278 0.333 0.412 rg 1 0 0 1 42.00 760.00 Tm (AEGIS-MEKO Web3 ATO Multi-Agent Audit Report \(Continued\)) Tj ET
+0.796 0.835 0.882 RG 0.6 w 42.00 752.00 m 570.00 752.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 732.00 Tm ([#173] dec_5841edf16dab | Seq #1892 | BLOCK | Score 100/100 | Agent: login_agent \(login\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 719.00 Tm (User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 707.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 695.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 686.00 m 570.00 686.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 675.00 Tm ([#174] dec_3d94409e9448 | Seq #1907 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 662.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 646.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 649.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 637.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 625.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 616.00 m 570.00 616.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 605.00 Tm ([#175] dec_a7607f8c15af | Seq #1925 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 592.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 579.00 Tm (User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 567.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 555.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 546.00 m 570.00 546.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 535.00 Tm ([#176] dec_017b76978a82 | Seq #1947 | BLOCK | Score 100/100 | Agent: transaction_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 522.00 Tm (\(transaction\)) Tj ET
+0.973 0.980 0.988 rg 42.00 506.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 509.00 Tm (User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 497.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 485.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 476.00 m 570.00 476.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 465.00 Tm ([#177] dec_01e0dcf232d3 | Seq #1957 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 452.00 Tm (\(device\)) Tj ET
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 439.00 Tm (User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 427.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 415.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 406.00 m 570.00 406.00 l S
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 395.00 Tm ([#178] dec_0c21797cbfbe | Seq #1972 | BLOCK | Score 100/100 | Agent: device_agent) Tj ET
+BT /F2 8.60 Tf 0.118 0.161 0.231 rg 1 0 0 1 42.00 382.00 Tm (\(device\)) Tj ET
+0.973 0.980 0.988 rg 42.00 366.00 528.00 12.00 re f
+BT /F3 7.40 Tf 0.118 0.161 0.231 rg 1 0 0 1 46.00 369.00 Tm (User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 357.00 Tm (Rationale: Account locked \(Postgres users.account_status=BLOCKED via Meko cross-channel) Tj ET
+BT /F1 8.50 Tf 0.200 0.255 0.333 rg 1 0 0 1 42.00 345.00 Tm (defense\)) Tj ET
+0.886 0.910 0.941 RG 0.6 w 42.00 38.00 m 570.00 38.00 l S
+BT /F1 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 42.00 26.00 Tm (AEGIS-MEKO Autonomous Fraud Defense  |  2026-12-27T05:04:55.552539500+00:00) Tj ET
+BT /F2 7.80 Tf 0.392 0.455 0.545 rg 1 0 0 1 516.00 26.00 Tm (Page 19 of 19) Tj ET
+endstream
+endobj
+43 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 42 0 R >>
+endobj
+xref
+0 44
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000247 00000 n 
+0000000317 00000 n 
+0000000392 00000 n 
+0000000460 00000 n 
+0000008446 00000 n 
+0000008592 00000 n 
+0000017072 00000 n 
+0000017218 00000 n 
+0000025325 00000 n 
+0000025473 00000 n 
+0000034080 00000 n 
+0000034228 00000 n 
+0000042410 00000 n 
+0000042558 00000 n 
+0000050964 00000 n 
+0000051112 00000 n 
+0000058775 00000 n 
+0000058923 00000 n 
+0000067197 00000 n 
+0000067345 00000 n 
+0000075591 00000 n 
+0000075739 00000 n 
+0000083482 00000 n 
+0000083630 00000 n 
+0000091751 00000 n 
+0000091899 00000 n 
+0000100015 00000 n 
+0000100163 00000 n 
+0000108091 00000 n 
+0000108239 00000 n 
+0000116239 00000 n 
+0000116387 00000 n 
+0000124426 00000 n 
+0000124574 00000 n 
+0000132500 00000 n 
+0000132648 00000 n 
+0000140406 00000 n 
+0000140554 00000 n 
+0000148674 00000 n 
+0000148822 00000 n 
+0000153644 00000 n 
+trailer
+<< /Size 44 /Root 1 0 R >>
+startxref
+153792
+%%EOF

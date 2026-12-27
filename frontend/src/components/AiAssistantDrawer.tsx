@@ -17,6 +17,7 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { apiFetch } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   AssistantChatResponse,
@@ -238,7 +239,7 @@ export function AiAssistantDrawer({
         (useTraceFocus ? selectedTrace?.decision.user_id : undefined);
 
       try {
-        const res = await fetch(`${apiBase}/api/assistant/chat`, {
+        const res = await apiFetch(apiBase, "/api/assistant/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -318,7 +319,7 @@ export function AiAssistantDrawer({
     );
     try {
       const compactNote = entry.content.replace(/\s+/g, " ").slice(0, 600);
-      const res = await fetch(`${apiBase}/api/assistant/memorize`, {
+      const res = await apiFetch(apiBase, "/api/assistant/memorize", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
@@ -362,7 +363,7 @@ export function AiAssistantDrawer({
     if (rule.length < 5 || savingCustomRule) return;
     setSavingCustomRule(true);
     try {
-      const res = await fetch(`${apiBase}/api/assistant/memorize`, {
+      const res = await apiFetch(apiBase, "/api/assistant/memorize", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({

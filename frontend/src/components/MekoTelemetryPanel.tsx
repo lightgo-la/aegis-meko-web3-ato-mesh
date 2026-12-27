@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ArrowRight, Brain, CheckCircle2, Database, Layers, RefreshCw, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { apiFetch } from "@/lib/demoApi";
 import { adminMutationHeaders, MekoTelemetryResponse, SelfLearningVerifyItem } from "@/lib/types";
 
 interface MekoTelemetryPanelProps {
@@ -38,7 +39,7 @@ export function MekoTelemetryPanel({
     setVerifying(true);
     setVerifyError(null);
     try {
-      const res = await fetch(`${apiBase}/api/meko/selflearning/verify`, {
+      const res = await apiFetch(apiBase, "/api/meko/selflearning/verify", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({}),

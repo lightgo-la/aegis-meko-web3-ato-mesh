@@ -1,6 +1,7 @@
 /**
  * Client-side helper to download backend PDF, TXT, CSV, JSON, or XML exports cleanly.
  */
+import { apiFetch } from "./demoApi";
 
 export type ExportFormat = "csv" | "json" | "xml" | "txt" | "pdf";
 export type ExportScope = "full" | "cases" | "decisions";
@@ -26,8 +27,8 @@ export async function downloadExportFile(
   format: ExportFormat,
   scope: ExportScope
 ): Promise<string> {
-  const url = `${apiBase}/api/export?format=${format}&scope=${scope}`;
-  const res = await fetch(url);
+  const path = `/api/export?format=${format}&scope=${scope}`;
+  const res = await apiFetch(apiBase, path);
   if (!res.ok) {
     throw new Error(await res.text());
   }

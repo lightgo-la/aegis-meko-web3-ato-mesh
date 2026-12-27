@@ -32,10 +32,11 @@ Built for **ContextCon: Remember Everything — Challenge 3 (Remember the Attack
 
 ---
 
-## Submission Deliverables (`submission/`)
+## Live Interactive Showcase (GitHub Pages) & Submission Deliverables
 
+- **GitHub Pages Static Showcase**: [`https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/`](https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/) *(deployed on `gh-pages` branch via Next.js static export + PostgreSQL/Meko snapshot + browser-side Live Sandbox & AI Copilot showcase engine)*
 - **Presentation**: [`submission/AEGIS_MEKO_Presentation.pdf`](submission/AEGIS_MEKO_Presentation.pdf) and [`submission/AEGIS_MEKO_Presentation.pptx`](submission/AEGIS_MEKO_Presentation.pptx)
-- **Demo Video (< 5 min)**: [`submission/AEGIS_MEKO_Demo_Video.mp4`](submission/AEGIS_MEKO_Demo_Video.mp4) (live captured UI + ElevenLabs narration)
+- **Demo Video (< 5 min)**: `submission/AEGIS_MEKO_Demo_Video.mp4` (3m 50s live captured UI + ElevenLabs narration — excluded from Git via `.gitignore` for lightweight cloning; upload directly or publish in Release `v1.0.0`)
 - **Architecture & Metrics**: [`docs/ARCHITECTURE_AND_METRICS.md`](docs/ARCHITECTURE_AND_METRICS.md) & [`docs/QC_QA_REPORT.md`](docs/QC_QA_REPORT.md)
 
 ---

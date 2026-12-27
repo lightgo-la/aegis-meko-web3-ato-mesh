@@ -1,0 +1,13 @@
+attack_case_id,scenario_tag,victim_user_id,victim_handle,total_steps,at_risk_usd,without_meko_decision,without_meko_step,with_meko_decision,with_meko_step,steps_earlier_with_meko,saved_usd
+ATO-REPEAT-01,ato_repeat_attacker,usr_031,trader_031.eth,4,15469.90,BLOCK,4,BLOCK,1,3,15469.90
+ATO-REPEAT-02,ato_repeat_attacker,usr_036,trader_036.eth,4,1233.44,BLOCK,4,BLOCK,1,3,1233.44
+ATO-REPEAT-03,ato_repeat_attacker,usr_041,trader_041.eth,4,28880.87,BLOCK,4,BLOCK,1,3,28880.87
+ATO-REPEAT-04,ato_repeat_attacker,usr_046,trader_046.eth,4,4805.86,BLOCK,4,BLOCK,1,3,4805.86
+ATO-RING-01,ato_fraud_ring,usr_060,trader_060.eth,4,23998.47,BLOCK,4,BLOCK,2,2,23998.47
+ATO-RING-02,ato_fraud_ring,usr_064,trader_064.eth,4,681.89,BLOCK,4,BLOCK,1,3,681.89
+ATO-RING-03,ato_fraud_ring,usr_068,trader_068.eth,4,5108.36,BLOCK,4,BLOCK,1,3,5108.36
+ATO-RING-04,ato_fraud_ring,usr_072,trader_072.eth,4,6995.69,BLOCK,4,BLOCK,1,3,6995.69
+ATO-SLOW-01,ato_slow_burn,usr_006,trader_006.eth,5,27614.15,BLOCK,5,BLOCK,2,3,27614.15
+ATO-SLOW-02,ato_slow_burn,usr_011,trader_011.eth,5,10837.31,BLOCK,5,BLOCK,2,3,10837.31
+ATO-SLOW-03,ato_slow_burn,usr_016,trader_016.eth,5,37357.12,BLOCK,5,BLOCK,2,3,37357.12
+ATO-SLOW-04,ato_slow_burn,usr_021,trader_021.eth,5,31437.66,BLOCK,5,BLOCK,2,3,31437.66

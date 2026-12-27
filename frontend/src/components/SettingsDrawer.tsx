@@ -28,6 +28,7 @@ import {
   GradientIntensity,
   WALLPAPER_PATTERNS,
 } from "@/lib/appearance";
+import { apiFetch } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   getStoredAdminKey,
@@ -133,7 +134,7 @@ export function SettingsDrawer({
     setSavingLlm(true);
     setLlmMsg(null);
     try {
-      const res = await fetch(`${apiBase}/api/llm/config`, {
+      const res = await apiFetch(apiBase, "/api/llm/config", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
@@ -165,7 +166,7 @@ export function SettingsDrawer({
     setTestingLlm(true);
     setLlmMsg(null);
     try {
-      const res = await fetch(`${apiBase}/api/llm/test`, {
+      const res = await apiFetch(apiBase, "/api/llm/test", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({

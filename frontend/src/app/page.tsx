@@ -33,6 +33,7 @@ import {
   cardSurfaceAlpha,
   DEFAULT_APPEARANCE,
 } from "@/lib/appearance";
+import { apiFetch, IS_STATIC_DEMO } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   AgentDecision,
@@ -116,10 +117,10 @@ export default function DashboardPage() {
   const loadAll = useCallback(async () => {
     try {
       const [ovRes, casesRes, telRes, llmRes] = await Promise.all([
-        fetch(`${API_BASE}/api/overview`),
-        fetch(`${API_BASE}/api/cases`),
-        fetch(`${API_BASE}/api/meko/telemetry`),
-        fetch(`${API_BASE}/api/llm/config`),
+        apiFetch(API_BASE, "/api/overview"),
+        apiFetch(API_BASE, "/api/cases"),
+        apiFetch(API_BASE, "/api/meko/telemetry"),
+        apiFetch(API_BASE, "/api/llm/config"),
       ]);
       if (telRes.ok) {
         setTelemetry(await telRes.json());
@@ -131,8 +132,9 @@ export default function DashboardPage() {
         const ov: OverviewResponse = await ovRes.json();
         setOverview(ov);
         if (ov.latest_with_meko?.run_id) {
-          const decRes = await fetch(
-            `${API_BASE}/api/runs/${ov.latest_with_meko.run_id}/decisions?attacks_or_flagged_only=true&limit=500`
+          const decRes = await apiFetch(
+            API_BASE,
+            `/api/runs/${ov.latest_with_meko.run_id}/decisions?attacks_or_flagged_only=true&limit=500`
           );
           if (decRes.ok) {
             const decData = await decRes.json();
@@ -146,7 +148,7 @@ export default function DashboardPage() {
                 ) ||
                 list.find((d) => d.decision === "BLOCK") ||
                 list[0];
-              const trRes = await fetch(`${API_BASE}/api/traces/${firstBlock.decision_id}`);
+              const trRes = await apiFetch(API_BASE, `/api/traces/${firstBlock.decision_id}`);
               if (trRes.ok) {
                 hasSelectedTraceRef.current = true;
                 setSelectedTrace(await trRes.json());
@@ -209,7 +211,7 @@ export default function DashboardPage() {
     setRunningBenchmark(true);
     setStatusNotice(null);
     try {
-      const res = await fetch(`${API_BASE}/api/runs/benchmark`, {
+      const res = await apiFetch(API_BASE, "/api/runs/benchmark", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
@@ -237,7 +239,7 @@ export default function DashboardPage() {
   };
 
   const openTraceForDecision = async (decisionId: string) => {
-    const res = await fetch(`${API_BASE}/api/traces/${decisionId}`);
+    const res = await apiFetch(API_BASE, `/api/traces/${decisionId}`);
     if (res.ok) {
       hasSelectedTraceRef.current = true;
       setSelectedTrace(await res.json());
@@ -316,7 +318,7 @@ export default function DashboardPage() {
                   AEGIS-MEKO
                 </h1>
                 <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-600/15 sm:inline-flex">
-                  Web3 ATO Mesh
+                  {IS_STATIC_DEMO ? "GitHub Pages Demo" : "Web3 ATO Mesh"}
                 </span>
               </div>
               <p className="hidden truncate text-[11px] text-slate-600 xl:block">

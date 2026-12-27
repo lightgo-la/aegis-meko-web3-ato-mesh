@@ -13,6 +13,7 @@ import {
   Terminal,
   Zap,
 } from "lucide-react";
+import { apiFetch } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   badgeClass,
@@ -54,7 +55,7 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
 
   const loadSandbox = useCallback(async () => {
     try {
-      const res = await fetch(`${apiBase}/api/live/state`);
+      const res = await apiFetch(apiBase, "/api/live/state");
       if (res.ok) {
         const data = await res.json();
         setAccounts(data.accounts || []);
@@ -75,7 +76,7 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBase}/api/live/evaluate`, {
+      const res = await apiFetch(apiBase, "/api/live/evaluate", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify(payload),
@@ -178,7 +179,7 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBase}/api/live/stepup-resolve`, {
+      const res = await apiFetch(apiBase, "/api/live/stepup-resolve", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
@@ -202,7 +203,7 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBase}/api/live/guardrail`, {
+      const res = await apiFetch(apiBase, "/api/live/guardrail", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
@@ -229,7 +230,7 @@ export function LiveSandboxPanel({ apiBase, onStatus }: LiveSandboxPanelProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBase}/api/live/reset`, {
+      const res = await apiFetch(apiBase, "/api/live/reset", {
         method: "POST",
         headers: adminMutationHeaders(),
       });
