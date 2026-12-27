@@ -5,6 +5,8 @@ Built for **ContextCon: Remember Everything — Challenge 3 (Remember the Attack
 **AEGIS-MEKO** is a multi-agent Web3 fraud and account takeover (ATO) detection platform powered by a **Rust (`Axum`)** stream engine, **PostgreSQL** event/baseline ledger, **Next.js** Security Operations Center (SOC) dashboard, and **Meko Cloud** as the collective memory, hybrid pattern retrieval, and decision-trace layer.
 
 ---
+▶️ Watch the Demo Video: [https://youtu.be/NA3lnPFsWT4](https://youtu.be/3NrUvvkXRWs)
+---
 
 ## Architecture
 
