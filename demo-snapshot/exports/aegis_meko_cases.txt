@@ -1,0 +1,26 @@
+================================================================================================
+  AEGIS-MEKO Web3 ATO Multi-Agent Audit Report
+  Generated At: 2026-12-27T05:04:55.308916100+00:00   |   Scope: CASES
+================================================================================================
+
+2. WEB3 ATO ATTACK CASE COMPARISON (12 CASES)
+------------------------------------------------------------------------------------------------
+Case ID      | Handle (.eth)   | Scenario            | No-Meko   | Meko      | Lead     | Saved USD  
+------------------------------------------------------------------------------------------------
+ATO-REPEAT.. | trader_031.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $15469.90  
+ATO-REPEAT.. | trader_036.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $1233.44   
+ATO-REPEAT.. | trader_041.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $28880.87  
+ATO-REPEAT.. | trader_046.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $4805.86   
+ATO-RING-01  | trader_060.eth  | ato_fraud_ring      | BL..@4    | BLOCK@2   | +2 stp   | $23998.47  
+ATO-RING-02  | trader_064.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $681.89    
+ATO-RING-03  | trader_068.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $5108.36   
+ATO-RING-04  | trader_072.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $6995.69   
+ATO-SLOW-01  | trader_006.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $27614.15  
+ATO-SLOW-02  | trader_011.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $10837.31  
+ATO-SLOW-03  | trader_016.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $37357.12  
+ATO-SLOW-04  | trader_021.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $31437.66  
+
+
+================================================================================================
+  END OF AEGIS-MEKO AUDIT REPORT
+================================================================================================

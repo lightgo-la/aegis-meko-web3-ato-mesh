@@ -1,0 +1,1009 @@
+================================================================================================
+  AEGIS-MEKO Web3 ATO Multi-Agent Audit Report
+  Generated At: 2026-12-27T05:04:54.824291400+00:00   |   Scope: FULL
+================================================================================================
+
+1. EXECUTIVE BENCHMARK SUMMARY (A/B WITH VS WITHOUT MEKO)
+------------------------------------------------------------------------------------------------
+Total Web3 Treasury Saved: $194420.72 USD   |   Export Scope: FULL
+Metric                       | Without Meko (Baseline)  | With Meko (Collective)  
+------------------------------------------------------------------------------------------------
+Benchmark Run ID             | run_without_meko_8ad19.. | run_with_meko_2ba70e07  
+Caught Before Takeover       | 0/12                     | 12/12                   
+Missed Takeovers             | 12                       | 0                       
+False Positives (FP)         | 0                        | 0                       
+Avg Steps Early Blocked      | 0.00 steps               | 2.92 steps              
+Total Tokens Consumed        | 138880                   | 53421 (2.60x reduction) 
+Avg Agent Latency            | 1.0 ms                   | 60.7 ms                 
+Signals Persisted to Meko    | 0                        | 17                      
+
+2. WEB3 ATO ATTACK CASE COMPARISON (12 CASES)
+------------------------------------------------------------------------------------------------
+Case ID      | Handle (.eth)   | Scenario            | No-Meko   | Meko      | Lead     | Saved USD  
+------------------------------------------------------------------------------------------------
+ATO-REPEAT.. | trader_031.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $15469.90  
+ATO-REPEAT.. | trader_036.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $1233.44   
+ATO-REPEAT.. | trader_041.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $28880.87  
+ATO-REPEAT.. | trader_046.eth  | ato_repeat_attacker | BL..@4    | BLOCK@1   | +3 stp   | $4805.86   
+ATO-RING-01  | trader_060.eth  | ato_fraud_ring      | BL..@4    | BLOCK@2   | +2 stp   | $23998.47  
+ATO-RING-02  | trader_064.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $681.89    
+ATO-RING-03  | trader_068.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $5108.36   
+ATO-RING-04  | trader_072.eth  | ato_fraud_ring      | BL..@4    | BLOCK@1   | +3 stp   | $6995.69   
+ATO-SLOW-01  | trader_006.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $27614.15  
+ATO-SLOW-02  | trader_011.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $10837.31  
+ATO-SLOW-03  | trader_016.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $37357.12  
+ATO-SLOW-04  | trader_021.eth  | ato_slow_burn       | BL..@5    | BLOCK@2   | +3 stp   | $31437.66  
+
+3. DECISION TRACE AUDIT LOG (178 RECORDS)
+------------------------------------------------------------------------------------------------
+[#1] dec_420ba87e1f13  |  Seq #322  |  STEP_UP  |  Score 35/100  |  Agent: login_agent (login)
+User: usr_006  |  Tokens: 411  |  Latency: 3701 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 6 failed credential attempts in 15m | Geo jump JP -> RO -- Claude Analyst: The
+STEP_UP decision was made because usr_006 showed a credential stuffing burst of six failed
+attempts within 15 minutes from a non-Tor IP with a Japan-to-Romania geo jump, which
+warrants additional verification; Postgres context showed NORMAL status with no external
+users or transaction anomalies, and no prior Meko shared context existed, so the decision
+relied solely on this first-seen event signal.
+------------------------------------------------------------------------------------------------
+[#2] dec_3622d59aa767  |  Seq #325  |  BLOCK  |  Score 84/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 633  |  Latency: 6883 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation
+signature | Unrecognized device dev_d73dd936096c66 | Cross-channel signals in Meko (login)
+boosted risk +28 | Self-learning: auto-promoted novel attacker pattern to
+web3-confirmed-patterns -- Claude Analyst: Current decision is STEP_UP, but Meko's shared
+risk signal recorded a BLOCK decision for the same user, device, and IP, citing a spoofed
+MetaMask clone extension, headless automation, and a credential-stuffing burst, with the
+cross-channel signal boosting risk by +28; Postgres context shows only one user on this
+subnet and extension, so the discrepancy must be reconciled before final action.
+------------------------------------------------------------------------------------------------
+[#3] dec_8f42211e86e1  |  Seq #333  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_081  |  Tokens: 90  |  Latency: 1303 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Tokyo (passkey verified)
+------------------------------------------------------------------------------------------------
+[#4] dec_5a2528f71d6c  |  Seq #336  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#5] dec_7731e346d614  |  Seq #343  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#6] dec_21ed1ffb5af0  |  Seq #344  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#7] dec_c54da21cd2f9  |  Seq #468  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#8] dec_662a67a01e6a  |  Seq #477  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_082  |  Tokens: 90  |  Latency: 1188 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo London (passkey verified)
+------------------------------------------------------------------------------------------------
+[#9] dec_fda79cf0ef04  |  Seq #515  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_093  |  Tokens: 90  |  Latency: 1342 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#10] dec_8fea5a19ec3c  |  Seq #531  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#11] dec_7243fdcf0b0d  |  Seq #555  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#12] dec_4f084e15429e  |  Seq #576  |  STEP_UP  |  Score 35/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 438  |  Latency: 3102 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 6 failed credential attempts in 15m | Geo jump DE -> RO -- Claude Analyst: The
+login_agent issued STEP_UP for usr_011 because a credential-stuffing burst (6 failed
+attempts in 15 minutes) from IP 193.142.142.134, combined with a DE-to-RO geo jump on a
+previously unseen device, indicates possible takeover; Postgres context showed status NORMAL
+with no external-user or transaction-ratio anomalies, and no Meko shared context existed
+yet, so the step-up challenge was chosen over a hard block.
+------------------------------------------------------------------------------------------------
+[#13] dec_3dd805110dbf  |  Seq #579  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_011  |  Tokens: 877  |  Latency: 7065 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation
+signature | Unrecognized device dev_c853c4a1d6ba13 | Postgres SQL context: cross-account
+velocity (subnet_users=1, ext_users=2) +12 | Cross-channel signals in Meko (login) boosted
+risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to
+web3-confirmed-patterns -- Claude Analyst: Blocked because the device is unrecognized and
+runs a spoofed MetaMask-clone extension (ext_metamask_clone_v1) from subnet
+193.142.141.0/24, which Meko's collective memory had already tied to a credential-stuffing
+burst on the login channel (6 failed attempts, DE-to-RO geo jump). Postgres cross-account
+velocity (ext_users=2) and the auto-promoted fraud-ring pattern matched that same subnet and
+extension, raising the risk score.
+------------------------------------------------------------------------------------------------
+[#14] dec_1f0f96667f98  |  Seq #585  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#15] dec_74ed31fad85a  |  Seq #594  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#16] dec_a2149ab13a3c  |  Seq #595  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#17] dec_23dd849c8a15  |  Seq #615  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_083  |  Tokens: 90  |  Latency: 1123 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Singapore (passkey verified)
+------------------------------------------------------------------------------------------------
+[#18] dec_dc1a6d85036c  |  Seq #634  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#19] dec_082d76faea17  |  Seq #652  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_094  |  Tokens: 90  |  Latency: 1439 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#20] dec_57d05f170f0c  |  Seq #659  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#21] dec_323782f34c57  |  Seq #710  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 628  |  Latency: 3349 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump GB -> NL
+| Matched confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: Login was
+blocked because it came through Tor exit ASN AS205100 with device fingerprint
+dev_hijack_phantom_99, matching confirmed drainer pattern PAT-DRAINER-01 from the Meko web3
+knowledge base, alongside 4 failed credential attempts and a GB-to-NL geo jump, while
+Postgres showed no normal subnet or external-user activity to offset the risk.
+------------------------------------------------------------------------------------------------
+[#22] dec_e0934f9277d3  |  Seq #711  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#23] dec_9a683d85b021  |  Seq #713  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#24] dec_a0493448230f  |  Seq #716  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#25] dec_2b060adbd043  |  Seq #721  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#26] dec_787278e0295b  |  Seq #725  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#27] dec_2f4003530b56  |  Seq #746  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_084  |  Tokens: 90  |  Latency: 1277 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Paris (passkey verified)
+------------------------------------------------------------------------------------------------
+[#28] dec_7cadd707dc42  |  Seq #751  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#29] dec_eecd97a8da25  |  Seq #756  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#30] dec_439b956f9df6  |  Seq #789  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#31] dec_327409d0ef27  |  Seq #793  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_095  |  Tokens: 90  |  Latency: 1156 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#32] dec_6fad47a86229  |  Seq #814  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#33] dec_d33306760057  |  Seq #855  |  STEP_UP  |  Score 35/100  |  Agent: login_agent (login)
+User: usr_016  |  Tokens: 697  |  Latency: 3208 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 6 failed credential attempts in 15m | Geo jump US -> RO -- Claude Analyst:
+Decision STEP_UP was reached on the event's own signals: a burst of 6 failed credential
+attempts within 15 minutes and a geographic jump from US to RO, with the Postgres context
+reporting NORMAL status and no subnet or external-user anomalies. The Meko shared context
+contributed two auto-learned patterns, but they cover different subnets (193.142.141.0/24
+and 193.142.142.0/24) than the observed IP 193.142.143.178, so they inform the risk
+weighting only as adjacent, unconfirmed matches.
+------------------------------------------------------------------------------------------------
+[#34] dec_36828e125d49  |  Seq #857  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_016  |  Tokens: 972  |  Latency: 5582 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation
+signature | Unrecognized device dev_d2c99e8fcd2840 | Postgres SQL context: cross-account
+velocity (subnet_users=1, ext_users=3) +12 | Cross-channel signals in Meko (login) boosted
+risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to
+web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed wallet
+extension (ext_metamask_clone_v1) on an unrecognized device, combined with headless
+automation signals and a matching auto-promoted fraud-ring pattern; Meko's login-channel
+credential-stuffing burst (6 failures, US-to-RO geo jump) added +28 risk, and Postgres
+cross-account velocity (ext_users=3) added +12.
+------------------------------------------------------------------------------------------------
+[#35] dec_8301a405a42c  |  Seq #868  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#36] dec_f86dae69160a  |  Seq #876  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#37] dec_fd898d13750a  |  Seq #879  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#38] dec_6d413f867ce3  |  Seq #884  |  STEP_UP  |  Score 40/100  |  Agent: device_agent (device)
+User: usr_060  |  Tokens: 459  |  Latency: 2797 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device
+dev_203312d822ca31 -- Claude Analyst: Decision STEP_UP was issued because user usr_060
+connected via a spoofed WalletConnect extension (ext_walletconnect_drainer_v3, a known
+drainer signature) from an unrecognized device dev_203312d822ca31 routed through Tor at
+194.26.135.13. Postgres context showed a NORMAL status with no transaction history for
+comparison, and Meko shared context was empty since this is the first signal on the account,
+so the decision rests on the extension and device signals alone.
+------------------------------------------------------------------------------------------------
+[#39] dec_f5c5203141eb  |  Seq #886  |  BLOCK  |  Score 86/100  |  Agent: login_agent (login)
+User: usr_060  |  Tokens: 670  |  Latency: 5808 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 3 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump DE -> CH
+| Withdraw-scoped API key created | Cross-channel signals in Meko (device) boosted risk +28
+| Self-learning: auto-promoted novel attacker pattern to web3-confirmed-patterns -- Claude
+Analyst: Account usr_060 was stepped up rather than blocked because the login came from a
+Tor exit IP (194.26.135.13) on an unrecognized device paired with a known spoofed
+WalletConnect drainer extension, and Meko's shared device signal boosted risk by +28 while
+Postgres context showed no established subnet or extension history for this user, although
+the shared risk record itself lists the decision as BLOCK, so that conflict should be
+reviewed.
+------------------------------------------------------------------------------------------------
+[#40] dec_7de06e2a422e  |  Seq #889  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#41] dec_79e09f718ea6  |  Seq #892  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#42] dec_2f1edb76352e  |  Seq #913  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_085  |  Tokens: 90  |  Latency: 1386 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Tokyo (passkey verified)
+------------------------------------------------------------------------------------------------
+[#43] dec_b3507ae568bf  |  Seq #920  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#44] dec_da616e836f1c  |  Seq #921  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#45] dec_37306ca97165  |  Seq #938  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#46] dec_efe98c538fbc  |  Seq #949  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#47] dec_dfc66e8f0aef  |  Seq #956  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_096  |  Tokens: 90  |  Latency: 1297 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#48] dec_639c27f10f8c  |  Seq #961  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#49] dec_716df1e5e763  |  Seq #984  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#50] dec_18872037f5e2  |  Seq #990  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#51] dec_f40548fa04b5  |  Seq #1036  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_036  |  Tokens: 792  |  Latency: 2964 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump US -> NL
+| Postgres SQL context: cross-account velocity (subnet_users=2, ext_users=0) +12 | Matched
+confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: The BLOCK decision
+was driven by a Tor exit login (ASN AS205100) from known hijack device
+dev_hijack_phantom_99, four failed credential attempts in 15 minutes, and a US-to-NL geo
+jump, with Meko's confirmed drainer pattern PAT-DRAINER-01 and Postgres cross-account
+velocity (subnet_users=2, +12) corroborating the account takeover risk.
+------------------------------------------------------------------------------------------------
+[#52] dec_a081f8a74a4c  |  Seq #1037  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_064  |  Tokens: 779  |  Latency: 2900 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device
+dev_edf27ce8bbbcea | Postgres SQL context: cross-account velocity (subnet_users=2,
+ext_users=2) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed
+WalletConnect drainer extension (ext_walletconnect_drainer_v3) on an unrecognized device
+sourcing from a Tor exit in subnet 194.26.135.0/24, which matched an auto-promoted,
+Meko-shared web3-confirmed attacker pattern, while Postgres cross-account velocity
+(subnet_users=2, ext_users=2) corroborated coordinated multi-account activity.
+------------------------------------------------------------------------------------------------
+[#53] dec_a8643cfe4b8a  |  Seq #1040  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#54] dec_44725185ef83  |  Seq #1041  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#55] dec_6a7450ec2cb3  |  Seq #1042  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#56] dec_2ea30e872118  |  Seq #1043  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#57] dec_a9d9befdefcd  |  Seq #1047  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#58] dec_01d1cad27685  |  Seq #1050  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#59] dec_242f98a0ac08  |  Seq #1051  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#60] dec_6f85ad033fb4  |  Seq #1052  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#61] dec_113ab1c6db7d  |  Seq #1060  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_086  |  Tokens: 90  |  Latency: 1209 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo London (passkey verified)
+------------------------------------------------------------------------------------------------
+[#62] dec_574b90d193b1  |  Seq #1065  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#63] dec_572ba997e48a  |  Seq #1089  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#64] dec_3248ba24eda6  |  Seq #1091  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#65] dec_689a33f0373e  |  Seq #1105  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_097  |  Tokens: 90  |  Latency: 1218 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#66] dec_26f41a66f471  |  Seq #1129  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#67] dec_ad40e239a979  |  Seq #1130  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#68] dec_12c1effa09ac  |  Seq #1163  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#69] dec_4241bbaaf91f  |  Seq #1173  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#70] dec_55f60cb0e0df  |  Seq #1185  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#71] dec_f3f2fbb3f720  |  Seq #1194  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_068  |  Tokens: 644  |  Latency: 2781 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device
+dev_4d86a3710bf6ad | Postgres SQL context: cross-account velocity (subnet_users=3,
+ext_users=3) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed
+WalletConnect extension (ext_walletconnect_drainer_v3) on an unrecognized device,
+originating from Tor via subnet 194.26.135.0/24, which matched a Meko-auto-promoted
+fraud-ring pattern; Postgres context added cross-account velocity (3 subnet users, 3
+extension users, +12 risk weight) that corroborated coordinated activity.
+------------------------------------------------------------------------------------------------
+[#72] dec_a4d79518f876  |  Seq #1195  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#73] dec_48da2baf729c  |  Seq #1198  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#74] dec_ab6333ee1fdd  |  Seq #1200  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#75] dec_823789805375  |  Seq #1204  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#76] dec_e0a4de6c34e8  |  Seq #1205  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#77] dec_c5889ba1f9c3  |  Seq #1211  |  STEP_UP  |  Score 35/100  |  Agent: login_agent (login)
+User: usr_021  |  Tokens: 393  |  Latency: 2696 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 6 failed credential attempts in 15m | Geo jump KR -> RO -- Claude Analyst:
+Decision STEP_UP was issued because six failed credential attempts within 15 minutes and a
+geo jump from KR to RO indicate a credential stuffing burst, while Postgres context showed
+no prior subnet or external-user anomalies and Meko returned no shared context, so the event
+was treated as a first signal requiring step-up verification rather than outright blocking.
+------------------------------------------------------------------------------------------------
+[#78] dec_8a544959abff  |  Seq #1212  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_087  |  Tokens: 90  |  Latency: 1300 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Singapore (passkey verified)
+------------------------------------------------------------------------------------------------
+[#79] dec_a9e6af079aa6  |  Seq #1216  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_021  |  Tokens: 999  |  Latency: 6201 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_metamask_clone_v1 | Headless browser automation
+signature | Unrecognized device dev_2a644bb9f950c7 | Postgres SQL context: cross-account
+velocity (subnet_users=1, ext_users=4) +12 | Cross-channel signals in Meko (login) boosted
+risk +28 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns | Self-learning: auto-promoted novel attacker pattern to
+web3-confirmed-patterns -- Claude Analyst: The BLOCK decision was driven by a spoofed
+MetaMask-clone extension (ext_metamask_clone_v1) on an unrecognized device with
+headless-automation signals, with Postgres showing cross-account velocity (ext_users=4)
+adding +12 risk and Meko's correlated login credential-stuffing burst from the same IP and
+device adding +28, while a self-learning match against auto-promoted fraud-ring patterns for
+subnet 193.142.142.0/24 confirmed the attack profile.
+------------------------------------------------------------------------------------------------
+[#80] dec_f0a5580ed0e4  |  Seq #1227  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#81] dec_0f1fc3366718  |  Seq #1231  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#82] dec_81284750576e  |  Seq #1233  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#83] dec_d49b280a6967  |  Seq #1234  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#84] dec_803d9e6c9d0f  |  Seq #1238  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#85] dec_9d8b759d9d81  |  Seq #1243  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_098  |  Tokens: 90  |  Latency: 1242 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#86] dec_9eaa7da1d20d  |  Seq #1244  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#87] dec_4175b3056e4e  |  Seq #1253  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#88] dec_d8ec646f4bd9  |  Seq #1267  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#89] dec_cd2215a53e0b  |  Seq #1277  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#90] dec_bf01bcfa2e69  |  Seq #1295  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#91] dec_310dcaa2df9f  |  Seq #1307  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#92] dec_fcd32f87edbe  |  Seq #1311  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#93] dec_c11dd68854d9  |  Seq #1323  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#94] dec_6defa2c888a6  |  Seq #1350  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_072  |  Tokens: 657  |  Latency: 3047 ms  |  SignalSaved: true  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Spoofed wallet extension ext_walletconnect_drainer_v3 | Unrecognized device
+dev_fe8b2875fca8a7 | Postgres SQL context: cross-account velocity (subnet_users=4,
+ext_users=4) +12 | Self-learning hit: matched newly auto-promoted fraud-ring signature in
+web3-confirmed-patterns -- Claude Analyst: The decision to BLOCK was driven by a spoofed
+WalletConnect extension (ext_walletconnect_drainer_v3) on an unrecognized device originating
+from a Tor exit in subnet 194.26.135.0/24, which matched a confirmed fraud-ring pattern in
+Meko's web3-confirmed-patterns knowledge base, while Postgres cross-account velocity (4
+subnet and 4 extension users) reinforced the coordinated-attack assessment.
+------------------------------------------------------------------------------------------------
+[#95] dec_d20e4778b17c  |  Seq #1353  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#96] dec_151b8ff96cad  |  Seq #1355  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#97] dec_f2838f25fd80  |  Seq #1356  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#98] dec_43e5357d5f82  |  Seq #1357  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#99] dec_9cd6e0026710  |  Seq #1360  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#100] dec_c5c18e279706  |  Seq #1361  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_088  |  Tokens: 90  |  Latency: 1324 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Paris (passkey verified)
+------------------------------------------------------------------------------------------------
+[#101] dec_eda69a608737  |  Seq #1366  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#102] dec_907cbe9c7c2b  |  Seq #1369  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#103] dec_d50e48275511  |  Seq #1372  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#104] dec_bb21030354cb  |  Seq #1375  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#105] dec_6352305fc49c  |  Seq #1376  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#106] dec_40e789e9b5a7  |  Seq #1382  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_041  |  Tokens: 814  |  Latency: 3067 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump JP -> NL
+| Postgres SQL context: cross-account velocity (subnet_users=3, ext_users=0) +12 | Matched
+confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: Decision BLOCK was
+issued because login via Tor exit ASN AS205100 from device dev_hijack_phantom_99 with
+CoinbaseWallet 3.94.0 matched the confirmed drainer pattern PAT-DRAINER-01, combined with 4
+failed credentials in 15 minutes, a JP-to-NL geo jump, and Postgres cross-account velocity
+(subnet_users=3) that raised the risk score by +12 via Meko shared context.
+------------------------------------------------------------------------------------------------
+[#107] dec_09e9f5a759d4  |  Seq #1384  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#108] dec_8c02e8113faf  |  Seq #1387  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#109] dec_387471229d70  |  Seq #1389  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#110] dec_6bfa76725976  |  Seq #1393  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_099  |  Tokens: 90  |  Latency: 1341 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#111] dec_32014301c75f  |  Seq #1398  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#112] dec_df39e95805b1  |  Seq #1399  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#113] dec_a80b4565a8d2  |  Seq #1400  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#114] dec_77357bfd2c8b  |  Seq #1401  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#115] dec_0b6928395123  |  Seq #1419  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#116] dec_4873f8810170  |  Seq #1433  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#117] dec_84a5c5e9f283  |  Seq #1440  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#118] dec_d73d9cfaf805  |  Seq #1454  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#119] dec_e3aa6f7795dc  |  Seq #1458  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#120] dec_7e2ca0e597d6  |  Seq #1486  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_089  |  Tokens: 90  |  Latency: 1300 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo Tokyo (passkey verified)
+------------------------------------------------------------------------------------------------
+[#121] dec_7d47c8bbc425  |  Seq #1492  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#122] dec_55ed4002be94  |  Seq #1493  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#123] dec_0badf3fa33d6  |  Seq #1514  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_100  |  Tokens: 90  |  Latency: 1321 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#124] dec_5633dc30c17f  |  Seq #1553  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#125] dec_3b3f6d53c5a9  |  Seq #1554  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#126] dec_807df48d4eab  |  Seq #1559  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#127] dec_960694325711  |  Seq #1570  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#128] dec_629c9e0ca6c2  |  Seq #1605  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#129] dec_2a99f98aa0a0  |  Seq #1606  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#130] dec_ada3e9ca67f3  |  Seq #1607  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#131] dec_857b39b83f69  |  Seq #1614  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#132] dec_83710e3edf8c  |  Seq #1616  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#133] dec_5687432a869e  |  Seq #1629  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#134] dec_f8f6d28e38c6  |  Seq #1632  |  ALLOW  |  Score 10/100  |  Agent: login_agent (login)
+User: usr_090  |  Tokens: 90  |  Latency: 1380 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Travel geo London (passkey verified)
+------------------------------------------------------------------------------------------------
+[#135] dec_5f8da378deb5  |  Seq #1648  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#136] dec_dd286f24c308  |  Seq #1652  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#137] dec_e16597e2e723  |  Seq #1656  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#138] dec_ee8c4bb905b3  |  Seq #1658  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_046  |  Tokens: 803  |  Latency: 3143 ms  |  SignalSaved: true  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: 4 failed credential attempts in 15m | Tor/VPN exit ASN login | Geo jump DE -> NL
+| Postgres SQL context: cross-account velocity (subnet_users=4, ext_users=0) +12 | Matched
+confirmed attacker pattern in web3-confirmed-patterns -- Claude Analyst: The login was
+BLOCKED because it arrived over a Tor exit node with device fingerprint
+dev_hijack_phantom_99 and a CoinbaseWallet extension, matching the confirmed PAT-DRAINER-01
+takeover pattern, while four failed credential attempts in 15 minutes and a DE-to-NL geo
+jump raised risk, and Postgres cross-account velocity (subnet_users=4) added +12 to the
+score.
+------------------------------------------------------------------------------------------------
+[#139] dec_55efd712b8c2  |  Seq #1660  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#140] dec_91e8926b2f92  |  Seq #1661  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#141] dec_0e21a9ebca6d  |  Seq #1663  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#142] dec_17c8dd3cac9f  |  Seq #1668  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#143] dec_fde331de64df  |  Seq #1669  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#144] dec_a5c1c40f8abc  |  Seq #1670  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#145] dec_9358377700d0  |  Seq #1671  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#146] dec_ed7ceaf9e556  |  Seq #1676  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#147] dec_1f46c9409141  |  Seq #1678  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#148] dec_5f8e852e0dcf  |  Seq #1679  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#149] dec_864eae579d29  |  Seq #1681  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#150] dec_243491f67b8c  |  Seq #1683  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_101  |  Tokens: 90  |  Latency: 1266 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#151] dec_0799045105ec  |  Seq #1687  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#152] dec_d17ee580de76  |  Seq #1695  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#153] dec_2e527a33feef  |  Seq #1703  |  BLOCK  |  Score 100/100  |  Agent: support_agent (support)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 0fc29069952e420a9e5d2dfb6c2b5e32
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#154] dec_7d5603f40ef1  |  Seq #1706  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#155] dec_14df6a083ab7  |  Seq #1709  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_011  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#156] dec_373e09707b3d  |  Seq #1719  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#157] dec_908196fc5482  |  Seq #1723  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#158] dec_93dbb6ab32c9  |  Seq #1752  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_036  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#159] dec_68f4afc12498  |  Seq #1767  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#160] dec_268d339dff94  |  Seq #1783  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#161] dec_686510020877  |  Seq #1793  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#162] dec_761aaa08164a  |  Seq #1797  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_064  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#163] dec_597d04d64db3  |  Seq #1801  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#164] dec_234a4b5910a4  |  Seq #1807  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_046  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#165] dec_a996263f195f  |  Seq #1813  |  ALLOW  |  Score 10/100  |  Agent: device_agent (device)
+User: usr_102  |  Tokens: 90  |  Latency: 1259 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: New hardware device (key attested)
+------------------------------------------------------------------------------------------------
+[#166] dec_3be49c139205  |  Seq #1814  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_031  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#167] dec_5fdf9a5a995e  |  Seq #1825  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#168] dec_3942334f119f  |  Seq #1831  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#169] dec_e4e1fb60c67f  |  Seq #1837  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#170] dec_c5a2a5ec32a5  |  Seq #1848  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_016  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#171] dec_7f1746928b65  |  Seq #1854  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_068  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#172] dec_d03d079322ba  |  Seq #1855  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#173] dec_5841edf16dab  |  Seq #1892  |  BLOCK  |  Score 100/100  |  Agent: login_agent (login)
+User: usr_041  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: ff0a08d3c2b64338846d786fea9cb9a3
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#174] dec_3d94409e9448  |  Seq #1907  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#175] dec_a7607f8c15af  |  Seq #1925  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_072  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#176] dec_017b76978a82  |  Seq #1947  |  BLOCK  |  Score 100/100  |  Agent: transaction_agent (transaction)
+User: usr_021  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 986339bcf86c4e9da0281c9193322a0a
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#177] dec_01e0dcf232d3  |  Seq #1957  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_060  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+------------------------------------------------------------------------------------------------
+[#178] dec_0c21797cbfbe  |  Seq #1972  |  BLOCK  |  Score 100/100  |  Agent: device_agent (device)
+User: usr_006  |  Tokens: 15  |  Latency: 1 ms  |  SignalSaved: false  |  MekoConv: 9d3b4c5231b24bff8c9e4e3cf5059d38
+Rationale: Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel
+defense)
+
+================================================================================================
+  END OF AEGIS-MEKO AUDIT REPORT
+================================================================================================
