@@ -9,10 +9,6 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-/**
- * Shared accessible modal hook: moves focus into the dialog when opened,
- * traps Tab / Shift+Tab cycling, closes on Escape, and restores prior focus on close.
- */
 export function useModalFocusTrap(
   isOpen: boolean,
   containerRef: RefObject<HTMLElement | null>,

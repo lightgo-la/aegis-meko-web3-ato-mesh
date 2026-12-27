@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use serde::Serialize;
 
 use crate::models::{AgentDecision, AttackCaseComparison, BenchmarkRun};
@@ -90,23 +92,50 @@ pub struct AuditExportBundle {
     pub decisions: Option<Vec<AgentDecision>>,
 }
 
-/// Escapes an RFC-4180 CSV field and neutralizes leading spreadsheet formula prefixes.
-pub fn escape_csv_cell(raw: &str, neutralize_formula: bool) -> String {
-    let mut val = raw.replace(['\r', '\n'], " ");
-    if neutralize_formula && val.starts_with(['=', '+', '-', '@', '\t']) {
-        val.insert(0, '\'');
+fn push_csv_cell(out: &mut String, raw: &str, neutralize_formula: bool) {
+    let first_non_line = raw.chars().next();
+    let needs_prefix = neutralize_formula
+        && matches!(
+            first_non_line,
+            Some('=' | '+' | '-' | '@' | '\t' | '\r' | '\n')
+        );
+    let needs_quotes = raw.contains([',', '"']);
+
+    if !needs_quotes && !raw.contains(['\r', '\n']) {
+        if needs_prefix {
+            out.push('\'');
+        }
+        out.push_str(raw);
+        return;
     }
-    if val.contains(',') || val.contains('"') || val.contains('\n') || val.contains('\r') {
-        let escaped = val.replace('"', "\"\"");
-        format!("\"{escaped}\"")
-    } else {
-        val
+
+    if needs_quotes {
+        out.push('"');
+    }
+    let mut at_start = true;
+    for ch in raw.chars() {
+        let mapped = match ch {
+            '\r' | '\n' => ' ',
+            other => other,
+        };
+        if at_start {
+            at_start = false;
+            if neutralize_formula && matches!(mapped, '=' | '+' | '-' | '@' | '\t') {
+                out.push('\'');
+            }
+        }
+        if mapped == '"' {
+            out.push_str("\"\"");
+        } else {
+            out.push(mapped);
+        }
+    }
+    if needs_quotes {
+        out.push('"');
     }
 }
 
-/// Escapes XML 1.0 special characters and strips disallowed control bytes.
-pub fn escape_xml(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+fn push_xml_escaped(out: &mut String, raw: &str) {
     for ch in raw.chars() {
         match ch {
             '&' => out.push_str("&amp;"),
@@ -115,67 +144,74 @@ pub fn escape_xml(raw: &str) -> String {
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
             '\t' | '\n' | '\r' => out.push(ch),
-            c if (c as u32) < 0x20 => {} // strip invalid XML 1.0 control chars
+            c if (c as u32) < 0x20 => {}
             c => out.push(c),
         }
     }
-    out
 }
 
 pub fn render_csv(bundle: &AuditExportBundle, scope: ExportScope) -> String {
-    let mut lines = Vec::new();
+    let est_rows = bundle.cases.as_ref().map_or(0, Vec::len)
+        + bundle.decisions.as_ref().map_or(0, Vec::len)
+        + 4;
+    let mut out = String::with_capacity(est_rows * 160);
 
     match scope {
         ExportScope::Cases => {
-            lines.push(
-                "attack_case_id,scenario_tag,victim_user_id,victim_handle,total_steps,at_risk_usd,without_meko_decision,without_meko_step,with_meko_decision,with_meko_step,steps_earlier_with_meko,saved_usd".to_string(),
-            );
+            out.push_str("attack_case_id,scenario_tag,victim_user_id,victim_handle,total_steps,at_risk_usd,without_meko_decision,without_meko_step,with_meko_decision,with_meko_step,steps_earlier_with_meko,saved_usd");
             for c in bundle.cases.as_deref().unwrap_or(&[]) {
-                let row = [
-                    escape_csv_cell(&c.attack_case_id, true),
-                    escape_csv_cell(&c.scenario_tag, true),
-                    escape_csv_cell(&c.victim_user_id, true),
-                    escape_csv_cell(&c.victim_handle, true),
-                    c.total_steps.to_string(),
-                    format!("{:.2}", c.at_risk_usd),
-                    escape_csv_cell(&c.without_meko_decision, true),
-                    c.without_meko_step.map(|v| v.to_string()).unwrap_or_default(),
-                    escape_csv_cell(&c.with_meko_decision, true),
-                    c.with_meko_step.map(|v| v.to_string()).unwrap_or_default(),
-                    c.steps_earlier_with_meko.to_string(),
-                    format!("{:.2}", c.saved_usd),
-                ];
-                lines.push(row.join(","));
+                out.push('\n');
+                push_csv_cell(&mut out, &c.attack_case_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.scenario_tag, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.victim_user_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.victim_handle, true);
+                let _ = write!(out, ",{},{:.2},", c.total_steps, c.at_risk_usd);
+                push_csv_cell(&mut out, &c.without_meko_decision, true);
+                out.push(',');
+                if let Some(st) = c.without_meko_step {
+                    let _ = write!(out, "{st}");
+                }
+                out.push(',');
+                push_csv_cell(&mut out, &c.with_meko_decision, true);
+                out.push(',');
+                if let Some(st) = c.with_meko_step {
+                    let _ = write!(out, "{st}");
+                }
+                let _ = write!(out, ",{},{:.2}", c.steps_earlier_with_meko, c.saved_usd);
             }
         }
         ExportScope::Decisions => {
-            lines.push(
-                "decision_id,run_id,seq_no,user_id,channel,agent_name,decision,risk_score,signal_saved,tokens_used,latency_ms,meko_conversation_id,meko_message_id,reason".to_string(),
-            );
+            out.push_str("decision_id,run_id,seq_no,user_id,channel,agent_name,decision,risk_score,signal_saved,tokens_used,latency_ms,meko_conversation_id,meko_message_id,reason");
             for d in bundle.decisions.as_deref().unwrap_or(&[]) {
-                let row = [
-                    escape_csv_cell(&d.decision_id, true),
-                    escape_csv_cell(&d.run_id, true),
-                    d.seq_no.to_string(),
-                    escape_csv_cell(&d.user_id, true),
-                    escape_csv_cell(&d.channel, true),
-                    escape_csv_cell(&d.agent_name, true),
-                    escape_csv_cell(&d.decision, true),
-                    d.risk_score.to_string(),
-                    d.signal_saved.to_string(),
-                    d.tokens_used.to_string(),
-                    d.latency_ms.to_string(),
-                    escape_csv_cell(d.meko_conversation_id.as_deref().unwrap_or(""), true),
-                    escape_csv_cell(d.meko_message_id.as_deref().unwrap_or(""), true),
-                    escape_csv_cell(&d.reason, true),
-                ];
-                lines.push(row.join(","));
+                out.push('\n');
+                push_csv_cell(&mut out, &d.decision_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.run_id, true);
+                let _ = write!(out, ",{},", d.seq_no);
+                push_csv_cell(&mut out, &d.user_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.channel, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.agent_name, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.decision, true);
+                let _ = write!(
+                    out,
+                    ",{},{},{},{},",
+                    d.risk_score, d.signal_saved, d.tokens_used, d.latency_ms
+                );
+                push_csv_cell(&mut out, d.meko_conversation_id.as_deref().unwrap_or(""), true);
+                out.push(',');
+                push_csv_cell(&mut out, d.meko_message_id.as_deref().unwrap_or(""), true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.reason, true);
             }
         }
         ExportScope::Full => {
-            lines.push(
-                "record_type,id,category_or_agent,user_id,verdict,score_or_rate,usd_or_tokens,without_meko,with_meko,lead_or_signals,detail".to_string(),
-            );
+            out.push_str("record_type,id,category_or_agent,user_id,verdict,score_or_rate,usd_or_tokens,without_meko,with_meko,lead_or_signals,detail");
             if let Some(ref s) = bundle.summary {
                 if let Some(ref w) = s.with_meko {
                     let wo_caught = s
@@ -184,65 +220,65 @@ pub fn render_csv(bundle: &AuditExportBundle, scope: ExportScope) -> String {
                         .map(|r| format!("{}/{}", r.caught_before_takeover, r.total_attacks))
                         .unwrap_or_default();
                     let w_caught = format!("{}/{}", w.caught_before_takeover, w.total_attacks);
-                    let row = [
-                        "SUMMARY".to_string(),
-                        escape_csv_cell(&w.run_id, true),
-                        "benchmark_ab".to_string(),
-                        "all_120_users".to_string(),
-                        format!("{:.2} steps early", w.avg_steps_early),
-                        format!("{} FP", w.false_positives),
-                        format!("{:.2}", s.total_saved_usd),
-                        escape_csv_cell(&wo_caught, true),
-                        escape_csv_cell(&w_caught, true),
-                        format!("{} signals", w.signals_saved_to_meko),
-                        escape_csv_cell(
-                            &format!(
-                                "tokens_with_meko={}, tokens_without_meko={}",
-                                w.total_tokens,
-                                s.without_meko.as_ref().map(|r| r.total_tokens).unwrap_or(0)
-                            ),
-                            true,
-                        ),
-                    ];
-                    lines.push(row.join(","));
+                    let detail = format!(
+                        "tokens_with_meko={}, tokens_without_meko={}",
+                        w.total_tokens,
+                        s.without_meko.as_ref().map_or(0, |r| r.total_tokens)
+                    );
+                    out.push_str("\nSUMMARY,");
+                    push_csv_cell(&mut out, &w.run_id, true);
+                    let _ = write!(
+                        out,
+                        ",benchmark_ab,all_120_users,{:.2} steps early,{} FP,{:.2},",
+                        w.avg_steps_early, w.false_positives, s.total_saved_usd
+                    );
+                    push_csv_cell(&mut out, &wo_caught, true);
+                    out.push(',');
+                    push_csv_cell(&mut out, &w_caught, true);
+                    let _ = write!(out, ",{} signals,", w.signals_saved_to_meko);
+                    push_csv_cell(&mut out, &detail, true);
                 }
             }
             for c in bundle.cases.as_deref().unwrap_or(&[]) {
-                let row = [
-                    "CASE".to_string(),
-                    escape_csv_cell(&c.attack_case_id, true),
-                    escape_csv_cell(&c.scenario_tag, true),
-                    escape_csv_cell(&c.victim_handle, true),
-                    escape_csv_cell(&c.with_meko_decision, true),
-                    format!("{}/{}", c.with_meko_step.unwrap_or(c.total_steps), c.total_steps),
-                    format!("{:.2}", c.saved_usd),
-                    escape_csv_cell(&c.without_meko_decision, true),
-                    escape_csv_cell(&c.with_meko_decision, true),
-                    format!("+{} steps", c.steps_earlier_with_meko),
-                    escape_csv_cell(&format!("victim_id={}", c.victim_user_id), true),
-                ];
-                lines.push(row.join(","));
+                out.push_str("\nCASE,");
+                push_csv_cell(&mut out, &c.attack_case_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.scenario_tag, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.victim_handle, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.with_meko_decision, true);
+                let _ = write!(
+                    out,
+                    ",{}/{},{:.2},",
+                    c.with_meko_step.unwrap_or(c.total_steps),
+                    c.total_steps,
+                    c.saved_usd
+                );
+                push_csv_cell(&mut out, &c.without_meko_decision, true);
+                out.push(',');
+                push_csv_cell(&mut out, &c.with_meko_decision, true);
+                let _ = write!(out, ",+{} steps,", c.steps_earlier_with_meko);
+                push_csv_cell(&mut out, &format!("victim_id={}", c.victim_user_id), true);
             }
             for d in bundle.decisions.as_deref().unwrap_or(&[]) {
-                let row = [
-                    "DECISION".to_string(),
-                    escape_csv_cell(&d.decision_id, true),
-                    escape_csv_cell(&d.agent_name, true),
-                    escape_csv_cell(&d.user_id, true),
-                    escape_csv_cell(&d.decision, true),
-                    d.risk_score.to_string(),
-                    d.tokens_used.to_string(),
-                    "".to_string(),
-                    escape_csv_cell(&d.channel, true),
-                    d.signal_saved.to_string(),
-                    escape_csv_cell(&d.reason, true),
-                ];
-                lines.push(row.join(","));
+                out.push_str("\nDECISION,");
+                push_csv_cell(&mut out, &d.decision_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.agent_name, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.user_id, true);
+                out.push(',');
+                push_csv_cell(&mut out, &d.decision, true);
+                let _ = write!(out, ",{},{},,", d.risk_score, d.tokens_used);
+                push_csv_cell(&mut out, &d.channel, true);
+                let _ = write!(out, ",{},", d.signal_saved);
+                push_csv_cell(&mut out, &d.reason, true);
             }
         }
     }
 
-    lines.join("\n")
+    out
 }
 
 fn push_tag(out: &mut String, indent: &str, tag: &str, value: &str) {
@@ -250,41 +286,45 @@ fn push_tag(out: &mut String, indent: &str, tag: &str, value: &str) {
     out.push('<');
     out.push_str(tag);
     out.push('>');
-    out.push_str(&escape_xml(value));
+    push_xml_escaped(out, value);
     out.push_str("</");
     out.push_str(tag);
     out.push_str(">\n");
 }
 
+fn push_tag_display(out: &mut String, indent: &str, tag: &str, value: impl std::fmt::Display) {
+    let _ = writeln!(out, "{indent}<{tag}>{value}</{tag}>");
+}
+
 fn push_run_xml(out: &mut String, tag: &str, run: &BenchmarkRun) {
-    out.push_str(&format!("    <{tag}>\n"));
+    let _ = writeln!(out, "    <{tag}>");
     push_tag(out, "      ", "run_id", &run.run_id);
     push_tag(out, "      ", "mode", &run.mode);
-    push_tag(out, "      ", "total_events", &run.total_events.to_string());
-    push_tag(out, "      ", "total_attacks", &run.total_attacks.to_string());
-    push_tag(out, "      ", "caught_before_takeover", &run.caught_before_takeover.to_string());
-    push_tag(out, "      ", "missed_takeovers", &run.missed_takeovers.to_string());
-    push_tag(out, "      ", "false_positives", &run.false_positives.to_string());
-    push_tag(out, "      ", "avg_steps_early", &format!("{:.2}", run.avg_steps_early));
-    push_tag(out, "      ", "total_tokens", &run.total_tokens.to_string());
-    push_tag(out, "      ", "avg_latency_ms", &format!("{:.2}", run.avg_latency_ms));
-    push_tag(out, "      ", "signals_saved_to_meko", &run.signals_saved_to_meko.to_string());
-    out.push_str(&format!("    </{tag}>\n"));
+    push_tag_display(out, "      ", "total_events", run.total_events);
+    push_tag_display(out, "      ", "total_attacks", run.total_attacks);
+    push_tag_display(out, "      ", "caught_before_takeover", run.caught_before_takeover);
+    push_tag_display(out, "      ", "missed_takeovers", run.missed_takeovers);
+    push_tag_display(out, "      ", "false_positives", run.false_positives);
+    push_tag_display(out, "      ", "avg_steps_early", format_args!("{:.2}", run.avg_steps_early));
+    push_tag_display(out, "      ", "total_tokens", run.total_tokens);
+    push_tag_display(out, "      ", "avg_latency_ms", format_args!("{:.2}", run.avg_latency_ms));
+    push_tag_display(out, "      ", "signals_saved_to_meko", run.signals_saved_to_meko);
+    let _ = writeln!(out, "    </{tag}>");
 }
 
 pub fn render_xml(bundle: &AuditExportBundle) -> String {
     let mut out = String::with_capacity(8192);
-    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    out.push_str(&format!(
-        "<aegis_meko_export title=\"{}\" generated_at=\"{}\" scope=\"{}\">\n",
-        escape_xml(&bundle.title),
-        escape_xml(&bundle.generated_at),
-        escape_xml(&bundle.scope),
-    ));
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<aegis_meko_export title=\"");
+    push_xml_escaped(&mut out, &bundle.title);
+    out.push_str("\" generated_at=\"");
+    push_xml_escaped(&mut out, &bundle.generated_at);
+    out.push_str("\" scope=\"");
+    push_xml_escaped(&mut out, &bundle.scope);
+    out.push_str("\">\n");
 
     if let Some(ref s) = bundle.summary {
         out.push_str("  <summary>\n");
-        push_tag(&mut out, "    ", "total_saved_usd", &format!("{:.2}", s.total_saved_usd));
+        push_tag_display(&mut out, "    ", "total_saved_usd", format_args!("{:.2}", s.total_saved_usd));
         if let Some(ref w) = s.with_meko {
             push_run_xml(&mut out, "with_meko", w);
         }
@@ -295,51 +335,49 @@ pub fn render_xml(bundle: &AuditExportBundle) -> String {
     }
 
     if let Some(ref cases) = bundle.cases {
-        out.push_str(&format!("  <cases count=\"{}\">\n", cases.len()));
+        let _ = writeln!(out, "  <cases count=\"{}\">", cases.len());
         for c in cases {
             out.push_str("    <case>\n");
             push_tag(&mut out, "      ", "attack_case_id", &c.attack_case_id);
             push_tag(&mut out, "      ", "scenario_tag", &c.scenario_tag);
             push_tag(&mut out, "      ", "victim_user_id", &c.victim_user_id);
             push_tag(&mut out, "      ", "victim_handle", &c.victim_handle);
-            push_tag(&mut out, "      ", "total_steps", &c.total_steps.to_string());
-            push_tag(&mut out, "      ", "at_risk_usd", &format!("{:.2}", c.at_risk_usd));
+            push_tag_display(&mut out, "      ", "total_steps", c.total_steps);
+            push_tag_display(&mut out, "      ", "at_risk_usd", format_args!("{:.2}", c.at_risk_usd));
             push_tag(&mut out, "      ", "without_meko_decision", &c.without_meko_decision);
-            push_tag(
-                &mut out,
-                "      ",
-                "without_meko_step",
-                &c.without_meko_step.map(|v| v.to_string()).unwrap_or_default(),
-            );
+            if let Some(st) = c.without_meko_step {
+                push_tag_display(&mut out, "      ", "without_meko_step", st);
+            } else {
+                out.push_str("      <without_meko_step></without_meko_step>\n");
+            }
             push_tag(&mut out, "      ", "with_meko_decision", &c.with_meko_decision);
-            push_tag(
-                &mut out,
-                "      ",
-                "with_meko_step",
-                &c.with_meko_step.map(|v| v.to_string()).unwrap_or_default(),
-            );
-            push_tag(&mut out, "      ", "steps_earlier_with_meko", &c.steps_earlier_with_meko.to_string());
-            push_tag(&mut out, "      ", "saved_usd", &format!("{:.2}", c.saved_usd));
+            if let Some(st) = c.with_meko_step {
+                push_tag_display(&mut out, "      ", "with_meko_step", st);
+            } else {
+                out.push_str("      <with_meko_step></with_meko_step>\n");
+            }
+            push_tag_display(&mut out, "      ", "steps_earlier_with_meko", c.steps_earlier_with_meko);
+            push_tag_display(&mut out, "      ", "saved_usd", format_args!("{:.2}", c.saved_usd));
             out.push_str("    </case>\n");
         }
         out.push_str("  </cases>\n");
     }
 
     if let Some(ref decs) = bundle.decisions {
-        out.push_str(&format!("  <decisions count=\"{}\">\n", decs.len()));
+        let _ = writeln!(out, "  <decisions count=\"{}\">", decs.len());
         for d in decs {
             out.push_str("    <decision>\n");
             push_tag(&mut out, "      ", "decision_id", &d.decision_id);
             push_tag(&mut out, "      ", "run_id", &d.run_id);
-            push_tag(&mut out, "      ", "seq_no", &d.seq_no.to_string());
+            push_tag_display(&mut out, "      ", "seq_no", d.seq_no);
             push_tag(&mut out, "      ", "user_id", &d.user_id);
             push_tag(&mut out, "      ", "channel", &d.channel);
             push_tag(&mut out, "      ", "agent_name", &d.agent_name);
             push_tag(&mut out, "      ", "verdict", &d.decision);
-            push_tag(&mut out, "      ", "risk_score", &d.risk_score.to_string());
-            push_tag(&mut out, "      ", "signal_saved", &d.signal_saved.to_string());
-            push_tag(&mut out, "      ", "tokens_used", &d.tokens_used.to_string());
-            push_tag(&mut out, "      ", "latency_ms", &d.latency_ms.to_string());
+            push_tag_display(&mut out, "      ", "risk_score", d.risk_score);
+            push_tag_display(&mut out, "      ", "signal_saved", d.signal_saved);
+            push_tag_display(&mut out, "      ", "tokens_used", d.tokens_used);
+            push_tag_display(&mut out, "      ", "latency_ms", d.latency_ms);
             push_tag(&mut out, "      ", "reason", &d.reason);
             out.push_str("    </decision>\n");
         }
@@ -416,18 +454,17 @@ fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
 }
 
 fn trunc_pad(raw: &str, width: usize) -> String {
-    let clean = sanitize_report_text(raw);
-    let chars: Vec<char> = clean.chars().collect();
-    if chars.len() > width {
-        let mut s: String = chars[..width.saturating_sub(2)].iter().collect();
-        s.push_str("..");
-        s
+    let mut clean = sanitize_report_text(raw);
+    if clean.len() > width {
+        clean.truncate(width.saturating_sub(2));
+        clean.push_str("..");
+        clean
     } else {
-        let mut s = clean;
-        for _ in chars.len()..width {
-            s.push(' ');
+        clean.reserve(width - clean.len());
+        for _ in clean.len()..width {
+            clean.push(' ');
         }
-        s
+        clean
     }
 }
 
@@ -645,18 +682,24 @@ pub fn render_txt(bundle: &AuditExportBundle, scope: ExportScope) -> String {
     out
 }
 
-fn pdf_escape(raw: &str) -> String {
-    let clean = sanitize_report_text(raw);
-    let mut out = String::with_capacity(clean.len() + 8);
-    for ch in clean.chars() {
+fn push_pdf_escaped(ops: &mut String, raw: &str) {
+    for ch in raw.chars() {
         match ch {
-            '\\' => out.push_str("\\\\"),
-            '(' => out.push_str("\\("),
-            ')' => out.push_str("\\)"),
-            c => out.push(c),
+            '\u{2014}' => ops.push_str("--"),
+            '\u{2013}' | '\u{2212}' => ops.push('-'),
+            '\u{2022}' | '\u{00B7}' => ops.push('*'),
+            '\u{2192}' => ops.push_str("->"),
+            '\u{2018}' | '\u{2019}' => ops.push('\''),
+            '\u{201C}' | '\u{201D}' => ops.push('"'),
+            '\r' | '\n' | '\t' => ops.push(' '),
+            '\\' => ops.push_str("\\\\"),
+            '(' => ops.push_str("\\("),
+            ')' => ops.push_str("\\)"),
+            c if (c as u32) < 0x20 => {}
+            c if c.is_ascii() => ops.push(c),
+            _ => ops.push('?'),
         }
     }
-    out
 }
 
 fn pdf_draw_text(
@@ -668,36 +711,36 @@ fn pdf_draw_text(
     rgb: (f32, f32, f32),
     text: &str,
 ) {
-    ops.push_str(&format!(
-        "BT /{font} {size:.2} Tf {:.3} {:.3} {:.3} rg 1 0 0 1 {x:.2} {y:.2} Tm ({}) Tj ET\n",
-        rgb.0,
-        rgb.1,
-        rgb.2,
-        pdf_escape(text)
-    ));
+    let _ = write!(
+        ops,
+        "BT /{font} {size:.2} Tf {:.3} {:.3} {:.3} rg 1 0 0 1 {x:.2} {y:.2} Tm (",
+        rgb.0, rgb.1, rgb.2
+    );
+    push_pdf_escaped(ops, text);
+    ops.push_str(") Tj ET\n");
 }
 
 fn pdf_fill_rect(ops: &mut String, x: f32, y: f32, w: f32, h: f32, rgb: (f32, f32, f32)) {
-    ops.push_str(&format!(
-        "{:.3} {:.3} {:.3} rg {x:.2} {y:.2} {w:.2} {h:.2} re f\n",
+    let _ = writeln!(
+        ops,
+        "{:.3} {:.3} {:.3} rg {x:.2} {y:.2} {w:.2} {h:.2} re f",
         rgb.0, rgb.1, rgb.2
-    ));
+    );
 }
 
 fn pdf_stroke_line(ops: &mut String, x1: f32, y1: f32, x2: f32, y2: f32, rgb: (f32, f32, f32)) {
-    ops.push_str(&format!(
-        "{:.3} {:.3} {:.3} RG 0.6 w {x1:.2} {y1:.2} m {x2:.2} {y2:.2} l S\n",
+    let _ = writeln!(
+        ops,
+        "{:.3} {:.3} {:.3} RG 0.6 w {x1:.2} {y1:.2} m {x2:.2} {y2:.2} l S",
         rgb.0, rgb.1, rgb.2
-    ));
+    );
 }
 
-/// Generates a multi-page ISO 32000-1 / PDF 1.4 binary document without external dependencies.
 pub fn render_pdf(bundle: &AuditExportBundle, scope: ExportScope) -> Vec<u8> {
     let items = build_report_lines(bundle, scope);
     let mut pages_ops: Vec<String> = Vec::new();
     let mut cur_ops = String::with_capacity(4096);
 
-    // Page 1 header banner (Navy dark canvas)
     pdf_fill_rect(&mut cur_ops, 0.0, 718.0, 612.0, 74.0, (0.059, 0.090, 0.165));
     pdf_fill_rect(&mut cur_ops, 0.0, 715.0, 612.0, 3.0, (0.310, 0.275, 0.898));
     pdf_draw_text(
@@ -836,9 +879,6 @@ pub fn render_pdf(bundle: &AuditExportBundle, scope: ExportScope) -> Vec<u8> {
         );
     }
 
-    // Assemble PDF objects with exact cross-reference byte offsets.
-    // Object IDs: 1 Catalog, 2 Pages, 3 Helvetica, 4 Helvetica-Bold, 5 Courier,
-    // followed by (content_id = 6 + 2*i, page_id = 7 + 2*i) for each page i.
     let total_objs = 5 + total_pages * 2;
     let mut offsets = vec![0usize; total_objs + 1];
     let mut pdf = Vec::with_capacity(16384);

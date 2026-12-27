@@ -106,7 +106,6 @@ function CaseComparisonDetail({
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      {/* Without Meko Card */}
       <div className="rounded-xl border border-rose-200/80 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700">
@@ -135,7 +134,6 @@ function CaseComparisonDetail({
         </div>
       </div>
 
-      {/* With Meko Card */}
       <div className="rounded-xl border border-emerald-200/90 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
@@ -218,11 +216,36 @@ export function CasesTable({
     }
   };
 
+  const victimDecisionMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { list: AgentDecision[]; analystNote: string | null }
+    >();
+    for (const d of decisions) {
+      if (
+        d.reason.includes("Account locked") ||
+        d.reason.includes("already blocked")
+      ) {
+        continue;
+      }
+      let entry = map.get(d.user_id);
+      if (!entry) {
+        entry = { list: [], analystNote: null };
+        map.set(d.user_id, entry);
+      }
+      entry.list.push(d);
+      if (entry.analystNote === null && d.decision === "BLOCK") {
+        entry.analystNote = splitReasonAndAnalyst(d.reason).analystNote;
+      }
+    }
+    return map;
+  }, [decisions]);
+
   const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
     const matched = cases.filter((c) => {
       if (scenarioFilter !== "ALL" && c.scenario_tag !== scenarioFilter) return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
+      if (q) {
         return (
           c.attack_case_id.toLowerCase().includes(q) ||
           c.victim_handle.toLowerCase().includes(q) ||
@@ -248,7 +271,6 @@ export function CasesTable({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-card">
-      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
@@ -303,7 +325,6 @@ export function CasesTable({
         </div>
       </div>
 
-      {/* Loading Skeleton State */}
       {loading && (
         <div aria-label="Loading attack cases" className="space-y-3 p-5">
           {[0, 1, 2, 3].map((idx) => (
@@ -315,7 +336,6 @@ export function CasesTable({
         </div>
       )}
 
-      {/* Responsive Mobile Card Stack View (< md) — zero horizontal scrolling on phones */}
       {!loading && (
         <div className="space-y-3 p-4 md:hidden">
           {filtered.map((c) => {
@@ -324,14 +344,9 @@ export function CasesTable({
               pill: "bg-slate-100 text-slate-700",
             };
             const isExpanded = expandedCaseId === c.attack_case_id;
-            const victimDecisions = decisions.filter(
-              (d) =>
-                d.user_id === c.victim_user_id &&
-                !d.reason.includes("Account locked") &&
-                !d.reason.includes("already blocked")
-            );
-            const blockDec = victimDecisions.find((d) => d.decision === "BLOCK");
-            const parsedBlock = blockDec ? splitReasonAndAnalyst(blockDec.reason) : null;
+            const victimEntry = victimDecisionMap.get(c.victim_user_id);
+            const victimDecisions = victimEntry?.list || [];
+            const analystNote = victimEntry?.analystNote || null;
 
             return (
               <article
@@ -414,7 +429,7 @@ export function CasesTable({
                     <CaseComparisonDetail
                       c={c}
                       victimDecisions={victimDecisions}
-                      analystNote={parsedBlock?.analystNote || null}
+                      analystNote={analystNote}
                     />
                   </div>
                 )}
@@ -429,7 +444,6 @@ export function CasesTable({
         </div>
       )}
 
-      {/* Desktop & Tablet Accessible Table View (>= md) */}
       {!loading && (
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
@@ -474,14 +488,9 @@ export function CasesTable({
                 const isRingImmunity =
                   c.scenario_tag === "ato_fraud_ring" && c.attack_case_id !== "ATO-RING-01";
                 const isExpanded = expandedCaseId === c.attack_case_id;
-                const victimDecisions = decisions.filter(
-                  (d) =>
-                    d.user_id === c.victim_user_id &&
-                    !d.reason.includes("Account locked") &&
-                    !d.reason.includes("already blocked")
-                );
-                const blockDec = victimDecisions.find((d) => d.decision === "BLOCK");
-                const parsedBlock = blockDec ? splitReasonAndAnalyst(blockDec.reason) : null;
+                const victimEntry = victimDecisionMap.get(c.victim_user_id);
+                const victimDecisions = victimEntry?.list || [];
+                const analystNote = victimEntry?.analystNote || null;
 
                 return (
                   <React.Fragment key={c.attack_case_id}>
@@ -588,7 +597,7 @@ export function CasesTable({
                           <CaseComparisonDetail
                             c={c}
                             victimDecisions={victimDecisions}
-                            analystNote={parsedBlock?.analystNote || null}
+                            analystNote={analystNote}
                           />
                         </td>
                       </tr>

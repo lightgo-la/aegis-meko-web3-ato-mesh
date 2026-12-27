@@ -1,4 +1,5 @@
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use anyhow::{anyhow, Context, Result};
 use reqwest::Client;
@@ -16,39 +17,41 @@ pub struct MemoryWriteRequest<'a> {
     pub promote_shared: bool,
 }
 
-#[derive(Clone)]
-pub struct MekoClient {
-    http: Client,
+struct MekoInner {
     api_key: String,
     api_base_url: String,
     mcp_url: String,
+    req_seq: AtomicU64,
+}
+
+#[derive(Clone)]
+pub struct MekoClient {
+    http: Client,
+    inner: Arc<MekoInner>,
     pub signal_datapack_id: String,
     pub pattern_datapack_id: String,
 }
 
 impl MekoClient {
-    pub fn new(cfg: &AppConfig) -> Self {
-        let http = Client::builder()
-            .timeout(Duration::from_secs(15))
-            .connect_timeout(Duration::from_secs(8))
-            .user_agent("hello-meko-rust/0.1")
-            .build()
-            .unwrap_or_else(|_| Client::new());
-
+    pub fn new(cfg: &AppConfig, http: Client) -> Self {
         Self {
             http,
-            api_key: cfg.meko_api_key.clone(),
-            api_base_url: cfg.meko_api_base_url.trim_end_matches('/').to_string(),
-            mcp_url: cfg.meko_mcp_url.clone(),
+            inner: Arc::new(MekoInner {
+                api_key: cfg.meko_api_key.clone(),
+                api_base_url: cfg.meko_api_base_url.trim_end_matches('/').to_string(),
+                mcp_url: cfg.meko_mcp_url.clone(),
+                req_seq: AtomicU64::new(1),
+            }),
             signal_datapack_id: cfg.signal_datapack_id.clone(),
             pattern_datapack_id: cfg.pattern_datapack_id.clone(),
         }
     }
 
     pub async fn call_tool(&self, tool_name: &str, arguments: Value) -> Result<Value> {
+        let req_id = self.inner.req_seq.fetch_add(1, Ordering::Relaxed);
         let payload = json!({
             "jsonrpc": "2.0",
-            "id": 1,
+            "id": req_id,
             "method": "tools/call",
             "params": {
                 "name": tool_name,
@@ -58,8 +61,8 @@ impl MekoClient {
 
         let resp = self
             .http
-            .post(&self.mcp_url)
-            .bearer_auth(&self.api_key)
+            .post(&self.inner.mcp_url)
+            .bearer_auth(&self.inner.api_key)
             .header("Accept", "application/json, text/event-stream")
             .json(&payload)
             .send()
@@ -72,8 +75,7 @@ impl MekoClient {
             return Err(anyhow!("Meko MCP {tool_name} returned {status}: {body}"));
         }
 
-        // Parse SSE or plain JSON
-        let parsed: Value = if let Some(data_line) = body
+        let mut parsed: Value = if let Some(data_line) = body
             .lines()
             .find(|l| l.starts_with("data: "))
             .map(|l| &l[6..])
@@ -89,7 +91,10 @@ impl MekoClient {
             return Err(anyhow!("Meko MCP RPC error in {tool_name}: {err}"));
         }
 
-        let result = parsed.get("result").cloned().unwrap_or(Value::Null);
+        let result = parsed
+            .get_mut("result")
+            .map(Value::take)
+            .unwrap_or(Value::Null);
         if let Some(text) = result
             .get("content")
             .and_then(|c| c.as_array())
@@ -380,11 +385,11 @@ impl MekoClient {
     }
 
     pub async fn rest_get(&self, path: &str) -> Result<Value> {
-        let url = format!("{}{}", self.api_base_url, path);
+        let url = format!("{}{}", self.inner.api_base_url, path);
         let resp = self
             .http
             .get(&url)
-            .bearer_auth(&self.api_key)
+            .bearer_auth(&self.inner.api_key)
             .send()
             .await
             .with_context(|| format!("Meko REST GET failed: {url}"))?;

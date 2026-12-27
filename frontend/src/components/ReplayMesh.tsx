@@ -74,7 +74,6 @@ export function ReplayMesh({
 }: ReplayMeshProps) {
   const [showRawSnippets, setShowRawSnippets] = useState(false);
 
-  // Filter out redundant post-lock "Account locked" echoes so replay focuses on meaningful signals
   const playable = useMemo(() => {
     const clean = decisions.filter(
       (d) => !d.reason.includes("Account locked") && !d.reason.includes("already blocked")
@@ -92,9 +91,15 @@ export function ReplayMesh({
     () => new Set((breakdown?.priorChannels || []).map(channelToAgentId)),
     [breakdown]
   );
-  const parsed = current ? splitReasonAndAnalyst(current.reason) : null;
+  const parsed = useMemo(
+    () => (current ? splitReasonAndAnalyst(current.reason) : null),
+    [current]
+  );
+  const parsedRetrievals = useMemo(
+    () => (current ? current.meko_retrievals.map(parseMekoSnippet) : []),
+    [current]
+  );
 
-  // Guided 1-click scenario presets
   const presets = useMemo(() => {
     const crossIdx = playable.findIndex(
       (d) => d.decision === "BLOCK" && d.reason.includes("Cross-channel signals in Meko")
@@ -113,7 +118,7 @@ export function ReplayMesh({
     return [
       {
         label: "1. Cross-Channel Block",
-        sub: "Login ➔ Device",
+        sub: "Login -> Device",
         idx: crossIdx,
         tone: "border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100",
       },
@@ -140,7 +145,6 @@ export function ReplayMesh({
 
   return (
     <section className="space-y-4">
-      {/* Guided Presets + Playback Controls */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card">
         {presets.length > 0 && (
           <div className="mb-3.5 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3.5">
@@ -213,7 +217,6 @@ export function ReplayMesh({
           )}
         </div>
 
-        {/* Color-Coded Interactive Event Markers + Scalable Scrubber */}
         {playable.length > 1 && (
           <div className="mt-4 space-y-2">
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
@@ -270,12 +273,11 @@ export function ReplayMesh({
         )}
       </div>
 
-      {/* Dual-Highlight 4-Agent Collaboration Mesh */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
             <Layers className="h-4 w-4 text-indigo-600" />
-            Multi-Agent Shared Memory Mesh (&ldquo;Connect the Dots&rdquo;)
+            Multi-Agent Shared Memory Mesh
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[11px]">
             <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
@@ -361,7 +363,6 @@ export function ReplayMesh({
           })}
         </div>
 
-        {/* Central Meko Handoff Strip */}
         {current && breakdown && (
           <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200/70 bg-gradient-to-r from-amber-50/60 via-indigo-50/60 to-emerald-50/60 px-4 py-2.5 text-xs">
             {breakdown.priorChannels.length > 0 ? (
@@ -410,7 +411,6 @@ export function ReplayMesh({
         )}
       </div>
 
-      {/* Active Signal Deep-Dive & Parsed Memory Cards */}
       {current && parsed && (
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
@@ -467,9 +467,7 @@ export function ReplayMesh({
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {current.meko_retrievals.map((r, idx) => {
-                    const card = parseMekoSnippet(r);
-                    return (
+                  {parsedRetrievals.map((card, idx) => (
                       <li
                         key={idx}
                         className="rounded-xl border border-slate-200/90 bg-white p-3 text-[11px] shadow-sm"
@@ -510,8 +508,7 @@ export function ReplayMesh({
                           </>
                         )}
                       </li>
-                    );
-                  })}
+                  ))}
                 </ul>
               )}
             </div>

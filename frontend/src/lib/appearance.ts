@@ -1,8 +1,3 @@
-/**
- * UI/UX Appearance, 20 Curated Background Gradients & Wallpaper System for AEGIS-MEKO.
- * All presets preserve bright enterprise readability across frosted dashboard surfaces.
- */
-
 export type GradientCategory = "all" | "frost" | "pastel" | "cyber" | "studio";
 export type WallpaperPattern =
   | "none"
@@ -32,7 +27,7 @@ export interface AppearanceSettings {
   intensity: GradientIntensity;
   cardSurface: CardSurfaceMode;
   customWallpaperUrl: string;
-  wallpaperOpacity: number; // 10..90 (%)
+  wallpaperOpacity: number;
 }
 
 export const APPEARANCE_STORAGE_KEY = "aegis_meko_appearance_v1";
@@ -47,7 +42,6 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
 };
 
 export const GRADIENT_PRESETS: GradientPreset[] = [
-  // 1-5: Airy Frost & Clean Enterprise
   {
     id: "grad-01-aegis-frost",
     index: 1,
@@ -108,8 +102,6 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     previewStops: ["#faf5ff", "#c084fc", "#818cf8"],
     accentHex: "#7c3aed",
   },
-
-  // 6-10: Editorial Luxury Pastels
   {
     id: "grad-06-peach-horizon",
     index: 6,
@@ -170,8 +162,6 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     previewStops: ["#fffbeb", "#fcd34d", "#d6d3d1"],
     accentHex: "#d97706",
   },
-
-  // 11-15: Vibrant Web3 & Cyber Security Mesh
   {
     id: "grad-11-cobalt-prism",
     index: 11,
@@ -232,8 +222,6 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     previewStops: ["#bae6fd", "#0ea5e9", "#22d3ee"],
     accentHex: "#0284c7",
   },
-
-  // 16-20: Architectural Neutral & Security Studio
   {
     id: "grad-16-swiss-paper",
     index: 16,
@@ -309,8 +297,12 @@ export const WALLPAPER_PATTERNS: {
   { id: "waves", label: "Contour Silk", desc: "Layered diagonal prism sheen" },
 ];
 
+const PRESET_BY_ID = new Map<string, GradientPreset>(
+  GRADIENT_PRESETS.map((g) => [g.id, g])
+);
+
 export function getPresetById(id: string): GradientPreset {
-  return GRADIENT_PRESETS.find((g) => g.id === id) || GRADIENT_PRESETS[0];
+  return PRESET_BY_ID.get(id) || GRADIENT_PRESETS[0];
 }
 
 function sanitizeImageUrl(raw: string): string | null {
@@ -321,7 +313,6 @@ function sanitizeImageUrl(raw: string): string | null {
     trimmed.startsWith("http://") ||
     trimmed.startsWith("data:image/")
   ) {
-    // Strip characters that could break CSS url("...") context
     return trimmed.replace(/["'()\\\n\r]/g, "");
   }
   return null;

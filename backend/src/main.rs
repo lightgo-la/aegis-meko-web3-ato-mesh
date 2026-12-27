@@ -10,7 +10,7 @@ mod routes;
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use axum::http::{header, HeaderName, HeaderValue, Method};
@@ -66,11 +66,14 @@ async fn main() -> anyhow::Result<()> {
 
     bootstrap::ensure_schema_ready(&db).await?;
 
-    let meko = MekoClient::new(&cfg);
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .connect_timeout(Duration::from_secs(8))
+        .pool_idle_timeout(Duration::from_secs(90))
+        .tcp_nodelay(true)
+        .user_agent("aegis-meko-backend/1.0")
         .build()?;
+    let meko = MekoClient::new(&cfg, http.clone());
 
     let llm = RwLock::new(RuntimeLlmState::from_config(&cfg));
     let state = Arc::new(AppState {
@@ -81,7 +84,7 @@ async fn main() -> anyhow::Result<()> {
         admin_api_key: cfg.admin_api_key.clone(),
         allow_local_llm_endpoints: cfg.allow_local_llm_endpoints,
         benchmark_lock: Mutex::new(()),
-        rate_limiter: Mutex::new(VecDeque::new()),
+        rate_limiter: StdMutex::new(VecDeque::new()),
         overview_meko_cache: RwLock::new(None),
         telemetry_cache: RwLock::new(None),
         sandbox_run_id: RwLock::new(format!(
@@ -98,7 +101,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = build_router(state).layer(build_cors_layer(&cfg.allowed_origins));
     let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;
-    tracing::info!("Hello_Meko Rust backend listening on http://{addr}");
+    tracing::info!("AEGIS-MEKO backend listening on http://{addr}");
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;

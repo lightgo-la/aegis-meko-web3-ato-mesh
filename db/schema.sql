@@ -42,8 +42,13 @@ CREATE TABLE IF NOT EXISTS events (
     attack_total_steps INTEGER
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_status ON users(account_status);
 CREATE INDEX IF NOT EXISTS idx_events_seq_no ON events(seq_no);
 CREATE INDEX IF NOT EXISTS idx_events_user_time ON events(user_id, event_time);
+CREATE INDEX IF NOT EXISTS idx_events_user_seq ON events(user_id, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_ext_seq ON events(wallet_extension, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_ip_pattern ON events(ip_address text_pattern_ops, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_scenario_seq ON events(scenario_tag, seq_no);
 CREATE INDEX IF NOT EXISTS idx_events_attack_case ON events(attack_case_id);
 
 CREATE TABLE IF NOT EXISTS benchmark_runs (
@@ -86,6 +91,7 @@ CREATE TABLE IF NOT EXISTS agent_decisions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_runs_mode_created ON benchmark_runs(mode, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_decisions_run_seq ON agent_decisions(run_id, seq_no);
 CREATE INDEX IF NOT EXISTS idx_decisions_user ON agent_decisions(run_id, user_id);
 
@@ -135,6 +141,9 @@ CREATE TABLE IF NOT EXISTS live_sandbox_events (
     tokens_used INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_sandbox_events_user ON live_sandbox_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_sandbox_events_seq ON live_sandbox_events(seq_no DESC);
 
 INSERT INTO live_sandbox_accounts (
     user_id, handle, wallet_address, home_country, home_city,

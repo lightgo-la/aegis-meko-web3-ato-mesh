@@ -95,7 +95,7 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
       const data = await res.json();
       setOpen(false);
       onStatus(
-        `Uploaded ${data.filename || `audit.${format}`} to Meko Cloud Datapack (web3-confirmed-patterns)!`
+        `Uploaded ${data.filename || `audit.${format}`} to Meko Cloud datapack (web3-confirmed-patterns).`
       );
     } catch (err) {
       onStatus(`Meko artifact upload failed: ${String(err)}`);
@@ -126,7 +126,6 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
           aria-label="Export Formats"
           className="animate-menu-pop absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-2 shadow-2xl ring-1 ring-slate-900/5"
         >
-          {/* Full Audit Bundle */}
           <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Download Full Audit Report
           </div>
@@ -190,7 +189,6 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
 
           <div className="my-2 border-t border-slate-100" />
 
-          {/* Decision Logs Slice */}
           <div className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Decision Logs Only
           </div>
@@ -210,7 +208,6 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
 
           <div className="my-2 border-t border-slate-100" />
 
-          {/* Upload to Meko Cloud Artifact */}
           <div className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-violet-700">
             <CloudUpload className="h-3.5 w-3.5" />
             Archive to Meko Artifact

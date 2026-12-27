@@ -1,6 +1,6 @@
 # Cloud Deployment Guide (Public `Demo Link` Setup)
 
-Follow these 3 steps to deploy **AEGIS-MEKO** as a public live URL for ContextCon judges:
+Follow these 3 steps to deploy **AEGIS-MEKO** to a public cloud URL:
 
 ## 1. Provision Cloud PostgreSQL / YugabyteDB (YugabyteDB Managed / Neon / Render)
 1. Create a free YugabyteDB Managed or PostgreSQL database and copy its `DATABASE_URL`.
@@ -39,4 +39,4 @@ Follow these 3 steps to deploy **AEGIS-MEKO** as a public live URL for ContextCo
 2. Add Environment Variable **before building**:
    - `NEXT_PUBLIC_API_BASE` = `https://<your-backend-url>` (must be `https://` to avoid mixed-content errors; trigger a Redeploy whenever changed)
    - For self-hosted Docker Next.js builds, set `NEXT_OUTPUT_STANDALONE=1`.
-3. Deploy and paste the Vercel URL into HackerEarth's **Demo Link** field! If `ADMIN_API_KEY` is enabled, judges can browse freely while admins unlock config/write actions inside **Settings**.
+3. Deploy and verify the public Vercel URL. When `ADMIN_API_KEY` is enabled, read-only dashboard views remain open while administrative write actions require authentication in **Settings**.

@@ -57,7 +57,6 @@ export function MekoTelemetryPanel({
 
   return (
     <section className="space-y-5">
-      {/* Top 4 Telemetry Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
           <div className="flex items-center justify-between">
@@ -138,7 +137,6 @@ export function MekoTelemetryPanel({
         </div>
       </div>
 
-      {/* Cross-Account Fraud Ring Herd Immunity & 2-Tier Cognitive Gate */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -147,7 +145,7 @@ export function MekoTelemetryPanel({
                 Cross-Account Fraud Ring Herd Immunity Graph
               </div>
               <h3 className="mt-0.5 text-sm font-bold text-slate-900">
-                Shared IOC Propagation (ATO-RING-01 ➔ 02..04 via Meko + Postgres SQL)
+                Shared IOC Propagation (ATO-RING-01 -&gt; 02..04 via Meko + Postgres SQL)
               </h3>
             </div>
             {onRunPersistentBenchmark && (
@@ -229,7 +227,6 @@ export function MekoTelemetryPanel({
         </div>
       </div>
 
-      {/* Bottom 2-Column Deep Explanation */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
           <div className="border-b border-slate-100 pb-3">
@@ -237,7 +234,7 @@ export function MekoTelemetryPanel({
               Autonomous Immunity Loop
             </div>
             <h3 className="mt-0.5 text-sm font-bold text-slate-900">
-              Runtime Self-Learning (ATO-RING-01 ➔ ATO-RING-02..04)
+              Runtime Self-Learning (ATO-RING-01 -&gt; ATO-RING-02..04)
             </h3>
           </div>
           <ol className="mt-4 space-y-3">

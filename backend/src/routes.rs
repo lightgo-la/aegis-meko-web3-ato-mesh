@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
@@ -25,7 +25,7 @@ use crate::export::{
 };
 use crate::llm::{
     default_model_for, normalize_provider_id, ping_provider, validate_base_url_with_policy,
-    RuntimeLlmState,
+    ResolvedLlmTarget, RuntimeLlmState,
 };
 use crate::meko::{MekoClient, MemoryWriteRequest};
 use crate::models::{
@@ -75,7 +75,7 @@ pub struct AppState {
     pub admin_api_key: String,
     pub allow_local_llm_endpoints: bool,
     pub benchmark_lock: Mutex<()>,
-    pub rate_limiter: Mutex<VecDeque<Instant>>,
+    pub rate_limiter: StdMutex<VecDeque<Instant>>,
     pub overview_meko_cache: OverviewMekoCache,
     pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
     pub sandbox_run_id: RwLock<String>,
@@ -125,13 +125,13 @@ pub fn require_admin_auth(expected_key: &str, headers: &HeaderMap) -> Option<Res
     )
 }
 
-pub async fn check_expensive_rate_limit(
-    limiter: &Mutex<VecDeque<Instant>>,
+pub fn check_expensive_rate_limit(
+    limiter: &StdMutex<VecDeque<Instant>>,
     max_per_min: usize,
 ) -> Option<Response> {
     let now = Instant::now();
     let window = Duration::from_secs(60);
-    let mut guard = limiter.lock().await;
+    let mut guard = limiter.lock().unwrap_or_else(|e| e.into_inner());
     while let Some(front) = guard.front() {
         if now.duration_since(*front) > window {
             guard.pop_front();
@@ -265,37 +265,35 @@ async fn health(
 }
 
 async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(0);
-    let total_events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events")
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(0);
-    let total_attack_events: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE is_attack_ground_truth = TRUE")
-            .fetch_one(&state.db)
-            .await
-            .unwrap_or(0);
+    let counts_fut = sqlx::query_as::<_, (i64, i64, i64)>(
+        "SELECT
+            (SELECT COUNT(*) FROM users),
+            COUNT(*),
+            COUNT(*) FILTER (WHERE is_attack_ground_truth)
+        FROM events",
+    )
+    .fetch_one(&state.db);
 
-    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
+    let latest_with_fut = sqlx::query_as::<_, BenchmarkRun>(
         "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
     )
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
+    .fetch_optional(&state.db);
 
-    let latest_without = sqlx::query_as::<_, BenchmarkRun>(
+    let latest_without_fut = sqlx::query_as::<_, BenchmarkRun>(
         "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
     )
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
+    .fetch_optional(&state.db);
 
-    let (signal_metrics, pattern_metrics) = get_cached_overview_metrics(&state).await;
+    let (counts_res, with_res, without_res, (signal_metrics, pattern_metrics)) = tokio::join!(
+        counts_fut,
+        latest_with_fut,
+        latest_without_fut,
+        get_cached_overview_metrics(&state)
+    );
+
+    let (total_users, total_events, total_attack_events) = counts_res.unwrap_or((0, 0, 0));
+    let latest_with = with_res.ok().flatten();
+    let latest_without = without_res.ok().flatten();
 
     let llm_status = state
         .llm
@@ -422,7 +420,7 @@ async fn test_llm_connection(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
     let req = body.map(|b| b.0).unwrap_or_default();
@@ -481,24 +479,20 @@ async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse
         }
     }
 
-    let sig_conv = state
-        .meko
-        .create_conversation(
+    let (sig_conv, pat_conv) = tokio::join!(
+        state.meko.create_conversation(
             &state.meko.signal_datapack_id,
             "telemetry_inspector",
             "Self-Learning Status Probe",
-        )
-        .await
-        .ok();
-    let pat_conv = state
-        .meko
-        .create_conversation(
+        ),
+        state.meko.create_conversation(
             &state.meko.pattern_datapack_id,
             "telemetry_inspector",
             "Pattern Self-Learning Probe",
         )
-        .await
-        .ok();
+    );
+    let sig_conv = sig_conv.ok();
+    let pat_conv = pat_conv.ok();
 
     let savings_path = format!(
         "/api/v1/datapacks/{}/token-savings",
@@ -508,7 +502,15 @@ async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse
         "/api/v1/datapacks/{}/metrics",
         state.meko.pattern_datapack_id
     );
-    let (sig_savings, pat_metrics, sig_sl, pat_sl, sig_qlog) = tokio::join!(
+    let pg_counts_fut = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT
+            COUNT(*) FILTER (WHERE account_status = 'BLOCKED'),
+            COUNT(*) FILTER (WHERE account_status = 'STEP_UP')
+        FROM users",
+    )
+    .fetch_one(&state.db);
+
+    let (sig_savings, pat_metrics, sig_sl, pat_sl, sig_qlog, pg_counts) = tokio::join!(
         state.meko.rest_get(&savings_path),
         state.meko.rest_get(&metrics_path),
         async {
@@ -543,19 +545,11 @@ async fn meko_telemetry(State(state): State<Arc<AppState>>) -> impl IntoResponse
             } else {
                 None
             }
-        }
+        },
+        pg_counts_fut
     );
 
-    let blocked_accounts_in_pg: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'BLOCKED'")
-            .fetch_one(&state.db)
-            .await
-            .unwrap_or(0);
-    let step_up_accounts_in_pg: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'STEP_UP'")
-            .fetch_one(&state.db)
-            .await
-            .unwrap_or(0);
+    let (blocked_accounts_in_pg, step_up_accounts_in_pg) = pg_counts.unwrap_or((0, 0));
 
     let payload = json!({
         "signal_token_savings": sig_savings.ok(),
@@ -581,7 +575,7 @@ async fn verify_meko_selflearning(
     State(state): State<Arc<AppState>>,
     body: Option<Json<VerifySelfLearningRequest>>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
     let sig_conv = match state
@@ -777,16 +771,16 @@ async fn list_decisions(
     }
 }
 
-struct PendingDecisionRow {
+struct PendingDecisionRow<'a> {
     decision_id: String,
-    run_id: String,
-    mode: String,
-    event_id: String,
+    run_id: &'a str,
+    mode: &'a str,
+    event_id: &'a str,
     seq_no: i32,
-    user_id: String,
-    channel: String,
-    agent_name: String,
-    decision: String,
+    user_id: &'a str,
+    channel: &'a str,
+    agent_name: &'static str,
+    decision: &'static str,
     risk_score: i32,
     reason: String,
     signal_saved: bool,
@@ -802,7 +796,7 @@ struct PendingDecisionRow {
 
 async fn execute_single_mode(
     state: &AppState,
-    llm_snapshot: &RuntimeLlmState,
+    llm_target: &ResolvedLlmTarget,
     mode: &str,
     users_map: &HashMap<String, UserProfile>,
     events: &[SecurityEvent],
@@ -828,9 +822,23 @@ async fn execute_single_mode(
         .execute(&state.db)
         .await?;
 
-    let mut blocked_cases: HashMap<String, i32> = HashMap::new(); // case_id -> earliest step blocked
-    let mut completed_takeovers: HashSet<String> = HashSet::new();
-    let mut false_positive_users: HashSet<String> = HashSet::new();
+    let mut blocked_cases: HashMap<&str, i32> = HashMap::new();
+    let mut case_total_steps: HashMap<&str, i32> = HashMap::new();
+    let mut false_positive_users: HashSet<&str> = HashSet::new();
+    let mut attack_victim_users: HashSet<&str> = HashSet::new();
+    for ev in events {
+        if ev.is_attack_ground_truth {
+            attack_victim_users.insert(ev.user_id.as_str());
+        }
+        if let Some(cid) = ev.attack_case_id.as_deref() {
+            if let Some(ts) = ev.attack_total_steps {
+                case_total_steps.entry(cid).or_insert(ts);
+            } else {
+                case_total_steps.entry(cid).or_insert(0);
+            }
+        }
+    }
+
     let mut benign_count = 0i32;
     let mut total_tokens = 0i64;
     let mut total_latency = 0i64;
@@ -838,17 +846,12 @@ async fn execute_single_mode(
 
     let mut blocked_users: HashSet<String> = HashSet::new();
     let mut promoted_ring_signatures: HashSet<String> = HashSet::new();
-    let attack_victim_users: HashSet<String> = events
-        .iter()
-        .filter(|e| e.is_attack_ground_truth)
-        .map(|e| e.user_id.clone())
-        .collect();
-    let mut pending_rows: Vec<PendingDecisionRow> = Vec::with_capacity(events.len());
+    let mut pending_rows: Vec<PendingDecisionRow<'_>> = Vec::with_capacity(events.len());
 
     let eval_env = convs.as_ref().map(|c| MekoEvalEnv {
         run_id: &run_id,
         db: &state.db,
-        llm: llm_snapshot,
+        llm: llm_target,
         meko: &state.meko,
         http: &state.http,
         convs: c,
@@ -873,7 +876,7 @@ async fn execute_single_mode(
             )
             .await
         } else {
-            evaluate_without_meko(user, ev).await
+            evaluate_without_meko(user, ev)
         };
 
         total_tokens += eval.tokens_used as i64;
@@ -885,34 +888,32 @@ async fn execute_single_mode(
         let mut steps_before_takeover = None;
         if ev.is_attack_ground_truth {
             if let (Some(case_id), Some(step), Some(total_steps)) = (
-                ev.attack_case_id.as_ref(),
+                ev.attack_case_id.as_deref(),
                 ev.attack_step_index,
                 ev.attack_total_steps,
             ) {
                 if eval.decision == "BLOCK" && !blocked_cases.contains_key(case_id) {
                     let early = (total_steps - step).max(0);
-                    blocked_cases.insert(case_id.clone(), step);
+                    blocked_cases.insert(case_id, step);
                     steps_before_takeover = Some(early);
-                } else if step == total_steps && !blocked_cases.contains_key(case_id) {
-                    completed_takeovers.insert(case_id.clone());
                 }
             }
         } else {
             benign_count += 1;
-            if eval.decision == "BLOCK" && !attack_victim_users.contains(&ev.user_id) {
-                false_positive_users.insert(ev.user_id.clone());
+            if eval.decision == "BLOCK" && !attack_victim_users.contains(ev.user_id.as_str()) {
+                false_positive_users.insert(ev.user_id.as_str());
             }
         }
 
         let dec_id = format!("dec_{}", &Uuid::new_v4().simple().to_string()[..12]);
         pending_rows.push(PendingDecisionRow {
             decision_id: dec_id,
-            run_id: run_id.clone(),
-            mode: mode.to_string(),
-            event_id: ev.event_id.clone(),
+            run_id: &run_id,
+            mode,
+            event_id: &ev.event_id,
             seq_no: ev.seq_no,
-            user_id: ev.user_id.clone(),
-            channel: ev.channel.clone(),
+            user_id: &ev.user_id,
+            channel: &ev.channel,
             agent_name: eval.agent_name,
             decision: eval.decision,
             risk_score: eval.risk_score,
@@ -929,52 +930,14 @@ async fn execute_single_mode(
         });
     }
 
-    for chunk in pending_rows.chunks(200) {
-        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-            "INSERT INTO agent_decisions (
-                decision_id, run_id, mode, event_id, seq_no, user_id, channel, agent_name,
-                decision, risk_score, reason, signal_saved, meko_conversation_id, meko_message_id,
-                meko_memory_ids, meko_retrievals, postgres_context, steps_before_takeover, latency_ms, tokens_used
-            ) ",
-        );
-        qb.push_values(chunk, |mut b, row| {
-            b.push_bind(&row.decision_id)
-                .push_bind(&row.run_id)
-                .push_bind(&row.mode)
-                .push_bind(&row.event_id)
-                .push_bind(row.seq_no)
-                .push_bind(&row.user_id)
-                .push_bind(&row.channel)
-                .push_bind(&row.agent_name)
-                .push_bind(&row.decision)
-                .push_bind(row.risk_score)
-                .push_bind(&row.reason)
-                .push_bind(row.signal_saved)
-                .push_bind(&row.meko_conversation_id)
-                .push_bind(&row.meko_message_id)
-                .push_bind(&row.meko_memory_ids)
-                .push_bind(&row.meko_retrievals)
-                .push_bind(&row.postgres_context)
-                .push_bind(row.steps_before_takeover)
-                .push_bind(row.latency_ms)
-                .push_bind(row.tokens_used);
-        });
-        qb.build().execute(&state.db).await?;
-    }
-
-    let all_cases: HashSet<String> = events
-        .iter()
-        .filter_map(|e| e.attack_case_id.clone())
-        .collect();
-    let total_attacks = all_cases.len() as i32;
-
+    let total_attacks = case_total_steps.len() as i32;
     let mut caught_early_count = 0i32;
     let mut sum_steps_early = 0i32;
     for (case_id, blocked_step) in &blocked_cases {
-        let total_steps = events
-            .iter()
-            .find(|e| e.attack_case_id.as_deref() == Some(case_id))
-            .and_then(|e| e.attack_total_steps)
+        let total_steps = case_total_steps
+            .get(case_id)
+            .copied()
+            .filter(|ts| *ts > 0)
             .unwrap_or(*blocked_step);
         if *blocked_step < total_steps {
             caught_early_count += 1;
@@ -994,7 +957,41 @@ async fn execute_single_mode(
     };
     let missed = total_attacks - caught_early_count;
 
-    sqlx::query(
+    let mut tx = state.db.begin().await?;
+    for chunk in pending_rows.chunks(200) {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            "INSERT INTO agent_decisions (
+                decision_id, run_id, mode, event_id, seq_no, user_id, channel, agent_name,
+                decision, risk_score, reason, signal_saved, meko_conversation_id, meko_message_id,
+                meko_memory_ids, meko_retrievals, postgres_context, steps_before_takeover, latency_ms, tokens_used
+            ) ",
+        );
+        qb.push_values(chunk, |mut b, row| {
+            b.push_bind(&row.decision_id)
+                .push_bind(row.run_id)
+                .push_bind(row.mode)
+                .push_bind(row.event_id)
+                .push_bind(row.seq_no)
+                .push_bind(row.user_id)
+                .push_bind(row.channel)
+                .push_bind(row.agent_name)
+                .push_bind(row.decision)
+                .push_bind(row.risk_score)
+                .push_bind(&row.reason)
+                .push_bind(row.signal_saved)
+                .push_bind(&row.meko_conversation_id)
+                .push_bind(&row.meko_message_id)
+                .push_bind(&row.meko_memory_ids)
+                .push_bind(&row.meko_retrievals)
+                .push_bind(&row.postgres_context)
+                .push_bind(row.steps_before_takeover)
+                .push_bind(row.latency_ms)
+                .push_bind(row.tokens_used);
+        });
+        qb.build().execute(&mut *tx).await?;
+    }
+
+    let run = sqlx::query_as::<_, BenchmarkRun>(
         "UPDATE benchmark_runs SET
             total_events = $2,
             total_attacks = $3,
@@ -1006,7 +1003,8 @@ async fn execute_single_mode(
             total_tokens = $9,
             avg_latency_ms = $10,
             signals_saved_to_meko = $11
-        WHERE run_id = $1",
+        WHERE run_id = $1
+        RETURNING *",
     )
     .bind(&run_id)
     .bind(events.len() as i32)
@@ -1019,13 +1017,10 @@ async fn execute_single_mode(
     .bind(total_tokens as i32)
     .bind(avg_latency)
     .bind(signals_saved)
-    .execute(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
 
-    let run = sqlx::query_as::<_, BenchmarkRun>("SELECT * FROM benchmark_runs WHERE run_id = $1")
-        .bind(&run_id)
-        .fetch_one(&state.db)
-        .await?;
+    tx.commit().await?;
 
     Ok(run)
 }
@@ -1084,18 +1079,11 @@ async fn run_benchmark(
     };
 
     let mode = req.mode.unwrap_or_else(|| "both".to_string());
-    let mut llm_snapshot = state.llm.read().await.clone();
-    if let Some(ref ov_prov) = req.provider {
-        if let Some(norm) = normalize_provider_id(ov_prov) {
-            llm_snapshot.active_provider = norm.to_string();
-        }
-    }
-    if let Some(ref ov_model) = req.model {
-        let trimmed = ov_model.trim();
-        if !trimmed.is_empty() {
-            llm_snapshot.active_model = trimmed.to_string();
-        }
-    }
+    let llm_target = state
+        .llm
+        .read()
+        .await
+        .resolve_target(req.provider.as_deref(), req.model.as_deref());
 
     let mut results = Vec::new();
     let persistent_learning = req.persistent_learning.unwrap_or(false);
@@ -1103,7 +1091,7 @@ async fn run_benchmark(
     if mode == "both" || mode == "without_meko" {
         match execute_single_mode(
             &state,
-            &llm_snapshot,
+            &llm_target,
             "without_meko",
             &users_map,
             &events,
@@ -1125,7 +1113,7 @@ async fn run_benchmark(
     if mode == "both" || mode == "with_meko" {
         match execute_single_mode(
             &state,
-            &llm_snapshot,
+            &llm_target,
             "with_meko",
             &users_map,
             &events,
@@ -1149,75 +1137,100 @@ async fn run_benchmark(
     Json(json!({ "runs": results })).into_response()
 }
 
-async fn build_audit_bundle(
-    db: &PgPool,
-    scope: ExportScope,
-) -> AuditExportBundle {
-    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
-    )
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten();
-
-    let latest_without = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
-    )
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten();
+async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundle {
+    let (with_res, without_res) = tokio::join!(
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_optional(db),
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_optional(db)
+    );
+    let latest_with = with_res.ok().flatten();
+    let latest_without = without_res.ok().flatten();
 
     let need_cases = matches!(scope, ExportScope::Full | ExportScope::Cases);
     let need_decisions = matches!(scope, ExportScope::Full | ExportScope::Decisions);
 
-    let cases_vec = if need_cases {
-        let attack_events = sqlx::query_as::<_, SecurityEvent>(
-            "SELECT * FROM events WHERE is_attack_ground_truth = TRUE ORDER BY seq_no ASC",
-        )
-        .fetch_all(db)
-        .await
-        .unwrap_or_default();
+    let (cases_data, decisions_vec) = tokio::join!(
+        async {
+            if !need_cases {
+                return None;
+            }
+            let (atk_res, users_res, w_dec_res, wo_dec_res) = tokio::join!(
+                sqlx::query_as::<_, SecurityEvent>(
+                    "SELECT * FROM events WHERE is_attack_ground_truth = TRUE ORDER BY seq_no ASC",
+                )
+                .fetch_all(db),
+                sqlx::query_as::<_, UserProfile>("SELECT * FROM users").fetch_all(db),
+                async {
+                    if let Some(ref r) = latest_with {
+                        sqlx::query_as::<_, AgentDecision>(
+                            "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
+                        )
+                        .bind(&r.run_id)
+                        .fetch_all(db)
+                        .await
+                        .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                },
+                async {
+                    if let Some(ref r) = latest_without {
+                        sqlx::query_as::<_, AgentDecision>(
+                            "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
+                        )
+                        .bind(&r.run_id)
+                        .fetch_all(db)
+                        .await
+                        .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                }
+            );
+            Some((
+                atk_res.unwrap_or_default(),
+                users_res.unwrap_or_default(),
+                w_dec_res,
+                wo_dec_res,
+            ))
+        },
+        async {
+            if !need_decisions {
+                return Vec::new();
+            }
+            if let Some(ref r) = latest_with {
+                sqlx::query_as::<_, AgentDecision>(
+                    "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
+                )
+                .bind(&r.run_id)
+                .fetch_all(db)
+                .await
+                .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        }
+    );
 
-        let users = sqlx::query_as::<_, UserProfile>("SELECT * FROM users")
-            .fetch_all(db)
-            .await
-            .unwrap_or_default();
-        let users_map: HashMap<String, UserProfile> =
-            users.into_iter().map(|u| (u.user_id.clone(), u)).collect();
-
-        let with_decisions = if let Some(ref r) = latest_with {
-            sqlx::query_as::<_, AgentDecision>(
-                "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
-            )
-            .bind(&r.run_id)
-            .fetch_all(db)
-            .await
-            .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-
-        let without_decisions = if let Some(ref r) = latest_without {
-            sqlx::query_as::<_, AgentDecision>(
-                "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
-            )
-            .bind(&r.run_id)
-            .fetch_all(db)
-            .await
-            .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-
-        let with_by_ev: HashMap<String, &AgentDecision> = with_decisions
+    let cases_vec = if let Some((attack_events, users, with_decisions, without_decisions)) =
+        cases_data
+    {
+        let users_map: HashMap<&str, &str> = users
             .iter()
-            .map(|d| (d.event_id.clone(), d))
+            .map(|u| (u.user_id.as_str(), u.handle.as_str()))
             .collect();
-        let without_by_ev: HashMap<String, &AgentDecision> = without_decisions
+        let with_by_ev: HashMap<&str, &AgentDecision> = with_decisions
             .iter()
-            .map(|d| (d.event_id.clone(), d))
+            .map(|d| (d.event_id.as_str(), d))
+            .collect();
+        let without_by_ev: HashMap<&str, &AgentDecision> = without_decisions
+            .iter()
+            .map(|d| (d.event_id.as_str(), d))
             .collect();
 
         let mut grouped: HashMap<String, Vec<SecurityEvent>> = HashMap::new();
@@ -1227,9 +1240,9 @@ async fn build_audit_bundle(
             }
         }
 
-        let mut cases = Vec::new();
         let mut keys: Vec<String> = grouped.keys().cloned().collect();
         keys.sort();
+        let mut cases = Vec::with_capacity(keys.len());
 
         for cid in keys {
             let evs = &grouped[&cid];
@@ -1238,32 +1251,33 @@ async fn build_audit_bundle(
             let total_steps = first.attack_total_steps.unwrap_or(evs.len() as i32);
             let at_risk = last.tx_amount_usd.unwrap_or(0.0);
             let victim_handle = users_map
-                .get(&first.user_id)
-                .map(|u| u.handle.clone())
-                .unwrap_or_else(|| first.user_id.clone());
+                .get(first.user_id.as_str())
+                .copied()
+                .unwrap_or(&first.user_id)
+                .to_string();
 
             let mut wo_block_step = None;
-            let mut wo_dec = "ALLOW".to_string();
+            let mut wo_dec = "ALLOW";
             for e in evs {
-                if let Some(d) = without_by_ev.get(&e.event_id) {
+                if let Some(d) = without_by_ev.get(e.event_id.as_str()) {
                     if d.decision == "BLOCK" && wo_block_step.is_none() {
                         wo_block_step = e.attack_step_index;
-                        wo_dec = "BLOCK".to_string();
+                        wo_dec = "BLOCK";
                     } else if wo_block_step.is_none() && d.decision == "STEP_UP" {
-                        wo_dec = "STEP_UP".to_string();
+                        wo_dec = "STEP_UP";
                     }
                 }
             }
 
             let mut w_block_step = None;
-            let mut w_dec = "ALLOW".to_string();
+            let mut w_dec = "ALLOW";
             for e in evs {
-                if let Some(d) = with_by_ev.get(&e.event_id) {
+                if let Some(d) = with_by_ev.get(e.event_id.as_str()) {
                     if d.decision == "BLOCK" && w_block_step.is_none() {
                         w_block_step = e.attack_step_index;
-                        w_dec = "BLOCK".to_string();
+                        w_dec = "BLOCK";
                     } else if w_block_step.is_none() && d.decision == "STEP_UP" {
-                        w_dec = "STEP_UP".to_string();
+                        w_dec = "STEP_UP";
                     }
                 }
             }
@@ -1284,31 +1298,15 @@ async fn build_audit_bundle(
                 victim_handle,
                 total_steps,
                 at_risk_usd: at_risk,
-                without_meko_decision: wo_dec,
+                without_meko_decision: wo_dec.to_string(),
                 without_meko_step: wo_block_step,
-                with_meko_decision: w_dec,
+                with_meko_decision: w_dec.to_string(),
                 with_meko_step: w_block_step,
                 steps_earlier_with_meko: earlier,
                 saved_usd: saved,
             });
         }
         cases
-    } else {
-        Vec::new()
-    };
-
-    let decisions_vec = if need_decisions {
-        if let Some(ref r) = latest_with {
-            sqlx::query_as::<_, AgentDecision>(
-                "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
-            )
-            .bind(&r.run_id)
-            .fetch_all(db)
-            .await
-            .unwrap_or_default()
-        } else {
-            Vec::new()
-        }
     } else {
         Vec::new()
     };
@@ -1371,44 +1369,40 @@ async fn get_trace_detail(
         }
     };
 
-    let event = sqlx::query_as::<_, SecurityEvent>("SELECT * FROM events WHERE event_id = $1")
-        .bind(&dec.event_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten();
-
-    let user = sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
+    let (ev_res, user_res, meko_live_trace, timeline_res) = tokio::join!(
+        sqlx::query_as::<_, SecurityEvent>("SELECT * FROM events WHERE event_id = $1")
+            .bind(&dec.event_id)
+            .fetch_optional(&state.db),
+        sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
+            .bind(&dec.user_id)
+            .fetch_optional(&state.db),
+        async {
+            if let (Some(cid), Some(mid)) = (
+                dec.meko_conversation_id.as_ref(),
+                dec.meko_message_id.as_ref(),
+            ) {
+                state
+                    .meko
+                    .rest_get(&format!(
+                        "/api/v1/datapacks/{}/conversations/{}/messages/{}/decision-trace",
+                        state.meko.signal_datapack_id, cid, mid
+                    ))
+                    .await
+                    .ok()
+            } else {
+                None
+            }
+        },
+        sqlx::query_as::<_, AgentDecision>(
+            "SELECT * FROM agent_decisions WHERE run_id = $1 AND user_id = $2 ORDER BY seq_no ASC",
+        )
+        .bind(&dec.run_id)
         .bind(&dec.user_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten();
-
-    let meko_live_trace = if let (Some(cid), Some(mid)) = (
-        dec.meko_conversation_id.as_ref(),
-        dec.meko_message_id.as_ref(),
-    ) {
-        state
-            .meko
-            .rest_get(&format!(
-                "/api/v1/datapacks/{}/conversations/{}/messages/{}/decision-trace",
-                state.meko.signal_datapack_id, cid, mid
-            ))
-            .await
-            .ok()
-    } else {
-        None
-    };
-
-    let timeline_decisions = sqlx::query_as::<_, AgentDecision>(
-        "SELECT * FROM agent_decisions WHERE run_id = $1 AND user_id = $2 ORDER BY seq_no ASC",
-    )
-    .bind(&dec.run_id)
-    .bind(&dec.user_id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
+        .fetch_all(&state.db)
+    );
+    let event = ev_res.ok().flatten();
+    let user = user_res.ok().flatten();
+    let timeline_decisions = timeline_res.unwrap_or_default();
 
     let revoke_calldata = if dec.decision == "BLOCK" {
         build_erc20_revoke_calldata(
@@ -1448,23 +1442,20 @@ async fn get_trace_detail(
 }
 
 async fn get_live_sandbox_state(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let accounts: Vec<LiveSandboxAccount> = sqlx::query_as(
-        "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts ORDER BY user_id ASC",
-    )
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
-
-    let events: Vec<LiveSandboxEvent> = sqlx::query_as(
-        "SELECT * FROM live_sandbox_events ORDER BY seq_no DESC LIMIT 50",
-    )
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
+    let (acc_res, ev_res) = tokio::join!(
+        sqlx::query_as::<_, LiveSandboxAccount>(
+            "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts ORDER BY user_id ASC",
+        )
+        .fetch_all(&state.db),
+        sqlx::query_as::<_, LiveSandboxEvent>(
+            "SELECT * FROM live_sandbox_events ORDER BY seq_no DESC LIMIT 50",
+        )
+        .fetch_all(&state.db)
+    );
 
     Json(json!({
-        "accounts": accounts,
-        "events": events,
+        "accounts": acc_res.unwrap_or_default(),
+        "events": ev_res.unwrap_or_default(),
     }))
 }
 
@@ -1472,14 +1463,14 @@ async fn evaluate_live_event(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LiveEvaluateRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
-    let llm_snapshot = state.llm.read().await.clone();
+    let llm_target = state.llm.read().await.resolve_target(None, None);
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     match evaluate_live_sandbox_event(
         &state.db,
-        &llm_snapshot,
+        &llm_target,
         &state.meko,
         &state.http,
         &sandbox_run_id,
@@ -1512,7 +1503,7 @@ async fn resolve_live_stepup(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LiveStepUpResolveRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
     let clean_uid = req.user_id.trim();
@@ -1622,7 +1613,7 @@ async fn teach_live_guardrail(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
 
@@ -1723,12 +1714,17 @@ async fn reset_live_sandbox(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
-    let _ = sqlx::query("DELETE FROM live_sandbox_events")
-        .execute(&state.db)
+    if let Ok(mut tx) = state.db.begin().await {
+        let _ = sqlx::query("DELETE FROM live_sandbox_events")
+            .execute(&mut *tx)
+            .await;
+        let _ = sqlx::query(
+            "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW()",
+        )
+        .execute(&mut *tx)
         .await;
-    let _ = sqlx::query("UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW()")
-        .execute(&state.db)
-        .await;
+        let _ = tx.commit().await;
+    }
     *state.sandbox_run_id.write().await = format!(
         "sandbox_live_{}",
         &Uuid::new_v4().simple().to_string()[..8]

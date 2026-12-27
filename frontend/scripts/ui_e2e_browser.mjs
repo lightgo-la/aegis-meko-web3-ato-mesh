@@ -1,8 +1,3 @@
-/**
- * Real Headless Browser E2E UI & Responsive Verification (Chrome DevTools Protocol over Node 24)
- * Tests tabs, row expansion, Self-Learning verify button, AI Copilot drawer, console errors,
- * HTTP >= 400 errors, and Desktop (1440x900) / Mobile (390x844) layout overflow.
- */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -171,7 +166,6 @@ async function run() {
       "KPI cards with 100% Prevented and $194,421 loaded"
     );
 
-    // 1. Desktop horizontal overflow & Hangul zero check
     const desktopMetrics = await cdp.evalJs(`(() => ({
       scrollW: document.documentElement.scrollWidth,
       clientW: document.documentElement.clientWidth,
@@ -184,7 +178,6 @@ async function run() {
       throw new Error("Rendered DOM contains Hangul text");
     }
 
-    // 1b. Verify WAI-ARIA tablist / tabpanel and keyboard ArrowRight navigation
     const a11yTabsOk = await cdp.evalJs(`(() => {
       const tablist = document.querySelector('[role="tablist"]');
       const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
@@ -195,7 +188,6 @@ async function run() {
       throw new Error("Missing or invalid WAI-ARIA tablist/tab/tabpanel attributes");
     }
 
-    // 2. Verify accessible toggle button aria-expanded & click/Enter comparison drawer on first ATO case row
     await cdp.evalJs(`(() => {
       const toggleBtn = document.querySelector("tbody tr button[aria-expanded]");
       if (!toggleBtn) throw new Error("No accessible expand button found inside case row");
@@ -211,7 +203,6 @@ async function run() {
       "Inline Before/After case comparison drawer via accessible row button"
     );
 
-    // 3. Switch to 4-Agent Signal Replay tab via ArrowRight keyboard shortcut
     await cdp.evalJs(`(() => {
       const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
       tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -222,7 +213,6 @@ async function run() {
       "Replay Mesh rendered"
     );
 
-    // 4. Switch to Decision Trace Audit tab
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").includes("Decision Trace Audit"));
       if (!btn) throw new Error("Missing Trace tab");
@@ -234,7 +224,6 @@ async function run() {
       "Trace Inspector rendered"
     );
 
-    // 5. Switch to Meko Self-Learning tab & test live Verify Improvement button
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").includes("Meko Self-Learning"));
       if (!btn) throw new Error("Missing Telemetry tab");
@@ -257,7 +246,6 @@ async function run() {
       25000
     );
 
-    // 5b. Switch to Live Defense Sandbox tab and verify interactive accounts + simulator
     await cdp.evalJs(`(() => {
       const tab = document.getElementById("tab-sandbox");
       if (!tab) throw new Error("Missing Live Sandbox tab");
@@ -269,7 +257,6 @@ async function run() {
       "Live Web3 Defense Sandbox tab rendered with sandbox accounts and Pre-Sign evaluator"
     );
 
-    // 6. Open AI Copilot Drawer, verify HITL toggle, then close
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").includes("AI Copilot"));
       if (!btn) throw new Error("Missing AI Copilot header button");
@@ -316,7 +303,6 @@ async function run() {
       "AI Copilot drawer closed via Escape key"
     );
 
-    // 7. Open Appearance Settings Drawer, verify 20 gradients + wallpaper controls, apply changes & reset
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Appearance Settings");
       if (!btn) throw new Error("Missing Settings button");
@@ -367,7 +353,6 @@ async function run() {
       if (closeBtn) closeBtn.click();
     })()`);
 
-    // 7b. Verify Export Results PDF / TXT / CSV / JSON / XML dropdown + role=menu (15 menuitems) + ArrowDown navigation
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Export Results");
       if (!btn) throw new Error("Missing Export Results button");
@@ -417,7 +402,6 @@ async function run() {
       throw new Error("Live browser fetch of PDF or TXT audit export failed content validation");
     }
 
-    // 8. Switch back to Case Comparison tab and run Mobile (390x844) responsive card stack check
     await cdp.evalJs(`(() => {
       const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
       if (tabs[0]) tabs[0].click();
@@ -444,7 +428,6 @@ async function run() {
       throw new Error(`Expected mobile ATO case cards on 390px viewport, found ${mobileMetrics.mobileCards}`);
     }
 
-    // 8. Check captured browser console/page/network errors
     const consoleErrors = cdp.events
       .filter((e) => e.method === "Runtime.consoleAPICalled" && e.params?.type === "error")
       .map((e) => JSON.stringify(e.params));

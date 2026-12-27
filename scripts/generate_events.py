@@ -49,7 +49,6 @@ def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     base_time = dt.datetime(2026, 12, 10, 0, 0, 0, tzinfo=dt.timezone.utc)
 
-    # 1. Generate 120 Web3 users
     users = []
     for i in range(1, 121):
         uid = f"usr_{i:03d}"
@@ -100,6 +99,7 @@ def main() -> None:
         attack_total: int | None = None,
     ) -> None:
         uid = user["user_id"]
+        uid_idx = int(uid.rsplit("_", 1)[-1])
         ip = ip_address or f"{user['baseline_ip_prefix']}{RNG.randint(10, 240)}.{RNG.randint(2, 250)}"
         raw_payload = {
             "user_handle": user["handle"],
@@ -117,8 +117,8 @@ def main() -> None:
             "geo_city": geo_city or user["home_city"],
             "is_tor_vpn": is_tor_vpn,
             "device_hash": device_hash or user["baseline_device_hash"],
-            "user_agent": user_agent or BENIGN_UAS[hash(uid) % len(BENIGN_UAS)],
-            "wallet_extension": wallet_extension or WALLET_EXTS[hash(uid) % len(WALLET_EXTS)],
+            "user_agent": user_agent or BENIGN_UAS[uid_idx % len(BENIGN_UAS)],
+            "wallet_extension": wallet_extension or WALLET_EXTS[uid_idx % len(WALLET_EXTS)],
             "tx_amount_usd": tx_amount_usd,
             "tx_asset": tx_asset,
             "destination_address": destination_address,
@@ -132,8 +132,6 @@ def main() -> None:
             "attack_total_steps": attack_total,
         })
 
-    # 2. Plant 12 realistic multi-step Web3 ATO attack cases (~60 attack events)
-    # Cases 1-4: Slow-burn multi-channel ATO (credential stuff -> new ext -> 2FA bypass -> dust probe -> drain)
     for idx in range(1, 5):
         victim = users[idx * 5]
         case_id = f"ATO-SLOW-{idx:02d}"
@@ -181,7 +179,6 @@ def main() -> None:
             scenario_tag="ato_slow_burn", is_attack=True, attack_case_id=case_id, attack_step=5, attack_total=5,
         )
 
-    # Cases 5-8: Repeat Attacker matching PAT-DRAINER-01 (Inferno Drainer v4 / AS205100 / dev_hijack_phantom_99)
     for idx in range(1, 5):
         victim = users[25 + idx * 5]
         case_id = f"ATO-REPEAT-{idx:02d}"
@@ -220,7 +217,6 @@ def main() -> None:
             scenario_tag="ato_repeat_attacker", is_attack=True, attack_case_id=case_id, attack_step=4, attack_total=4,
         )
 
-    # Cases 9-12: Coordinated Cross-Account Fraud Ring (novel unseeded pattern learned at runtime on victim #9, then caught at Step 1 on #10-12!)
     ring_exit = "0x9999dead0000000000000000000000000000cafe"
     ring_subnet = "194.26.135."
     for idx in range(1, 5):
@@ -262,13 +258,11 @@ def main() -> None:
             scenario_tag="ato_fraud_ring", is_attack=True, attack_case_id=case_id, attack_step=4, attack_total=4,
         )
 
-    # 3. Plant 30 benign tricky edge-cases (False-Positive stress tests)
     for idx in range(10):
         u = users[80 + idx]
         t_trip = base_time + dt.timedelta(days=2 + idx, hours=9)
         tc, tcity, tip = TRAVEL_CITIES[idx % len(TRAVEL_CITIES)]
         trip_ip = f"{tip}{RNG.randint(10, 200)}.{RNG.randint(5, 200)}"
-        # Legitimate user travels: new geo/IP, baseline device, normal whitelisted transfer
         add_event(
             t_trip, u, "login", "login_success",
             ip_address=trip_ip, geo_country=tc, geo_city=tcity,
@@ -299,7 +293,6 @@ def main() -> None:
             extra={"is_whitelisted": True}, scenario_tag="benign_new_device",
         )
 
-    # 4. Fill remaining events up to exactly 2,000 with realistic benign Web3 traffic
     target_total = 2000
     while len(raw_events) < target_total:
         u = RNG.choice(users)
@@ -335,7 +328,6 @@ def main() -> None:
                 extra={"is_whitelisted": True},
             )
 
-    # 5. Sort chronologically and assign seq_no + event_id
     raw_events.sort(key=lambda e: e["event_time"])
     events = []
     for seq, ev in enumerate(raw_events, start=1):

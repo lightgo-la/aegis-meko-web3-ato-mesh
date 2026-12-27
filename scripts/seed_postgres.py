@@ -1,19 +1,21 @@
-"""Seed users.json and events.json into PostgreSQL (hello_meko) via generated SQL.
+"""Seed users.json and events.json into PostgreSQL (hello_meko) via batched SQL.
 
 Usage:
-  python scripts/seed_postgres.py                   # Generate data/seed.sql and seed local WSL2 hello-meko-pg
-  python scripts/seed_postgres.py --sql-only        # Only generate data/seed.sql (for cloud YugabyteDB/Neon/Render psql)
+  python scripts/seed_postgres.py                   # Generate data/seed.sql and seed local hello-meko-pg container
+  python scripts/seed_postgres.py --sql-only        # Only generate data/seed.sql
   python scripts/seed_postgres.py --database-url "$DATABASE_URL"  # Apply db/schema.sql + data/seed.sql via psql
 """
 import argparse
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 SCHEMA_PATH = ROOT / "db" / "schema.sql"
+BATCH_SIZE = 250
 
 
 def sql_str(val: str | None) -> str:
@@ -42,25 +44,35 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
         "TRUNCATE TABLE agent_decisions, benchmark_runs, events, users RESTART IDENTITY CASCADE;",
     ]
 
-    for u in users:
-        lines.append(
-            "INSERT INTO users (user_id, handle, wallet_address, home_country, home_city, "
-            "baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, "
-            "whitelisted_addresses, account_status) VALUES ("
+    if users:
+        user_tuples = [
+            "("
             f"{sql_str(u['user_id'])}, {sql_str(u['handle'])}, {sql_str(u['wallet_address'])}, "
             f"{sql_str(u['home_country'])}, {sql_str(u['home_city'])}, {sql_str(u['baseline_device_hash'])}, "
             f"{sql_str(u['baseline_ip_prefix'])}, {u['avg_tx_usd']}, {u['account_balance_usd']}, "
             f"{sql_str(json.dumps(u['whitelisted_addresses']))}::jsonb, {sql_str(u['account_status'])}"
-            ");"
+            ")"
+            for u in users
+        ]
+        lines.append(
+            "INSERT INTO users (user_id, handle, wallet_address, home_country, home_city, "
+            "baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, "
+            "whitelisted_addresses, account_status) VALUES\n  "
+            + ",\n  ".join(user_tuples)
+            + ";"
         )
 
-    for e in events:
-        lines.append(
-            "INSERT INTO events (event_id, seq_no, event_time, user_id, channel, event_type, "
-            "ip_address, geo_country, geo_city, is_tor_vpn, device_hash, user_agent, "
-            "wallet_extension, tx_amount_usd, tx_asset, destination_address, contract_action, "
-            "support_action, raw_payload, scenario_tag, is_attack_ground_truth, attack_case_id, "
-            "attack_step_index, attack_total_steps) VALUES ("
+    event_header = (
+        "INSERT INTO events (event_id, seq_no, event_time, user_id, channel, event_type, "
+        "ip_address, geo_country, geo_city, is_tor_vpn, device_hash, user_agent, "
+        "wallet_extension, tx_amount_usd, tx_asset, destination_address, contract_action, "
+        "support_action, raw_payload, scenario_tag, is_attack_ground_truth, attack_case_id, "
+        "attack_step_index, attack_total_steps) VALUES\n  "
+    )
+    for start in range(0, len(events), BATCH_SIZE):
+        chunk = events[start : start + BATCH_SIZE]
+        event_tuples = [
+            "("
             f"{sql_str(e['event_id'])}, {e['seq_no']}, {sql_str(e['event_time'])}::timestamptz, "
             f"{sql_str(e['user_id'])}, {sql_str(e['channel'])}, {sql_str(e['event_type'])}, "
             f"{sql_str(e['ip_address'])}, {sql_str(e['geo_country'])}, {sql_str(e['geo_city'])}, "
@@ -70,8 +82,10 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
             f"{sql_str(e['support_action'])}, {sql_str(json.dumps(e['raw_payload']))}::jsonb, "
             f"{sql_str(e['scenario_tag'])}, {sql_bool(e['is_attack_ground_truth'])}, "
             f"{sql_str(e['attack_case_id'])}, {sql_num(e['attack_step_index'])}, {sql_num(e['attack_total_steps'])}"
-            ");"
-        )
+            ")"
+            for e in chunk
+        ]
+        lines.append(event_header + ",\n  ".join(event_tuples) + ";")
 
     lines.append("COMMIT;")
     sql_path = DATA_DIR / "seed.sql"
@@ -79,12 +93,52 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
     return sql_path, len(users), len(events)
 
 
+def seed_local_docker(sql_path: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    sql_text = sql_path.read_text(encoding="utf-8")
+    docker_cmd = [
+        "docker",
+        "exec",
+        "-i",
+        "hello-meko-pg",
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "hello_meko",
+        "-v",
+        "ON_ERROR_STOP=1",
+    ]
+    if shutil.which("docker"):
+        probe = subprocess.run(
+            ["docker", "ps", "-q", "-f", "name=hello-meko-pg"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode == 0 and probe.stdout.strip():
+            return subprocess.run(
+                docker_cmd,
+                input=sql_text,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+
+    wsl_cmd = ["wsl", "-d", "Ubuntu", "--", *docker_cmd]
+    return subprocess.run(
+        wsl_cmd,
+        input=sql_text,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate data/seed.sql and optionally seed PostgreSQL.")
     parser.add_argument(
         "--sql-only",
         action="store_true",
-        help="Write data/seed.sql without executing against local Docker/WSL.",
+        help="Write data/seed.sql without executing against local Docker.",
     )
     parser.add_argument(
         "--database-url",
@@ -103,21 +157,10 @@ def main() -> None:
     if db_url:
         subprocess.run(["psql", db_url, "-v", "ON_ERROR_STOP=1", "-f", str(SCHEMA_PATH)], check=True)
         subprocess.run(["psql", db_url, "-v", "ON_ERROR_STOP=1", "-f", str(sql_path)], check=True)
-        print("Remote PostgreSQL schema + seed completed cleanly.")
+        print("Remote PostgreSQL schema and seed applied.")
         return
 
-    # Local WSL Docker container seeding
-    wsl_sql = "/mnt/c/Users/USER/OneDrive/Desktop/Hello_Meko/data/seed.sql"
-    cmd = [
-        "wsl",
-        "-d",
-        "Ubuntu",
-        "--",
-        "bash",
-        "-lc",
-        f"docker exec -i hello-meko-pg psql -U postgres -d hello_meko -v ON_ERROR_STOP=1 < {wsl_sql}",
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    res = seed_local_docker(sql_path)
     print("Postgres seed completed. Tail output:")
     print("\n".join(res.stdout.strip().splitlines()[-5:]))
 

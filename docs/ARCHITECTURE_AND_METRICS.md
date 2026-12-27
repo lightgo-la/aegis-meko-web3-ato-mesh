@@ -1,6 +1,6 @@
 # AEGIS-MEKO: Architecture, Meko Usage & Benchmark Report
 
-**ContextCon: Remember Everything — Challenge 3 (Remember the Attacker)**
+**ContextCon: Remember Everything (Challenge 3: Remember the Attacker)**
 
 ---
 
@@ -25,7 +25,7 @@ flowchart TD
 
 ---
 
-## 2. Full-Stack Meko Feature Matrix (30% Judging Criterion)
+## 2. Meko Feature Matrix
 
 | Meko Pillar | Implementation in AEGIS-MEKO |
 | :--- | :--- |
@@ -57,12 +57,12 @@ Evaluated on the identical 2,000-event chronological stream (`120` Web3 accounts
 
 ## 4. Three Decision Trace Walkthroughs
 
-1. **`ALLOW` (Benign Edge Case — Passkey Travel)**:
+1. **`ALLOW` (Benign Edge Case: Passkey Travel)**:
    - User `usr_081` logs in from Tokyo (`JP`, baseline `KR`) with `passkey_verified=true`, followed by a whitelisted cold-wallet transfer.
-   - `login_agent` checks Meko (`0` prior risk signals, `0` attacker IOC matches) and PostgreSQL (`1` subnet user). Score `10 < 32` ➔ **`ALLOW`**, zero false positives, zero memory pollution.
-2. **`STEP_UP` (Early Reconnaissance — Slow-Burn Step 1 / Novel Ring Step 1)**:
+   - `login_agent` checks Meko (`0` prior risk signals, `0` attacker IOC matches) and PostgreSQL (`1` subnet user). Score `10 < 32` -> **`ALLOW`**, zero false positives, zero memory pollution.
+2. **`STEP_UP` (Early Reconnaissance: Slow-Burn Step 1 / Novel Ring Step 1)**:
    - `ATO-SLOW-01` Step 1: 6 failed credential-stuffing attempts + geo jump `JP -> RO` (`score = 35`).
    - `login_agent` triggers **`STEP_UP`**, updates PostgreSQL `users.account_status = 'STEP_UP'`, and writes a structured risk signal to `web3-risk-signals`.
 3. **`BLOCK` (Cross-Channel Correlation, Self-Learning & Web3 Countermeasures)**:
-   - `ATO-SLOW-01` Step 2 (`38m` later): `device_agent` sees spoofed `ext_metamask_clone_v1` + headless browser (`local = 56`), retrieves `login_agent`'s Meko risk signal (`+28`) ➔ `score = 84 >= 75` ➔ **`BLOCK` 3 steps before the `MAX_UINT256` drain!**
+   - `ATO-SLOW-01` Step 2 (`38m` later): `device_agent` sees spoofed `ext_metamask_clone_v1` + headless browser (`local = 56`), retrieves `login_agent`'s Meko risk signal (`+28`) -> `score = 84 >= 75` -> **`BLOCK` 3 steps before the `MAX_UINT256` drain.**
    - `ATO-RING-01` -> `ATO-RING-02..04`: `ATO-RING-01` is blocked at Step 2 and auto-promotes `ext_walletconnect_drainer_v3` (`194.26.135.0/24`) to `web3-confirmed-patterns`; `ATO-RING-02..04` match the auto-learned signature + Postgres cross-account velocity SQL and are blocked immediately at **Step 1/4**, outputting copy-ready ERC-20 `approve(spender, 0)` revoke calldata (`0x095ea7b3...`) and SIEM freeze JSON.

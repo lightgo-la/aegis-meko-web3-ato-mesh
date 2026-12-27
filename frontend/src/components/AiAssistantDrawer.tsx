@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Bot,
@@ -66,7 +66,7 @@ const QUICK_PROMPTS = [
   {
     label: "2-Min Audit Brief (Selected Trace)",
     prompt:
-      "Explain the currently selected decision trace so a non-technical auditor or hackathon judge can understand within 2 minutes how each agent correlated risk signals through Meko shared memory.",
+      "Explain the selected decision trace for an external security auditor, breaking down how each agent correlated risk signals through Meko shared memory within 2 minutes.",
   },
   {
     label: "Self-Learning Ring (ATO-RING-01..04)",
@@ -190,6 +190,8 @@ export function AiAssistantDrawer({
   const lastTriggerIdRef = useRef<number | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
+  const messagesRef = useRef<ChatEntry[]>(messages);
+  messagesRef.current = messages;
 
   useEffect(() => {
     if (isOpen) {
@@ -217,7 +219,7 @@ export function AiAssistantDrawer({
         content: trimmed,
       };
 
-      const historyPayload: AssistantHistoryMessage[] = messages
+      const historyPayload: AssistantHistoryMessage[] = messagesRef.current
         .filter((m) => m.id !== "welcome")
         .slice(-6)
         .map((m) => ({ role: m.role, content: m.content }));
@@ -292,7 +294,7 @@ export function AiAssistantDrawer({
         setLoading(false);
       }
     },
-    [apiBase, loading, mekoConvId, messages, providerOverride, selectedTrace, useTraceFocus]
+    [apiBase, loading, mekoConvId, providerOverride, selectedTrace, useTraceFocus]
   );
 
   useEffect(() => {
@@ -348,7 +350,7 @@ export function AiAssistantDrawer({
         )
       );
       onMemorized?.(
-        `Analyst insight promoted to Meko shared memory (${data.datapack})!`
+        `Analyst insight promoted to Meko shared memory (${data.datapack}).`
       );
     } catch (err) {
       setMessages((prev) =>
@@ -394,7 +396,7 @@ export function AiAssistantDrawer({
         },
       ]);
       onMemorized?.(
-        `Manual security rule promoted to Meko (${data.datapack})!`
+        `Manual security rule promoted to Meko (${data.datapack}).`
       );
     } catch (err) {
       onMemorized?.(`Failed promoting manual rule: ${String(err)}`);
@@ -409,13 +411,18 @@ export function AiAssistantDrawer({
     setMessages((prev) => [prev[0]]);
   };
 
-  const latestAssistant = [...messages]
-    .reverse()
-    .find((m) => m.role === "assistant" && m.meta?.suggestedFollowups?.length);
+  const latestAssistant = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === "assistant" && m.meta?.suggestedFollowups?.length) {
+        return m;
+      }
+    }
+    return undefined;
+  }, [messages]);
 
   return (
     <>
-      {/* Floating Bottom-Right Copilot Launcher when closed */}
       {!isOpen && (
         <button
           onClick={onOpen}
@@ -437,7 +444,6 @@ export function AiAssistantDrawer({
         </button>
       )}
 
-      {/* Backdrop + Right Slide-Over Drawer */}
       {isOpen && (
         <div
           onClick={(e) => {
@@ -453,7 +459,6 @@ export function AiAssistantDrawer({
             aria-labelledby="copilot-drawer-title"
             className="animate-drawer-in flex h-full w-full max-w-[470px] flex-col border-l border-slate-200/90 bg-white shadow-2xl focus:outline-none"
           >
-            {/* Drawer Header */}
             <div className="flex items-center justify-between border-b border-slate-200/80 bg-gradient-to-r from-indigo-50/80 via-white to-violet-50/70 px-5 py-3.5">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/20">
@@ -495,7 +500,6 @@ export function AiAssistantDrawer({
               </div>
             </div>
 
-            {/* Active Context Focus Strip + HITL Rule Trigger */}
             <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 text-[11px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -527,7 +531,6 @@ export function AiAssistantDrawer({
                 </button>
               </div>
 
-              {/* Per-Chat Engine Selector: Auto | Claude | OpenCode | OpenAI */}
               <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
                 <span className="mr-1 font-semibold text-slate-500">Engine:</span>
                 {[
@@ -579,9 +582,7 @@ export function AiAssistantDrawer({
               )}
             </div>
 
-            {/* Messages Scroll Area */}
             <div className="flex-1 space-y-3.5 overflow-y-auto bg-slate-50/40 px-4 py-4">
-              {/* Quick Prompt Grid at Top */}
               <div className="grid grid-cols-1 gap-1.5">
                 <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   <Sparkles className="h-3 w-3 text-indigo-500" />
@@ -628,7 +629,6 @@ export function AiAssistantDrawer({
 
                       <FormattedAnswer text={m.content} />
 
-                      {/* Provenance & HITL Footer */}
                       {m.meta && (
                         <div className="mt-3 space-y-2 border-t border-slate-100 pt-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-400">
@@ -732,7 +732,6 @@ export function AiAssistantDrawer({
                 </div>
               )}
 
-              {/* Contextual Follow-up Suggestions */}
               {!loading &&
                 latestAssistant?.meta?.suggestedFollowups &&
                 latestAssistant.meta.suggestedFollowups.length > 0 && (
@@ -757,7 +756,6 @@ export function AiAssistantDrawer({
               <div ref={scrollEndRef} />
             </div>
 
-            {/* Bottom Input Box */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();

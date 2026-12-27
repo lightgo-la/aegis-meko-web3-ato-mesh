@@ -71,7 +71,6 @@ export function SettingsDrawer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
 
-  // Multi-provider AI state (Claude / OpenCode / OpenAI / Gemini / Heuristic)
   const [selectedProv, setSelectedProv] = useState(
     llmStatus?.active_provider || "anthropic"
   );
@@ -248,7 +247,6 @@ export function SettingsDrawer({
         aria-labelledby="settings-drawer-title"
         className="animate-drawer-in flex h-full w-full max-w-[540px] flex-col border-l border-slate-200/90 bg-white shadow-2xl focus:outline-none"
       >
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200/80 bg-gradient-to-r from-slate-50 via-white to-indigo-50/70 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-sm">
@@ -294,9 +292,7 @@ export function SettingsDrawer({
           </div>
         </div>
 
-        {/* Scrollable Content */}
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4 text-xs">
-          {/* Section 0: Multi-Provider AI Engine & API Integration */}
           <section className="space-y-3 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/50 via-white to-violet-50/40 p-4 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-bold text-slate-900">
@@ -308,7 +304,6 @@ export function SettingsDrawer({
               </span>
             </div>
 
-            {/* Provider Selector Grid */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {(llmStatus?.providers || []).map((prov) => {
                 const isSelected = selectedProv === prov.id;
@@ -349,7 +344,6 @@ export function SettingsDrawer({
               })}
             </div>
 
-            {/* Selected Provider Model / Base URL / Runtime Key */}
             <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-white p-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -507,7 +501,6 @@ export function SettingsDrawer({
             </div>
           </section>
 
-          {/* Live Active Backdrop Preview Banner */}
           <div
             className="relative overflow-hidden rounded-2xl border border-slate-200/90 p-4 shadow-sm"
             style={{
@@ -535,7 +528,6 @@ export function SettingsDrawer({
             </div>
           </div>
 
-          {/* Section 1: 20 Curated Background Gradients */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-bold text-slate-800">
@@ -608,7 +600,6 @@ export function SettingsDrawer({
             </div>
           </section>
 
-          {/* Section 2: Surface Glass & Gradient Intensity */}
           <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2">
             <div>
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
@@ -661,7 +652,6 @@ export function SettingsDrawer({
             </div>
           </section>
 
-          {/* Section 3: Wallpaper Pattern Textures */}
           <section className="space-y-2.5">
             <div className="text-[11px] font-bold text-slate-800">
               UI/UX Wallpaper Texture Overlay
@@ -692,7 +682,6 @@ export function SettingsDrawer({
             </div>
           </section>
 
-          {/* Section 4: Custom Image Wallpaper */}
           <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">

@@ -73,7 +73,6 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
   },
 ];
 
-// In-memory browser session state for interactive GitHub Pages showcase
 let demoAccounts: LiveSandboxAccount[] = DEFAULT_ACCOUNTS.map((a) => ({ ...a }));
 let demoEvents: LiveSandboxEvent[] = [];
 let demoPromotedExts = new Set<string>();
@@ -106,8 +105,14 @@ async function loadSnapshotJson<T>(file: string): Promise<T> {
 }
 
 function subnetOf(ip: string): string {
-  const parts = ip.split(".").slice(0, 3);
-  return parts.length === 3 ? parts.join(".") : ip;
+  const clean = ip.trim();
+  if (!clean) return "invalid-ip";
+  if (clean.includes(":")) {
+    const segs = clean.split(":").filter(Boolean).slice(0, 3);
+    return segs.length > 0 ? segs.join(":") : "ipv6-local";
+  }
+  const parts = clean.split(".").filter(Boolean).slice(0, 3);
+  return parts.length > 0 ? parts.join(".") : "invalid-ip";
 }
 
 function buildRevokeHex(spender?: string | null): string | null {
@@ -173,7 +178,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
       tokens_used: 18,
       created_at: new Date().toISOString(),
     };
-    demoEvents = [ev, ...demoEvents];
+    demoEvents = [ev, ...demoEvents.slice(0, 49)];
     return jsonResp({ evaluation: ev });
   }
 
@@ -325,7 +330,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
     created_at: new Date().toISOString(),
   };
 
-  demoEvents = [ev, ...demoEvents];
+  demoEvents = [ev, ...demoEvents.slice(0, 49)];
   return jsonResp({ evaluation: ev });
 }
 
@@ -344,11 +349,12 @@ async function handleAssistantChat(body: {
     loadSnapshotJson<Record<string, TraceDetail>>("traces.json"),
   ]);
 
+  const allTraces = Object.values(tracesMap);
   const targetTrace =
     (body.focus_decision_id && tracesMap[body.focus_decision_id]) ||
-    Object.values(tracesMap).find((t) => body.focus_user_id && t.decision.user_id === body.focus_user_id) ||
-    Object.values(tracesMap).find((t) => t.decision.decision === "BLOCK" && t.decision.reason.includes("Self-learning")) ||
-    Object.values(tracesMap)[0];
+    allTraces.find((t) => body.focus_user_id && t.decision.user_id === body.focus_user_id) ||
+    allTraces.find((t) => t.decision.decision === "BLOCK" && t.decision.reason.includes("Self-learning")) ||
+    allTraces[0];
 
   const focusedCase = casesData.cases.find(
     (c) =>
@@ -416,12 +422,6 @@ async function handleAssistantChat(body: {
   return jsonResp(resp);
 }
 
-/**
- * Unified API transport wrapper:
- * - In live cloud/local deployments (`IS_STATIC_DEMO === false`), sends requests directly to `apiBase`.
- * - In GitHub Pages static showcase (`NEXT_PUBLIC_STATIC_DEMO=1`), serves authentic PostgreSQL + Meko snapshots
- *   from `/demo-snapshot/` and powers full interactive Live Sandbox, AI Copilot, and 5-format exports client-side.
- */
 export async function apiFetch(
   apiBase: string,
   pathWithQuery: string,

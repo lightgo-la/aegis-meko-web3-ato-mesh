@@ -50,7 +50,6 @@ export function KpiGrid({
       aria-label="Benchmark Performance KPIs"
       className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
     >
-      {/* Card 1: Caught Before Takeover */}
       <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card transition hover:border-emerald-300/80 hover:shadow-elevated">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -86,7 +85,6 @@ export function KpiGrid({
         </div>
       </div>
 
-      {/* Card 2: Early Detection Lead */}
       <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card transition hover:border-indigo-300/80 hover:shadow-elevated">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -111,7 +109,6 @@ export function KpiGrid({
         </p>
       </div>
 
-      {/* Card 3: Precision / Zero False Positives */}
       <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card transition hover:border-sky-300/80 hover:shadow-elevated">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -135,7 +132,6 @@ export function KpiGrid({
         </p>
       </div>
 
-      {/* Card 4: Web3 Assets Protected & Token Efficiency */}
       <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card transition hover:border-violet-300/80 hover:shadow-elevated">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">

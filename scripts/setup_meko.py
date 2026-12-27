@@ -90,7 +90,6 @@ def main() -> None:
     print(f"Signal Datapack : {signal_dp}")
     print(f"Pattern Datapack: {pattern_dp}")
 
-    # 1. Create seed conversation on Pattern Datapack
     conv_res = parse_tool_text(
         mcp_call(
             mcp_url,
@@ -107,7 +106,6 @@ def main() -> None:
     conv_id = conv_res.get("conversation_id") or conv_res.get("id")
     print("Pattern seed conversation:", conv_id)
 
-    # 2. Upload playbook markdown to Knowledge Base if not already present
     playbook_path = ROOT / "playbooks" / "web3_ato_playbook.md"
     raw_bytes = playbook_path.read_bytes()
     sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
@@ -176,7 +174,6 @@ def main() -> None:
                 )
                 print("Document status:", status_res)
 
-    # 3. Check existing memories before seeding historical confirmed patterns
     existing_mem = parse_tool_text(
         mcp_call(
             mcp_url,

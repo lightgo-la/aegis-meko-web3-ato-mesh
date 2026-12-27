@@ -43,8 +43,13 @@ CREATE TABLE IF NOT EXISTS events (
     attack_total_steps INTEGER
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_status ON users(account_status);
 CREATE INDEX IF NOT EXISTS idx_events_seq_no ON events(seq_no);
 CREATE INDEX IF NOT EXISTS idx_events_user_time ON events(user_id, event_time);
+CREATE INDEX IF NOT EXISTS idx_events_user_seq ON events(user_id, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_ext_seq ON events(wallet_extension, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_ip_pattern ON events(ip_address text_pattern_ops, seq_no);
+CREATE INDEX IF NOT EXISTS idx_events_scenario_seq ON events(scenario_tag, seq_no);
 CREATE INDEX IF NOT EXISTS idx_events_attack_case ON events(attack_case_id);
 
 CREATE TABLE IF NOT EXISTS benchmark_runs (
@@ -87,6 +92,7 @@ CREATE TABLE IF NOT EXISTS agent_decisions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_runs_mode_created ON benchmark_runs(mode, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_decisions_run_seq ON agent_decisions(run_id, seq_no);
 CREATE INDEX IF NOT EXISTS idx_decisions_user ON agent_decisions(run_id, user_id);
 
@@ -136,6 +142,9 @@ CREATE TABLE IF NOT EXISTS live_sandbox_events (
     tokens_used INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_sandbox_events_user ON live_sandbox_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_sandbox_events_seq ON live_sandbox_events(seq_no DESC);
 "#;
 
 const SANDBOX_SEED_SQL: &str = r#"
@@ -150,34 +159,29 @@ INSERT INTO live_sandbox_accounts (
 ON CONFLICT (user_id) DO NOTHING;
 "#;
 
-/// Ensures schema tables and indexes exist on startup for fresh cloud databases,
-/// and logs actionable warnings when synthetic seed data has not been loaded yet.
 pub async fn ensure_schema_ready(db: &PgPool) -> anyhow::Result<()> {
     sqlx::raw_sql(SCHEMA_SQL).execute(db).await?;
     sqlx::raw_sql(SANDBOX_SEED_SQL).execute(db).await?;
 
-    let events_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events")
-        .fetch_one(db)
-        .await
-        .unwrap_or(0);
+    let (events_count, runs_count): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM events), (SELECT COUNT(*) FROM benchmark_runs)",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap_or((0, 0));
+
     if events_count == 0 {
         tracing::warn!(
-            "PostgreSQL 'events' table has 0 rows — run scripts/seed_postgres.py --database-url \"$DATABASE_URL\" to seed synthetic users & events."
+            "PostgreSQL 'events' table is empty; run scripts/seed_postgres.py --database-url \"$DATABASE_URL\" to load seed records."
+        );
+    } else if runs_count == 0 {
+        tracing::warn!(
+            "PostgreSQL has {events_count} events and 0 benchmark runs; call POST /api/runs/benchmark once to initialize baseline telemetry."
         );
     } else {
-        let runs_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM benchmark_runs")
-            .fetch_one(db)
-            .await
-            .unwrap_or(0);
-        if runs_count == 0 {
-            tracing::warn!(
-                "PostgreSQL has {events_count} events but 0 benchmark runs — trigger POST /api/runs/benchmark once to pre-warm dashboard telemetry."
-            );
-        } else {
-            tracing::info!(
-                "PostgreSQL schema verified: {events_count} events, {runs_count} benchmark runs."
-            );
-        }
+        tracing::info!(
+            "PostgreSQL schema ready: {events_count} events, {runs_count} benchmark runs."
+        );
     }
 
     Ok(())

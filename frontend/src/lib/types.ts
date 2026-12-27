@@ -410,13 +410,20 @@ export interface RiskScoreBreakdown {
   isSelfLearningPromoted: boolean;
 }
 
+const CROSS_BOOST_RE = /Cross-channel signals in Meko \(([^)]+)\) boosted risk \+(\d+)/;
+const PG_BOOST_RE = /Postgres SQL context:[^|]+\+(\d+)/;
+const CHANNEL_KV_RE = /channel=(login|device|support|transaction)/;
+const BRACKET_TAG_RE = /\[([^\]]+)\]/;
+const PATTERN_PREFIX_RE = /^CONFIRMED ATTACKER PATTERN\s*(\[[^\]]+\])?:?\s*/;
+const RULE_HEADING_RE = /Rule [A-Z]-\d+:[^>\n]+/;
+
 export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
   const reason = String(d?.reason ?? "");
   const clampedTotal = Math.max(0, Math.min(100, Number(d?.risk_score) || 0));
 
   let rawCrossBoost = 0;
   let priorChannels: string[] = [];
-  const crossMatch = reason.match(/Cross-channel signals in Meko \(([^)]+)\) boosted risk \+(\d+)/);
+  const crossMatch = reason.match(CROSS_BOOST_RE);
   if (crossMatch) {
     priorChannels = crossMatch[1]
       .split(",")
@@ -430,7 +437,7 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
     isSelfLearningHit || reason.includes("Matched confirmed attacker pattern");
   const rawPatternBoost = isPatternHit ? 48 : 0;
 
-  const pgMatch = reason.match(/Postgres SQL context:[^|]+\+(\d+)/);
+  const pgMatch = reason.match(PG_BOOST_RE);
   const rawPgBoost = pgMatch
     ? parseInt(pgMatch[1], 10) || 0
     : d?.postgres_context?.sql_velocity_boost && clampedTotal >= 14
@@ -441,7 +448,7 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
     const chSet = new Set<string>();
     for (const r of d.meko_retrievals) {
       const snip = String(r?.snippet ?? "");
-      const m = snip.match(/channel=(login|device|support|transaction)/);
+      const m = snip.match(CHANNEL_KV_RE);
       if (m && m[1] !== d.channel) chSet.add(m[1]);
     }
     priorChannels = Array.from(chSet);
@@ -451,7 +458,6 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
   const isLockedEcho =
     reason.includes("Account locked") || reason.includes("already blocked");
 
-  // Estimate raw single-channel base score without collapsing to 0 when total is capped at 100
   let rawBase = isLockedEcho
     ? clampedTotal
     : clampedTotal < 100
@@ -459,7 +465,6 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
     : Math.max(25, 100 - rawBoosts);
   if (clampedTotal === 0) rawBase = 0;
 
-  // Scale rendered bar widths proportionally so their sum NEVER exceeds clampedTotal (<= 100%)
   const rawSum = rawBase + rawCrossBoost + rawPatternBoost + rawPgBoost;
   const scale = rawSum > 0 ? clampedTotal / rawSum : 0;
 
@@ -516,16 +521,27 @@ export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
     const sepIdx = txt.indexOf(" :: ");
     const head = sepIdx !== -1 ? txt.slice(0, sepIdx) : txt;
     const detail = sepIdx !== -1 ? txt.slice(sepIdx + 4).trim() : head;
-    const getField = (key: string) => {
-      const m = head.match(new RegExp(`${key}=([^\\s]+)`));
-      return m ? m[1] : "";
-    };
-    const ch = getField("channel") || "signal";
-    const evType = getField("type") || "anomaly";
-    const ip = getField("ip");
-    const dev = getField("device");
-    const score = getField("score");
-    const dec = getField("decision");
+
+    let ch = "signal";
+    let evType = "anomaly";
+    let ip = "";
+    let dev = "";
+    let score = "";
+    let dec = "";
+
+    for (const token of head.split(/\s+/)) {
+      const eq = token.indexOf("=");
+      if (eq <= 0) continue;
+      const k = token.slice(0, eq);
+      const v = token.slice(eq + 1);
+      if (!v) continue;
+      if (k === "channel") ch = v;
+      else if (k === "type") evType = v;
+      else if (k === "ip") ip = v;
+      else if (k === "device") dev = v;
+      else if (k === "score") score = v;
+      else if (k === "decision") dec = v;
+    }
 
     const meta: { label: string; value: string }[] = [];
     if (ip) meta.push({ label: "IP", value: ip });
@@ -543,10 +559,10 @@ export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
   }
 
   if (txt.startsWith("CONFIRMED ATTACKER PATTERN")) {
-    const bracketMatch = txt.match(/\[([^\]]+)\]/);
+    const bracketMatch = txt.match(BRACKET_TAG_RE);
     const tag = bracketMatch ? bracketMatch[1] : "CONFIRMED PATTERN";
     const isAuto = tag.includes("AUTO-LEARNED");
-    const body = txt.replace(/^CONFIRMED ATTACKER PATTERN\s*(\[[^\]]+\])?:?\s*/, "");
+    const body = txt.replace(PATTERN_PREFIX_RE, "");
     return {
       kind: "pattern",
       title: isAuto ? "Runtime Self-Learned Fraud Ring" : `Threat Intel · ${tag}`,
@@ -560,7 +576,7 @@ export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
 
   const lines = txt.split("\n").map((l) => l.trim()).filter(Boolean);
   const sectionLine = lines.find((l) => l.startsWith("Section:")) || "";
-  const ruleMatch = sectionLine.match(/Rule [A-Z]-\d+:[^>\n]+/);
+  const ruleMatch = sectionLine.match(RULE_HEADING_RE);
   const body = lines.filter((l) => !l.startsWith("Section:")).join(" ") || txt;
 
   return {

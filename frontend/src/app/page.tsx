@@ -84,7 +84,6 @@ export default function DashboardPage() {
   const handleAutoDemoConsumed = useCallback(() => setSandboxAutoPending(false), []);
   const hasSelectedTraceRef = useRef(false);
 
-  // Hydrate persisted UI/UX gradient & wallpaper settings on client
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
@@ -97,7 +96,6 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Apply selected gradient, wallpaper texture/image, and surface glass mode live to document.body
   useEffect(() => {
     const computed = buildAppearanceBackgroundStyle(appearance);
     document.body.style.backgroundColor = computed.backgroundColor;
@@ -233,8 +231,8 @@ export default function DashboardPage() {
       pushStatus({
         tone: "success",
         text: persistentLearning
-          ? "Persistent Cross-Session Benchmark complete! Prior promoted immunity patterns carried forward."
-          : "Benchmark complete! Postgres & Meko Cloud Self-Learning metrics updated.",
+          ? "Persistent cross-session benchmark complete. Promoted immunity patterns carried forward."
+          : "Benchmark complete. Postgres and Meko telemetry updated.",
       });
       hasSelectedTraceRef.current = false;
       setSelectedTrace(null);
@@ -291,7 +289,7 @@ export default function DashboardPage() {
     });
   };
 
-  const handleJudgeTourStep = async (step: number) => {
+  const handleWalkthroughStep = async (step: number) => {
     setActiveTourStep(step);
     if (step === 1) {
       setIsPlaying(false);
@@ -301,7 +299,7 @@ export default function DashboardPage() {
       if (preferred) {
         setFocusedCaseRequest({ caseId: preferred.attack_case_id, nonce: Date.now() });
         pushStatus(
-          `Step 1/5 — Expanded ${preferred.attack_case_id} (${preferred.victim_handle}): Without Meko missed every channel, Meko caught it ${preferred.steps_earlier_with_meko} steps early.`
+          `Step 1/5: Expanded ${preferred.attack_case_id} (${preferred.victim_handle}) comparing isolated agents vs Meko early block (+${preferred.steps_earlier_with_meko} steps).`
         );
       }
     } else if (step === 2) {
@@ -312,7 +310,7 @@ export default function DashboardPage() {
       }
       setIsPlaying(true);
       pushStatus(
-        "Step 2/5 — Playing 4-Agent Cross-Channel Replay showing live correlation across Login, Device, Support & Tx agents."
+        "Step 2/5: Playing 4-agent cross-channel replay across Login, Device, Support, and Transaction agents."
       );
     } else if (step === 3) {
       setIsPlaying(false);
@@ -327,7 +325,7 @@ export default function DashboardPage() {
       if (target) {
         await openTraceForDecision(target.decision_id);
         pushStatus(
-          `Step 3/5 — Opened 2-Minute Decision Trace (${target.decision_id}): Meko retrieval ledger + executable ERC-20 Revoke calldata.`
+          `Step 3/5: Opened decision trace ${target.decision_id} with Meko retrieval ledger and ERC-20 revoke calldata.`
         );
       } else {
         setActiveTab("trace");
@@ -337,7 +335,7 @@ export default function DashboardPage() {
       setActiveTab("sandbox");
       setSandboxAutoPending(true);
       pushStatus(
-        "Step 4/5 — Auto-running Live 4-Step Herd Immunity sequence: Patient Zero -> Auto-Promote -> Victim B Step-1 Block -> Passkey Allow."
+        "Step 4/5: Running live 4-step herd immunity sequence (Patient Zero -> Auto-Promote -> Victim B Step-1 Block -> Passkey Allow)."
       );
     } else if (step === 5) {
       setIsPlaying(false);
@@ -349,7 +347,7 @@ export default function DashboardPage() {
           "Explain how AEGIS-MEKO achieved 12/12 ATO prevention with 0 false positives using Dual-Datapacks and Self-Learning Herd Immunity.",
       });
       pushStatus(
-        "Step 5/5 — Reviewing Meko Dual-Datapack Self-Learning Loop metrics & interactive HITL AI Copilot."
+        "Step 5/5: Opened Meko dual-datapack self-learning telemetry and AI Security Copilot."
       );
     }
   };
@@ -377,7 +375,6 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen text-slate-900">
-      {/* Sticky Top Bar on Tablet/Desktop; natural flow on Mobile to preserve screen height */}
       <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-md md:sticky md:top-0 md:z-30">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:flex-nowrap lg:py-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -400,7 +397,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Compact Status Capsule keeps header single-row at 1024px+ */}
             <span
               title={`${(overview?.total_events ?? 0).toLocaleString()} Events | 2 Meko Datapacks | ${activeLlmLabel}${activeLlmModel ? ` (${activeLlmModel})` : ""}`}
               className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-medium text-slate-700 md:inline-flex"
@@ -450,7 +446,6 @@ export default function DashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
-        {/* Multi-Stage Live Benchmark Progress Tracker */}
         {runningBenchmark && (
           <div
             role="status"
@@ -537,7 +532,6 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Top KPI Cards */}
         <KpiGrid
           withMeko={w}
           withoutMeko={wo}
@@ -545,7 +539,6 @@ export default function DashboardPage() {
           loading={initialLoading && !w}
         />
 
-        {/* Slim Visual Pipeline Bar (Collapsible Details) */}
         <section className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -605,17 +598,16 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* 1-Click Guided Judge Walkthrough Bar */}
         <section
-          aria-label="Judge Guided Walkthrough"
+          aria-label="Guided Scenario Walkthrough"
           className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-white to-sky-50/90 px-4 py-3 shadow-card"
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 shrink-0 text-indigo-600" />
-              <span className="text-xs font-bold text-slate-900">Judge Walkthrough</span>
+              <span className="text-xs font-bold text-slate-900">Guided Walkthrough</span>
               <span className="hidden rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 sm:inline-flex">
-                90-Sec Tour
+                5-Step Flow
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -631,7 +623,7 @@ export default function DashboardPage() {
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => handleJudgeTourStep(s.id)}
+                    onClick={() => handleWalkthroughStep(s.id)}
                     className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       isCurrent
                         ? "bg-indigo-600 text-white shadow-sm"
@@ -647,7 +639,6 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* WAI-ARIA Accessible Segmented Pill Navigation */}
         <div
           role="tablist"
           aria-label="AEGIS-MEKO Dashboard Views"
@@ -708,7 +699,6 @@ export default function DashboardPage() {
           })}
         </div>
 
-        {/* Active View Tab Panel */}
         <div
           role="tabpanel"
           id={`panel-${activeTab}`}

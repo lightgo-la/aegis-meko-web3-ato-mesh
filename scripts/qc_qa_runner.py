@@ -32,7 +32,6 @@ def http_get(url: str, timeout: float = 8.0) -> tuple[int, str, dict]:
 def run_qa_1000() -> dict:
     rng = random.Random(20261227)
 
-    # Pre-fetch valid run_id and decision_ids for realistic QA queries
     st, ov_raw, _ = http_get(f"{API_BASE}/api/overview")
     assert st == 200, f"Overview failed: {st}"
     ov = json.loads(ov_raw)
@@ -51,7 +50,7 @@ def run_qa_1000() -> dict:
         "ato_fraud_ring",
         "nonexistent_tag",
         "ato%' OR '1'='1",
-        "🔥_unicode_test",
+        "utf8_probe_\u00e9\u03a9",
     ]
     edge_limits = [-100, -1, 0, 1, 5, 50, 500, 999999]
     edge_offsets = [-50, -1, 0, 10, 500, 1999, 5000]
@@ -69,10 +68,10 @@ def run_qa_1000() -> dict:
             lim = edge_limits[i % len(edge_limits)]
             tasks.append(("events_scenario", f"{API_BASE}/api/events?scenario={sc}&limit={lim}"))
         elif kind == 4:
-             if i % 2 == 0:
-                 tasks.append(("overview_invariants", f"{API_BASE}/api/overview"))
-             else:
-                 tasks.append(("llm_config_invariants", f"{API_BASE}/api/llm/config"))
+            if i % 2 == 0:
+                tasks.append(("overview_invariants", f"{API_BASE}/api/overview"))
+            else:
+                tasks.append(("llm_config_invariants", f"{API_BASE}/api/llm/config"))
         elif kind == 5:
             tasks.append(("cases_invariants", f"{API_BASE}/api/cases"))
         elif kind == 6:
@@ -166,7 +165,6 @@ def run_qa_1000() -> dict:
                 return f"#{idx} [{kind}] events is not a list"
             if len(evs) > 500:
                 return f"#{idx} [{kind}] limit cap exceeded: {len(evs)}"
-            # Check chronological seq_no order
             seqs = [e["seq_no"] for e in evs]
             if seqs != sorted(seqs):
                 return f"#{idx} [{kind}] events not sorted by seq_no"
@@ -178,7 +176,7 @@ def run_qa_1000() -> dict:
             if not {"anthropic", "opencode", "openai"}.issubset(prov_ids):
                 return f"#{idx} [{kind}] missing providers: {prov_ids}"
             if "sk-ant-usr" in body or "mko_tkn_" in body:
-                return f"#{idx} [{kind}] leaked raw API secret!"
+                return f"#{idx} [{kind}] leaked raw API secret"
         elif kind == "cases_invariants":
             cases = data.get("cases", [])
             if len(cases) != 12:

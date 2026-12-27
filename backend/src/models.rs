@@ -109,7 +109,7 @@ pub struct RetrievalItem {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct RunBenchmarkRequest {
-    pub mode: Option<String>, // "both" | "with_meko" | "without_meko"
+    pub mode: Option<String>,
     pub max_events: Option<i32>,
     pub provider: Option<String>,
     pub model: Option<String>,

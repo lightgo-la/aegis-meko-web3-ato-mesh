@@ -8,13 +8,48 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::llm::{
-    generate_completion, provider_short_name, LlmCompletionRequest, LlmMessage, RuntimeLlmState,
+    generate_completion_for_target, provider_short_name, LlmMessage, ResolvedLlmTarget,
 };
 use crate::meko::{MekoClient, MemoryWriteRequest};
 use crate::models::{
     LiveEvaluateRequest, LiveSandboxAccount, LiveSandboxEvent, PostgresContextTelemetry,
     RetrievalItem, SecurityEvent, UserProfile,
 };
+
+#[inline]
+fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let h = haystack.as_bytes();
+    let n = needle.as_bytes();
+    h.len() >= n.len() && h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+}
+
+#[inline]
+fn contains_prefixed(haystack: &str, prefix: &str, value: &str) -> bool {
+    let total = prefix.len() + value.len();
+    if haystack.len() < total {
+        return false;
+    }
+    let hb = haystack.as_bytes();
+    let pb = prefix.as_bytes();
+    let vb = value.as_bytes();
+    for i in 0..=(hb.len() - total) {
+        if &hb[i..i + pb.len()] == pb && &hb[i + pb.len()..i + total] == vb {
+            return true;
+        }
+    }
+    false
+}
+
+#[inline]
+fn is_headless_ua(ua: &str) -> bool {
+    contains_ignore_ascii_case(ua, "headless")
+        || contains_ignore_ascii_case(ua, "puppeteer")
+        || contains_ignore_ascii_case(ua, "playwright")
+        || contains_ignore_ascii_case(ua, "selenium")
+}
 
 #[derive(Clone)]
 pub struct AgentConversations {
@@ -23,29 +58,28 @@ pub struct AgentConversations {
 }
 
 pub async fn init_agent_conversations(meko: &MekoClient, run_id: &str) -> Result<AgentConversations> {
-    let mut signal_convs = HashMap::new();
-    for agent_id in [
-        "login_agent",
-        "device_agent",
-        "support_agent",
-        "transaction_agent",
-    ] {
-        let cid = meko
-            .create_conversation(
-                &meko.signal_datapack_id,
-                agent_id,
-                &format!("{run_id}::{agent_id}"),
-            )
-            .await?;
-        signal_convs.insert(agent_id.to_string(), cid);
-    }
-    let pattern_conv_id = meko
-        .create_conversation(
-            &meko.pattern_datapack_id,
-            "threat_intel_agent",
-            &format!("{run_id}::threat_intel"),
-        )
-        .await?;
+    let sig_dp = &meko.signal_datapack_id;
+    let pat_dp = &meko.pattern_datapack_id;
+
+    let t_login = format!("{run_id}::login_agent");
+    let t_device = format!("{run_id}::device_agent");
+    let t_support = format!("{run_id}::support_agent");
+    let t_tx = format!("{run_id}::transaction_agent");
+    let t_pat = format!("{run_id}::threat_intel");
+
+    let (c_login, c_device, c_support, c_tx, pattern_conv_id) = tokio::try_join!(
+        meko.create_conversation(sig_dp, "login_agent", &t_login),
+        meko.create_conversation(sig_dp, "device_agent", &t_device),
+        meko.create_conversation(sig_dp, "support_agent", &t_support),
+        meko.create_conversation(sig_dp, "transaction_agent", &t_tx),
+        meko.create_conversation(pat_dp, "threat_intel_agent", &t_pat),
+    )?;
+
+    let mut signal_convs = HashMap::with_capacity(4);
+    signal_convs.insert("login_agent".to_string(), c_login);
+    signal_convs.insert("device_agent".to_string(), c_device);
+    signal_convs.insert("support_agent".to_string(), c_support);
+    signal_convs.insert("transaction_agent".to_string(), c_tx);
 
     Ok(AgentConversations {
         signal_convs,
@@ -53,7 +87,6 @@ pub async fn init_agent_conversations(meko: &MekoClient, run_id: &str) -> Result
     })
 }
 
-/// Builds an ABI-encoded ERC-20 `approve(spender, 0)` revoke calldata hex string when `spender` is a valid 20-byte hex EVM address.
 pub fn build_erc20_revoke_calldata(spender: Option<&str>) -> Option<String> {
     let raw = spender.map(str::trim)?;
     let hex_body = raw
@@ -69,7 +102,6 @@ pub fn build_erc20_revoke_calldata(spender: Option<&str>) -> Option<String> {
     ))
 }
 
-/// Builds a structured Web3 SOAR / SIEM freeze webhook payload for downstream firewall or multisig triggers.
 pub fn build_siem_alert_payload(
     user_id: &str,
     handle: &str,
@@ -110,8 +142,6 @@ pub struct CorrelationInput<'a> {
     pub hard_malicious_ioc: bool,
 }
 
-/// Shared risk-correlation + anti-poisoning guardrail scoring applied by both the batch benchmark engine
-/// and the live interactive event engine so detection & memory-governance logic remain unified.
 pub fn apply_score_correlation_and_governance(
     input: &CorrelationInput<'_>,
     reasons: &mut Vec<String>,
@@ -128,13 +158,12 @@ pub fn apply_score_correlation_and_governance(
         ));
     }
 
-    // Cap distinct correlated channels cleanly so repeated signal floods on one channel cannot amplify artificially.
     if !input.matched_prior_channels.is_empty() && score >= 14 {
         let distinct_ch = input.matched_prior_channels.len().min(4) as i32;
         let boost = distinct_ch * 28;
         score += boost;
-        let mut ch_list: Vec<String> = input.matched_prior_channels.iter().cloned().collect();
-        ch_list.sort();
+        let mut ch_list: Vec<&str> = input.matched_prior_channels.iter().map(String::as_str).collect();
+        ch_list.sort_unstable();
         reasons.push(format!(
             "Cross-channel signals in Meko ({}) boosted risk +{boost}",
             ch_list.join(", ")
@@ -152,8 +181,6 @@ pub fn apply_score_correlation_and_governance(
         }
     }
 
-    // Anti-poisoning / Human False-Positive Clearance guardrail: attenuate only non-malicious ambiguity
-    // (never allow spoofed wallet extensions, headless automation, or drainer approvals to bypass).
     if input.fp_guardrail_hit && !input.pattern_hit && !input.hard_malicious_ioc {
         score = (score - 45).max(5);
         reasons.push(
@@ -174,11 +201,7 @@ pub fn apply_score_correlation_and_governance(
 }
 
 fn event_has_hard_malicious_ioc(ev: &SecurityEvent) -> bool {
-    let ua_lower = ev.user_agent.to_ascii_lowercase();
-    let headless = ua_lower.contains("headless")
-        || ua_lower.contains("puppeteer")
-        || ua_lower.contains("playwright")
-        || ua_lower.contains("selenium");
+    let headless = is_headless_ua(&ev.user_agent);
     let failed = ev
         .raw_payload
         .get("failed_attempts_15m")
@@ -188,8 +211,8 @@ fn event_has_hard_malicious_ioc(ev: &SecurityEvent) -> bool {
         .contract_action
         .as_deref()
         .map(|c| {
-            let cu = c.to_ascii_uppercase();
-            cu.contains("MAX_UINT256") || cu.contains("DRAINER")
+            contains_ignore_ascii_case(c, "MAX_UINT256")
+                || contains_ignore_ascii_case(c, "DRAINER")
         })
         .unwrap_or(false);
     ev.wallet_extension.starts_with("ext_")
@@ -212,9 +235,9 @@ fn retrieval_matches_fp_guardrail(
     if txt.contains("run=") && !txt.contains(run_marker) {
         return false;
     }
-    let user_ok = txt.contains(&format!("user={user_id}"));
-    let device_ok = !device_hash.is_empty() && txt.contains(&format!("device={device_hash}"));
-    let subnet_ok = !ip_subnet.is_empty() && txt.contains(&format!("subnet={ip_subnet}"));
+    let user_ok = contains_prefixed(txt, "user=", user_id);
+    let device_ok = !device_hash.is_empty() && contains_prefixed(txt, "device=", device_hash);
+    let subnet_ok = !ip_subnet.is_empty() && contains_prefixed(txt, "subnet=", ip_subnet);
     user_ok && (device_ok || subnet_ok)
 }
 
@@ -230,8 +253,8 @@ pub fn agent_for_channel(channel: &str) -> &'static str {
 
 #[derive(Debug)]
 pub struct EvaluatedEvent {
-    pub agent_name: String,
-    pub decision: String,
+    pub agent_name: &'static str,
+    pub decision: &'static str,
     pub risk_score: i32,
     pub reason: String,
     pub signal_saved: bool,
@@ -258,38 +281,59 @@ fn is_whitelisted(user: &UserProfile, dest: Option<&str>) -> bool {
         .unwrap_or(false)
 }
 
-/// Safely extracts an IPv4 `/24` or IPv6 prefix while stripping SQL LIKE wildcards (`%`, `_`, `\`).
 pub fn extract_safe_ip_subnet(ip: &str) -> String {
-    let cleaned: String = ip
-        .trim()
-        .chars()
-        .filter(|c| c.is_ascii_hexdigit() || *c == '.' || *c == ':')
-        .collect();
-    if !cleaned.chars().any(|c| c.is_ascii_hexdigit()) {
+    let mut cleaned = String::with_capacity(ip.len());
+    let mut has_hex = false;
+    let mut has_colon = false;
+    for c in ip.trim().chars() {
+        if c.is_ascii_hexdigit() {
+            has_hex = true;
+            cleaned.push(c);
+        } else if c == ':' {
+            has_colon = true;
+            cleaned.push(':');
+        } else if c == '.' {
+            cleaned.push('.');
+        }
+    }
+    if !has_hex {
         return "invalid-ip".to_string();
     }
-    if cleaned.contains(':') {
-        let parts: Vec<&str> = cleaned.split(':').filter(|s| !s.is_empty()).take(3).collect();
-        if parts.is_empty() {
+    if has_colon {
+        let mut out = String::with_capacity(cleaned.len());
+        let mut count = 0usize;
+        for seg in cleaned.split(':').filter(|s| !s.is_empty()).take(3) {
+            if count > 0 {
+                out.push(':');
+            }
+            out.push_str(seg);
+            count += 1;
+        }
+        if count == 0 {
             "ipv6-local".to_string()
         } else {
-            parts.join(":")
+            out
         }
     } else {
-        let octets: Vec<&str> = cleaned.split('.').filter(|s| !s.is_empty()).collect();
-        if octets.len() >= 3 {
-            format!("{}.{}.{}", octets[0], octets[1], octets[2])
-        } else if !octets.is_empty() {
-            octets.join(".")
-        } else {
-            "invalid-ip".to_string()
-        }
+        let mut iter = cleaned.split('.').filter(|s| !s.is_empty());
+        let (Some(a), Some(b), Some(c)) = (iter.next(), iter.next(), iter.next()) else {
+            let mut out = String::with_capacity(cleaned.len());
+            for (idx, seg) in cleaned.split('.').filter(|s| !s.is_empty()).enumerate() {
+                if idx > 0 {
+                    out.push('.');
+                }
+                out.push_str(seg);
+            }
+            return if out.is_empty() {
+                "invalid-ip".to_string()
+            } else {
+                out
+            };
+        };
+        format!("{a}.{b}.{c}")
     }
 }
 
-/// Queries live relational telemetry from PostgreSQL to blend structured SQL context
-/// (account lock state, cross-account IP subnet velocity, malicious extension spread)
-/// directly into the agent's context alongside Meko memory & KB retrieval.
 pub async fn query_postgres_context(
     db: &PgPool,
     user: &UserProfile,
@@ -362,11 +406,7 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
         .get("extension_hash_mismatch")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let ua_lower = ev.user_agent.to_ascii_lowercase();
-    let headless = ua_lower.contains("headless")
-        || ua_lower.contains("puppeteer")
-        || ua_lower.contains("playwright")
-        || ua_lower.contains("selenium");
+    let headless = is_headless_ua(&ev.user_agent);
     let geo_changed = !ev.geo_country.eq_ignore_ascii_case(&user.home_country);
     let device_changed = ev.device_hash != user.baseline_device_hash;
     let hw_attested = ev
@@ -432,12 +472,11 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
         }
         "support" => {
             if let Some(sa) = ev.support_action.as_deref() {
-                let sa_lower = sa.to_ascii_lowercase();
-                if sa_lower.contains("2fa")
-                    || sa_lower.contains("mfa")
-                    || sa_lower.contains("whitelist")
-                    || sa_lower.contains("recovery")
-                    || sa_lower.contains("otp")
+                if contains_ignore_ascii_case(sa, "2fa")
+                    || contains_ignore_ascii_case(sa, "mfa")
+                    || contains_ignore_ascii_case(sa, "whitelist")
+                    || contains_ignore_ascii_case(sa, "recovery")
+                    || contains_ignore_ascii_case(sa, "otp")
                 {
                     score += 34;
                     suspicious = true;
@@ -477,7 +516,7 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
 
             if !whitelisted {
                 suspicious = true;
-                if action.contains("PROBE") || (amt > 0.0 && amt <= 5.0) {
+                if contains_ignore_ascii_case(action, "PROBE") || (amt > 0.0 && amt <= 5.0) {
                     score += 26;
                     reasons.push(format!("Micro dust probe (${amt:.2}) to unverified address"));
                 }
@@ -595,21 +634,19 @@ struct MekoEvidence {
 }
 
 fn matches_pattern_ioc(txt: &str, asn: &str, ev: &SecurityEvent, ip_subnet: &str) -> bool {
-    let txt_lower = txt.to_ascii_lowercase();
-    (!asn.is_empty() && txt_lower.contains(&asn.to_ascii_lowercase()))
-        || txt_lower.contains(&ev.device_hash.to_ascii_lowercase())
+    (!asn.is_empty() && contains_ignore_ascii_case(txt, asn))
+        || (!ev.device_hash.is_empty() && contains_ignore_ascii_case(txt, &ev.device_hash))
         || (ev.wallet_extension.starts_with("ext_")
-            && txt_lower.contains(&ev.wallet_extension.to_ascii_lowercase()))
-        || (txt.contains(ip_subnet) && ev.is_tor_vpn)
+            && contains_ignore_ascii_case(txt, &ev.wallet_extension))
+        || (ev.is_tor_vpn && txt.contains(ip_subnet))
         || ev
             .destination_address
             .as_deref()
             .filter(|d| !d.is_empty())
-            .map(|d| txt_lower.contains(&d.to_ascii_lowercase()))
+            .map(|d| contains_ignore_ascii_case(txt, d))
             .unwrap_or(false)
 }
 
-/// Unified Meko dual-datapack evidence collector shared by both batch benchmark and live sandbox engines.
 fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
     let ev = input.ev;
     let run_marker = format!("run={}", input.run_id);
@@ -633,7 +670,7 @@ fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
             }
             if item.snippet.contains(&run_marker) && item.snippet.contains(&user_marker) {
                 for ch in ["login", "device", "support", "transaction"] {
-                    if ch != ev.channel && item.snippet.contains(&format!("channel={ch}")) {
+                    if ch != ev.channel && contains_prefixed(&item.snippet, "channel=", ch) {
                         matched_prior_channels.insert(ch.to_string());
                     }
                 }
@@ -669,7 +706,7 @@ fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
                 }
                 if text.contains(&run_marker) && text.contains(&user_marker) {
                     for ch in ["login", "device", "support", "transaction"] {
-                        if ch != ev.channel && text.contains(&format!("channel={ch}")) {
+                        if ch != ev.channel && contains_prefixed(text, "channel=", ch) {
                             matched_prior_channels.insert(ch.to_string());
                         }
                     }
@@ -786,11 +823,11 @@ struct LlmSummaryContext<'a> {
 }
 
 async fn optional_llm_summary(
-    llm: &RuntimeLlmState,
+    llm: &ResolvedLlmTarget,
     http: &reqwest::Client,
     ctx: &LlmSummaryContext<'_>,
 ) -> Option<(String, i32, i32, String, String)> {
-    if !llm.is_provider_ready(&llm.active_provider) {
+    if !llm.is_ready() {
         return None;
     }
 
@@ -835,20 +872,7 @@ async fn optional_llm_summary(
         role: "user".to_string(),
         content: prompt,
     }];
-    match generate_completion(
-        http,
-        llm,
-        &LlmCompletionRequest {
-            override_provider: None,
-            override_model: None,
-            system_prompt: None,
-            messages: &msgs,
-            max_tokens: 240,
-            temperature: 0.1,
-        },
-    )
-    .await
-    {
+    match generate_completion_for_target(http, llm, None, &msgs, 240, 0.1).await {
         Ok(c) => Some((c.text, c.input_tokens, c.output_tokens, c.provider, c.model)),
         Err(e) => {
             tracing::warn!("LLM analyst reasoning skipped ({e})");
@@ -857,9 +881,9 @@ async fn optional_llm_summary(
     }
 }
 
-pub async fn evaluate_without_meko(user: &UserProfile, ev: &SecurityEvent) -> EvaluatedEvent {
+pub fn evaluate_without_meko(user: &UserProfile, ev: &SecurityEvent) -> EvaluatedEvent {
     let t0 = Instant::now();
-    let agent_name = agent_for_channel(&ev.channel).to_string();
+    let agent_name = agent_for_channel(&ev.channel);
     let (score, mut reasons, _suspicious) = local_channel_assessment(user, ev);
 
     let decision = if score >= 75 {
@@ -876,7 +900,7 @@ pub async fn evaluate_without_meko(user: &UserProfile, ev: &SecurityEvent) -> Ev
 
     EvaluatedEvent {
         agent_name,
-        decision: decision.to_string(),
+        decision,
         risk_score: score.min(100),
         reason: reasons.join(" | "),
         signal_saved: false,
@@ -896,7 +920,7 @@ pub async fn evaluate_without_meko(user: &UserProfile, ev: &SecurityEvent) -> Ev
 pub struct MekoEvalEnv<'a> {
     pub run_id: &'a str,
     pub db: &'a PgPool,
-    pub llm: &'a RuntimeLlmState,
+    pub llm: &'a ResolvedLlmTarget,
     pub meko: &'a MekoClient,
     pub http: &'a reqwest::Client,
     pub convs: &'a AgentConversations,
@@ -919,14 +943,14 @@ pub async fn evaluate_with_meko(
     let persistent_learning = env.persistent_learning;
 
     let t0 = Instant::now();
-    let agent_name = agent_for_channel(&ev.channel).to_string();
+    let agent_name = agent_for_channel(&ev.channel);
     let (score, mut reasons, suspicious) = local_channel_assessment(user, ev);
 
     if blocked_users.contains(&ev.user_id) {
-        let conv_id = convs.signal_convs.get(&agent_name).cloned();
+        let conv_id = convs.signal_convs.get(agent_name).cloned();
         return EvaluatedEvent {
             agent_name,
-            decision: "BLOCK".to_string(),
+            decision: "BLOCK",
             risk_score: 100,
             reason: "Account locked (Postgres users.account_status=BLOCKED via Meko cross-channel defense)".to_string(),
             signal_saved: false,
@@ -946,7 +970,7 @@ pub async fn evaluate_with_meko(
     if !suspicious {
         return EvaluatedEvent {
             agent_name,
-            decision: "ALLOW".to_string(),
+            decision: "ALLOW",
             risk_score: 0,
             reason: "Clean baseline traffic (filtered before Meko memory write)".to_string(),
             signal_saved: false,
@@ -965,7 +989,7 @@ pub async fn evaluate_with_meko(
 
     let conv_id = convs
         .signal_convs
-        .get(&agent_name)
+        .get(agent_name)
         .cloned()
         .unwrap_or_default();
 
@@ -990,17 +1014,12 @@ pub async fn evaluate_with_meko(
         ev.contract_action.as_deref().unwrap_or("")
     );
 
-    // Concurrently blend 4 live context queries:
-    // 1. Live PostgreSQL SQL telemetry (cross-account subnet/extension velocity + account status)
-    // 2. Meko Datapack A hybrid context_search (semantic + telemetry)
-    // 3. Meko Datapack A strongly-consistent run-scoped memory_get_all (zero indexing lag)
-    // 4. Meko Datapack B hybrid knowledgebase_search (playbook + confirmed & auto-learned patterns)
     let (pg_ctx, sig_res_opt, run_mem_opt, kb_res_opt) = tokio::join!(
         query_postgres_context(db, user, ev),
         meko.context_search(
             &meko.signal_datapack_id,
             &conv_id,
-            Some(&agent_name),
+            Some(agent_name),
             &sig_query,
             10,
         ),
@@ -1046,7 +1065,7 @@ pub async fn evaluate_with_meko(
     if final_score < 18 {
         return EvaluatedEvent {
             agent_name,
-            decision: decision.to_string(),
+            decision,
             risk_score: final_score,
             reason: reasons.join(" | "),
             signal_saved: false,
@@ -1060,7 +1079,6 @@ pub async fn evaluate_with_meko(
         };
     }
 
-    // Persist account risk state back into PostgreSQL relational ledger
     if decision == "BLOCK" {
         blocked_users.insert(ev.user_id.clone());
         let _ = sqlx::query("UPDATE users SET account_status = 'BLOCKED' WHERE user_id = $1")
@@ -1076,7 +1094,6 @@ pub async fn evaluate_with_meko(
         .await;
     }
 
-    // Self-learning loop: if BLOCKED on novel fraud-ring IOC, auto-promote pattern to Datapack B
     if decision == "BLOCK" {
         let ring_sig = format!("{}|{}", ip_subnet, ev.wallet_extension);
         if ev.wallet_extension.starts_with("ext_") && !promoted_ring_signatures.contains(&ring_sig) {
@@ -1100,7 +1117,6 @@ pub async fn evaluate_with_meko(
                 .await
                 .is_ok()
             {
-                // Brief pause (once per novel ring) so Meko's KB chunk indexer finishes before subsequent victims query it
                 tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
                 reasons.push(
                     "Self-learning: auto-promoted novel attacker pattern to web3-confirmed-patterns"
@@ -1118,7 +1134,7 @@ pub async fn evaluate_with_meko(
         llm,
         http,
         &LlmSummaryContext {
-            agent_name: &agent_name,
+            agent_name,
             ev,
             pg_ctx: &pg_ctx,
             retrievals: &retrievals,
@@ -1168,7 +1184,7 @@ pub async fn evaluate_with_meko(
         meko.add_and_optionally_promote_memory(MemoryWriteRequest {
             datapack_id: &meko.signal_datapack_id,
             conversation_id: &conv_id,
-            agent_id: &agent_name,
+            agent_id: agent_name,
             run_id: Some(run_id),
             text: &mem_text,
             metadata: json!({
@@ -1183,7 +1199,7 @@ pub async fn evaluate_with_meko(
         meko.add_message(
             &meko.signal_datapack_id,
             &conv_id,
-            &agent_name,
+            agent_name,
             &trace_input,
             &trace_output,
             &final_reason,
@@ -1191,7 +1207,7 @@ pub async fn evaluate_with_meko(
         meko.track_token_usage(
             &meko.signal_datapack_id,
             &conv_id,
-            &agent_name,
+            agent_name,
             in_tokens,
             out_tokens,
             &model_name,
@@ -1206,7 +1222,7 @@ pub async fn evaluate_with_meko(
 
     EvaluatedEvent {
         agent_name,
-        decision: decision.to_string(),
+        decision,
         risk_score: final_score,
         reason: final_reason,
         signal_saved,
@@ -1278,11 +1294,9 @@ async fn query_sandbox_postgres_context(
     }
 }
 
-/// Evaluates an interactive real-time event in the isolated Live Defense Sandbox
-/// using live Meko Cloud dual-datapacks, Postgres sandbox velocity SQL, and executable Web3 countermeasures.
 pub async fn evaluate_live_sandbox_event(
     db: &PgPool,
-    llm: &RuntimeLlmState,
+    llm: &ResolvedLlmTarget,
     meko: &MekoClient,
     http: &reqwest::Client,
     sandbox_run_id: &str,
@@ -1440,14 +1454,24 @@ pub async fn evaluate_live_sandbox_event(
     let (base_score, mut reasons, suspicious) = local_channel_assessment(&user, &ev);
     let ip_subnet = extract_safe_ip_subnet(&ev.ip_address);
 
-    let (pg_ctx, sig_conv_res, pat_conv_res) = tokio::join!(
-        query_sandbox_postgres_context(db, &user, &ev),
-        meko.create_conversation(&meko.signal_datapack_id, &agent_name, "Live Sandbox Stream"),
-        meko.create_conversation(&meko.pattern_datapack_id, "threat_intel_agent", "Live Sandbox KB"),
-    );
-
-    let sig_conv = sig_conv_res.unwrap_or_default();
-    let pat_conv = pat_conv_res.unwrap_or_default();
+    let (pg_ctx, sig_conv, pat_conv) = if suspicious {
+        let (ctx, sc, pc) = tokio::join!(
+            query_sandbox_postgres_context(db, &user, &ev),
+            meko.create_conversation(&meko.signal_datapack_id, &agent_name, "Live Sandbox Stream"),
+            meko.create_conversation(
+                &meko.pattern_datapack_id,
+                "threat_intel_agent",
+                "Live Sandbox KB"
+            ),
+        );
+        (ctx, sc.unwrap_or_default(), pc.unwrap_or_default())
+    } else {
+        (
+            query_sandbox_postgres_context(db, &user, &ev).await,
+            String::new(),
+            String::new(),
+        )
+    };
 
     let sig_query = format!(
         "RISK SIGNAL run={} user={} {} {} {}",
@@ -1615,7 +1639,7 @@ pub async fn evaluate_live_sandbox_event(
         || ev
             .contract_action
             .as_deref()
-            .map(|c| c.to_ascii_uppercase().contains("APPROVE"))
+            .map(|c| contains_ignore_ascii_case(c, "APPROVE"))
             .unwrap_or(false)
             && decision != "ALLOW"
     {
@@ -1730,14 +1754,14 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn single_channel_stealth_steps_do_not_block_without_meko() {
+    #[test]
+    fn single_channel_stealth_steps_do_not_block_without_meko() {
         let user = sample_user();
 
         let mut login_ev = base_event("login");
         login_ev.geo_country = "RO".to_string();
         login_ev.raw_payload = json!({"failed_attempts_15m": 6});
-        let login_res = evaluate_without_meko(&user, &login_ev).await;
+        let login_res = evaluate_without_meko(&user, &login_ev);
         assert_eq!(login_res.decision, "STEP_UP");
         assert!(login_res.risk_score < 75);
 
@@ -1745,7 +1769,7 @@ mod tests {
         dev_ev.device_hash = "dev_evil".to_string();
         dev_ev.wallet_extension = "ext_metamask_clone_v1".to_string();
         dev_ev.user_agent = "HeadlessChrome/130".to_string();
-        let dev_res = evaluate_without_meko(&user, &dev_ev).await;
+        let dev_res = evaluate_without_meko(&user, &dev_ev);
         assert_eq!(dev_res.decision, "STEP_UP");
         assert!(dev_res.risk_score < 75);
 
@@ -1753,12 +1777,12 @@ mod tests {
         drain_ev.destination_address = Some("0xdrainer".to_string());
         drain_ev.contract_action = Some("ERC20_APPROVE_MAX_UINT256".to_string());
         drain_ev.tx_amount_usd = Some(9200.0);
-        let drain_res = evaluate_without_meko(&user, &drain_ev).await;
+        let drain_res = evaluate_without_meko(&user, &drain_ev);
         assert_eq!(drain_res.decision, "BLOCK");
     }
 
-    #[tokio::test]
-    async fn benign_travel_and_new_hardware_stay_allow() {
+    #[test]
+    fn benign_travel_and_new_hardware_stay_allow() {
         let user = sample_user();
 
         let mut travel_ev = base_event("login");
@@ -1768,14 +1792,14 @@ mod tests {
         let (score, _, suspicious) = local_channel_assessment(&user, &travel_ev);
         assert!(suspicious);
         assert!(score < 18);
-        assert_eq!(evaluate_without_meko(&user, &travel_ev).await.decision, "ALLOW");
+        assert_eq!(evaluate_without_meko(&user, &travel_ev).decision, "ALLOW");
 
         let mut hw_ev = base_event("device");
         hw_ev.device_hash = "dev_new_mac".to_string();
         hw_ev.raw_payload = json!({"hardware_key_attestation": true});
         let (hw_score, _, _) = local_channel_assessment(&user, &hw_ev);
         assert!(hw_score < 18);
-        assert_eq!(evaluate_without_meko(&user, &hw_ev).await.decision, "ALLOW");
+        assert_eq!(evaluate_without_meko(&user, &hw_ev).decision, "ALLOW");
     }
 
     #[test]
@@ -1796,8 +1820,8 @@ mod tests {
         assert_eq!(items[1].retrieval_type, "knowledge_base");
     }
 
-    #[tokio::test]
-    async fn qc_10000_fuzz_and_web3_security_invariants() {
+    #[test]
+    fn qc_10000_fuzz_and_web3_security_invariants() {
         let mut seed: u64 = 20261227;
         let mut next_u32 = || -> u32 {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -1855,7 +1879,6 @@ mod tests {
             ev.is_tor_vpn = (next_u32() % 3) == 0;
             ev.user_agent = uas[(next_u32() as usize) % uas.len()].to_string();
 
-            // Subnet sanitization invariant: never contains SQL LIKE wildcards
             let sub = extract_safe_ip_subnet(&ev.ip_address);
             assert!(!sub.is_empty());
             assert!(!sub.contains('%') && !sub.contains('_') && !sub.contains('\''));
@@ -1871,7 +1894,6 @@ mod tests {
                 let amt = amounts[(next_u32() as usize) % amounts.len()];
                 ev.tx_amount_usd = Some(amt);
                 if i % 5 == 0 {
-                    // Lowercase version of EIP-55 whitelisted address MUST match as whitelisted!
                     ev.destination_address =
                         Some("0xabcdef012345678900000000000000000000c01d".to_string());
                     ev.contract_action = Some("ERC20_TRANSFER".to_string());
@@ -1886,19 +1908,18 @@ mod tests {
                 }
             }
 
-            let res = evaluate_without_meko(&user, &ev).await;
+            let res = evaluate_without_meko(&user, &ev);
             assert!(
                 (0..=100).contains(&res.risk_score),
                 "Risk score out of bounds: {}",
                 res.risk_score
             );
             assert!(
-                matches!(res.decision.as_str(), "ALLOW" | "STEP_UP" | "BLOCK"),
+                matches!(res.decision, "ALLOW" | "STEP_UP" | "BLOCK"),
                 "Unexpected decision: {}",
                 res.decision
             );
 
-            // EIP-55 whitelisted finite transfer on baseline geo/device must never BLOCK
             if ch == "transaction"
                 && i % 5 == 0
                 && amt_is_normal(ev.tx_amount_usd)

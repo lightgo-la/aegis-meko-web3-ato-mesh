@@ -21,7 +21,6 @@
   }
 }
 
-/* Smooth Drawer & Dropdown Animations */
 @keyframes aegisDrawerIn {
   from {
     opacity: 0.7;
@@ -65,7 +64,6 @@
   animation: aegisMenuPop 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Respect OS-level reduced motion preference for vestibular safety */
 @media (prefers-reduced-motion: reduce) {
   .animate-drawer-in,
   .animate-fade-in,
@@ -78,7 +76,6 @@
   }
 }
 
-/* Frosted UI/UX surface finish controlled dynamically by Settings */
 body[data-card-surface="glass"] .rounded-2xl.bg-white,
 body[data-card-surface="glass"] header.bg-white\/85 {
   background-color: rgba(255, 255, 255, 0.86);
@@ -92,7 +89,6 @@ body[data-card-surface="sheer"] header.bg-white\/85 {
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
 }
 
-/* Preserve WCAG legibility on muted text when sheer finish or custom wallpaper is active */
 body[data-card-surface="sheer"] .text-slate-400,
 body[data-custom-wallpaper="true"] .text-slate-400 {
   color: #475569;
@@ -108,7 +104,6 @@ body[data-card-surface="solid"] header.bg-white\/85 {
   background-color: #ffffff;
 }
 
-/* Custom subtle scrollbars for light theme */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

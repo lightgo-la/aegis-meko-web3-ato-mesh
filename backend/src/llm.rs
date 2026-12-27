@@ -156,7 +156,26 @@ fn is_private_or_metadata_host(host: &str) -> bool {
     false
 }
 
-/// Validates external or policy-gated local HTTP base URLs to block private IPs, unsafe schemes, & metadata SSRF.
+#[derive(Clone, Debug)]
+pub struct ResolvedLlmTarget {
+    pub provider: String,
+    pub model: String,
+    pub api_key: String,
+    pub base_url: String,
+}
+
+impl ResolvedLlmTarget {
+    pub fn is_ready(&self) -> bool {
+        if self.provider == "heuristic" {
+            return false;
+        }
+        if !self.api_key.trim().is_empty() {
+            return true;
+        }
+        self.provider == "opencode" && is_local_endpoint(&self.base_url)
+    }
+}
+
 pub fn validate_base_url_with_policy(raw: &str, allow_local: bool) -> Result<String, &'static str> {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
@@ -199,11 +218,6 @@ pub fn validate_base_url_with_policy(raw: &str, allow_local: bool) -> Result<Str
     Ok(trimmed.to_string())
 }
 
-#[allow(dead_code)]
-pub fn validate_base_url(raw: &str) -> Result<String, &'static str> {
-    validate_base_url_with_policy(raw, true)
-}
-
 pub fn is_local_endpoint(base_url: &str) -> bool {
     let lower = base_url.to_ascii_lowercase();
     lower.starts_with("http://127.0.0.1") || lower.starts_with("http://localhost")
@@ -214,12 +228,18 @@ pub fn mask_api_key(key: &str) -> String {
     if clean.is_empty() {
         return String::new();
     }
+    if clean.is_ascii() {
+        if clean.len() <= 10 {
+            return "••••••••".to_string();
+        }
+        return format!("{}••••{}", &clean[..6], &clean[clean.len() - 4..]);
+    }
     let chars: Vec<char> = clean.chars().collect();
     if chars.len() <= 10 {
         return "••••••••".to_string();
     }
     let prefix: String = chars.iter().take(6).collect();
-    let suffix: String = chars[chars.len().saturating_sub(4)..].iter().collect();
+    let suffix: String = chars[chars.len() - 4..].iter().collect();
     format!("{prefix}••••{suffix}")
 }
 
@@ -326,6 +346,21 @@ impl RuntimeLlmState {
         (provider, model, api_key, base_url)
     }
 
+    pub fn resolve_target(
+        &self,
+        override_provider: Option<&str>,
+        override_model: Option<&str>,
+    ) -> ResolvedLlmTarget {
+        let (provider, model, api_key, base_url) =
+            self.resolved_target(override_provider, override_model);
+        ResolvedLlmTarget {
+            provider,
+            model,
+            api_key,
+            base_url,
+        }
+    }
+
     pub fn to_public_status(
         &self,
         admin_auth_required: bool,
@@ -361,13 +396,32 @@ impl RuntimeLlmState {
     }
 }
 
-pub struct LlmCompletionRequest<'a> {
-    pub override_provider: Option<&'a str>,
-    pub override_model: Option<&'a str>,
-    pub system_prompt: Option<&'a str>,
-    pub messages: &'a [LlmMessage],
-    pub max_tokens: u32,
-    pub temperature: f32,
+pub async fn generate_completion_for_target(
+    http: &Client,
+    target: &ResolvedLlmTarget,
+    system_prompt: Option<&str>,
+    messages: &[LlmMessage],
+    max_tokens: u32,
+    temperature: f32,
+) -> Result<LlmCompletion, String> {
+    let params = ProviderCallParams {
+        provider: &target.provider,
+        base_url: &target.base_url,
+        api_key: &target.api_key,
+        model: &target.model,
+        system_prompt,
+        messages,
+        max_tokens,
+        temperature,
+    };
+
+    match target.provider.as_str() {
+        "heuristic" => Err("Active LLM provider is set to heuristic (offline mode)".to_string()),
+        "anthropic" => call_anthropic(http, &params).await,
+        "openai" | "opencode" => call_openai_compatible(http, &params).await,
+        "gemini" => call_gemini(http, &params).await,
+        other => Err(format!("Unsupported provider: {other}")),
+    }
 }
 
 struct ProviderCallParams<'a> {
@@ -582,34 +636,6 @@ async fn call_gemini(
     })
 }
 
-pub async fn generate_completion(
-    http: &Client,
-    llm_state: &RuntimeLlmState,
-    req: &LlmCompletionRequest<'_>,
-) -> Result<LlmCompletion, String> {
-    let (provider, model, api_key, base_url) =
-        llm_state.resolved_target(req.override_provider, req.override_model);
-
-    let params = ProviderCallParams {
-        provider: &provider,
-        base_url: &base_url,
-        api_key: &api_key,
-        model: &model,
-        system_prompt: req.system_prompt,
-        messages: req.messages,
-        max_tokens: req.max_tokens,
-        temperature: req.temperature,
-    };
-
-    match provider.as_str() {
-        "heuristic" => Err("Active LLM provider is set to heuristic (offline mode)".to_string()),
-        "anthropic" => call_anthropic(http, &params).await,
-        "openai" | "opencode" => call_openai_compatible(http, &params).await,
-        "gemini" => call_gemini(http, &params).await,
-        other => Err(format!("Unsupported provider: {other}")),
-    }
-}
-
 pub async fn ping_provider(
     http: &Client,
     provider: &str,
@@ -657,6 +683,10 @@ pub async fn ping_provider(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn validate_base_url(raw: &str) -> Result<String, &'static str> {
+        validate_base_url_with_policy(raw, true)
+    }
 
     #[test]
     fn normalizes_claude_opencode_openai_aliases() {

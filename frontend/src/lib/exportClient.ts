@@ -1,6 +1,3 @@
-/**
- * Client-side helper to download backend PDF, TXT, CSV, JSON, or XML exports cleanly.
- */
 import { apiFetch } from "./demoApi";
 
 export type ExportFormat = "csv" | "json" | "xml" | "txt" | "pdf";

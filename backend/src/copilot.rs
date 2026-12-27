@@ -6,10 +6,11 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
+use serde::Deserialize;
 use serde_json::json;
 
 use crate::agents::extract_retrievals;
-use crate::llm::{generate_completion, LlmCompletionRequest, LlmMessage};
+use crate::llm::{generate_completion_for_target, LlmMessage};
 use crate::meko::MemoryWriteRequest;
 use crate::models::{
     AgentDecision, AssistantChatRequest, AssistantChatResponse, AssistantHistoryMessage,
@@ -19,7 +20,6 @@ use crate::routes::{
     check_expensive_rate_limit, invalidate_meko_caches, require_admin_auth, AppState,
 };
 
-/// Extracts ASCII entity tokens (`ATO-*`, `usr_*`, `dec_*`, `*.eth`) from natural-language analyst queries regardless of surrounding punctuation or possessives.
 pub fn extract_entities_from_text(
     text: &str,
 ) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
@@ -62,7 +62,6 @@ pub fn extract_entities_from_text(
     (case_id, user_id, decision_id, eth_handle)
 }
 
-/// Normalizes multi-turn history so messages strictly alternate `user` / `assistant` starting with `user` and ending with `current_user_msg`.
 pub fn build_alternating_messages(
     history: &[AssistantHistoryMessage],
     current_user_msg: &str,
@@ -145,7 +144,7 @@ pub async fn assistant_chat(
     State(state): State<Arc<AppState>>,
     Json(req): Json<AssistantChatRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60).await {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
         return resp;
     }
     let t0 = Instant::now();
@@ -182,41 +181,33 @@ pub async fn assistant_chat(
             .map(|s| s.to_string())
     });
 
-    // Fetch latest benchmark runs & aggregate Postgres stats
-    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
-    )
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
+    let (with_res, without_res, status_counts_res, at_risk_res) = tokio::join!(
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_optional(&state.db),
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_optional(&state.db),
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT
+                COUNT(*) FILTER (WHERE account_status = 'BLOCKED'),
+                COUNT(*) FILTER (WHERE account_status = 'STEP_UP')
+            FROM users",
+        )
+        .fetch_one(&state.db),
+        sqlx::query_scalar::<_, f64>(
+            "SELECT COALESCE(SUM(tx_amount_usd), 0.0) FROM events WHERE is_attack_ground_truth = TRUE AND attack_step_index = attack_total_steps",
+        )
+        .fetch_one(&state.db)
+    );
 
-    let latest_without = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
-    )
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
+    let latest_with = with_res.ok().flatten();
+    let latest_without = without_res.ok().flatten();
+    let (blocked_users_count, step_up_users_count) = status_counts_res.unwrap_or((0, 0));
+    let total_at_risk_usd = at_risk_res.unwrap_or(0.0);
 
-    let blocked_users_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'BLOCKED'")
-            .fetch_one(&state.db)
-            .await
-            .unwrap_or(0);
-    let step_up_users_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE account_status = 'STEP_UP'")
-            .fetch_one(&state.db)
-            .await
-            .unwrap_or(0);
-    let total_at_risk_usd: f64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(tx_amount_usd), 0.0) FROM events WHERE is_attack_ground_truth = TRUE AND attack_step_index = attack_total_steps",
-    )
-    .fetch_one(&state.db)
-    .await
-    .unwrap_or(0.0);
-
-    // Resolve handle -> user_id if needed
     if target_user.is_none() {
         if let Some(ref h) = msg_handle {
             if let Ok(Some(uid)) = sqlx::query_scalar::<_, String>(
@@ -231,7 +222,6 @@ pub async fn assistant_chat(
         }
     }
 
-    // Resolve case_id -> victim user_id & override decision focus when user explicitly mentions a case
     let mut resolved_case_id = target_case.clone();
     if let Some(ref cid) = target_case {
         if let Ok(Some(uid)) = sqlx::query_scalar::<_, String>(
@@ -242,7 +232,6 @@ pub async fn assistant_chat(
         .await
         {
             target_user = Some(uid);
-            // If case came from message/button, prefer the primary BLOCK decision for that victim
             if let Some(ref wr) = latest_with {
                 if let Ok(Some(did)) = sqlx::query_scalar::<_, String>(
                     "SELECT decision_id FROM agent_decisions WHERE run_id = $1 AND user_id = $2 AND decision = 'BLOCK' AND reason NOT LIKE 'Account locked%' ORDER BY seq_no ASC LIMIT 1",
@@ -258,7 +247,6 @@ pub async fn assistant_chat(
         }
     }
 
-    // If user_id is specified without a specific decision_id (or user explicitly asked about another user_id), find primary decision
     if let (Some(ref uid), Some(ref wr)) = (&target_user, &latest_with) {
         let should_lookup = target_dec_id.is_none()
             || sqlx::query_scalar::<_, String>(
@@ -286,7 +274,6 @@ pub async fn assistant_chat(
         }
     }
 
-    // Fetch focused decision, event, user, and timeline
     let focused_dec = if let Some(ref did) = target_dec_id {
         sqlx::query_as::<_, AgentDecision>("SELECT * FROM agent_decisions WHERE decision_id = $1")
             .bind(did)
@@ -298,82 +285,87 @@ pub async fn assistant_chat(
         None
     };
 
-    let focused_event = if let Some(ref d) = focused_dec {
-        sqlx::query_as::<_, SecurityEvent>("SELECT * FROM events WHERE event_id = $1")
-            .bind(&d.event_id)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten()
-    } else {
-        None
-    };
+    let lookup_uid = focused_dec
+        .as_ref()
+        .map(|d| d.user_id.as_str())
+        .or(target_user.as_deref());
+
+    let (focused_event, focused_user, user_timeline, sig_conv, pat_conv) = tokio::join!(
+        async {
+            if let Some(ref d) = focused_dec {
+                sqlx::query_as::<_, SecurityEvent>("SELECT * FROM events WHERE event_id = $1")
+                    .bind(&d.event_id)
+                    .fetch_optional(&state.db)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            }
+        },
+        async {
+            if let Some(uid) = lookup_uid {
+                sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
+                    .bind(uid)
+                    .fetch_optional(&state.db)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            }
+        },
+        async {
+            if let Some(ref d) = focused_dec {
+                sqlx::query_as::<_, AgentDecision>(
+                    "SELECT * FROM agent_decisions WHERE run_id = $1 AND user_id = $2 ORDER BY seq_no ASC LIMIT 12",
+                )
+                .bind(&d.run_id)
+                .bind(&d.user_id)
+                .fetch_all(&state.db)
+                .await
+                .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        },
+        async {
+            match req
+                .conversation_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(existing) => Some(existing.to_string()),
+                None => state
+                    .meko
+                    .create_conversation(
+                        &state.meko.signal_datapack_id,
+                        "analyst_copilot_agent",
+                        "AEGIS AI Security Copilot",
+                    )
+                    .await
+                    .ok(),
+            }
+        },
+        async {
+            state
+                .meko
+                .create_conversation(
+                    &state.meko.pattern_datapack_id,
+                    "analyst_copilot_agent",
+                    "AEGIS Copilot KB Search",
+                )
+                .await
+                .ok()
+        }
+    );
 
     if resolved_case_id.is_none() {
         resolved_case_id = focused_event
             .as_ref()
             .and_then(|e| e.attack_case_id.clone());
     }
-
-    let focused_user = if let Some(ref d) = focused_dec {
-        sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
-            .bind(&d.user_id)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten()
-    } else if let Some(ref uid) = target_user {
-        sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
-            .bind(uid)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten()
-    } else {
-        None
-    };
-
-    let user_timeline = if let Some(ref d) = focused_dec {
-        sqlx::query_as::<_, AgentDecision>(
-            "SELECT * FROM agent_decisions WHERE run_id = $1 AND user_id = $2 ORDER BY seq_no ASC LIMIT 12",
-        )
-        .bind(&d.run_id)
-        .bind(&d.user_id)
-        .fetch_all(&state.db)
-        .await
-        .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-
-    // Prepare Meko conversations & query both Datapacks concurrently
-    let sig_conv = match req
-        .conversation_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(existing) => Some(existing.to_string()),
-        None => state
-            .meko
-            .create_conversation(
-                &state.meko.signal_datapack_id,
-                "analyst_copilot_agent",
-                "AEGIS AI Security Copilot",
-            )
-            .await
-            .ok(),
-    };
-
-    let pat_conv = state
-        .meko
-        .create_conversation(
-            &state.meko.pattern_datapack_id,
-            "analyst_copilot_agent",
-            "AEGIS Copilot KB Search",
-        )
-        .await
-        .ok();
 
     let run_id_hint = latest_with
         .as_ref()
@@ -432,13 +424,11 @@ pub async fn assistant_chat(
         }
     );
 
-    let mut sources: Vec<RetrievalItem> = Vec::new();
+    let mut sources: Vec<RetrievalItem> = Vec::with_capacity(6);
     let mut seen_snippets: HashSet<String> = HashSet::new();
 
-    // Include stored retrievals from focused decision first so the Copilot always sees exact decision evidence
     if let Some(ref d) = focused_dec {
-        if let Ok(stored) = serde_json::from_value::<Vec<RetrievalItem>>(d.meko_retrievals.clone())
-        {
+        if let Ok(stored) = Vec::<RetrievalItem>::deserialize(&d.meko_retrievals) {
             for item in stored.into_iter().take(4) {
                 if seen_snippets.insert(item.snippet.clone()) {
                     sources.push(item);
@@ -520,7 +510,7 @@ and PostgreSQL In-Context SQL.\n\
 RULES:\n\
 1. Always respond in clear, concise, technical English.\n\
 2. Ground EVERY claim strictly in the provided LIVE POSTGRESQL FACTS, FOCUSED TRACE TIMELINE, and MEKO DUAL-DATAPACK EVIDENCE.\n\
-3. Keep answers structured with short markdown headings or bullet points (under 220 words), so a security analyst, auditor, or hackathon judge understands the 'WHY' within 30 seconds.\n\
+3. Keep answers structured with short markdown headings or bullet points (under 220 words) so an incident responder or security auditor can verify the root cause within 30 seconds.\n\
 4. Explicitly name which agents (`login_agent`, `device_agent`, `support_agent`, `transaction_agent`), Meko datapacks (`web3-risk-signals`, `web3-confirmed-patterns`), and Postgres SQL signals connected the dots.";
 
     let grounded_prompt = format!(
@@ -569,19 +559,19 @@ RULES:\n\
     );
 
     let history = req.history.unwrap_or_default();
-    let llm_snapshot = state.llm.read().await.clone();
+    let llm_target = state
+        .llm
+        .read()
+        .await
+        .resolve_target(req.provider.as_deref(), req.model.as_deref());
     let llm_msgs = build_alternating_messages(&history, &grounded_prompt);
-    let (answer, in_tok, out_tok, provider_used, model_used) = match generate_completion(
+    let (answer, in_tok, out_tok, provider_used, model_used) = match generate_completion_for_target(
         &state.http,
-        &llm_snapshot,
-        &LlmCompletionRequest {
-            override_provider: req.provider.as_deref(),
-            override_model: req.model.as_deref(),
-            system_prompt: Some(system_prompt),
-            messages: &llm_msgs,
-            max_tokens: 800,
-            temperature: 0.2,
-        },
+        &llm_target,
+        Some(system_prompt),
+        &llm_msgs,
+        800,
+        0.2,
     )
     .await
     {
@@ -605,7 +595,6 @@ RULES:\n\
         }
     };
 
-    // Record Copilot Decision Trace & Token Usage in Meko Cloud
     let mut meko_message_id = None;
     if let Some(ref cid) = sig_conv {
         let reasoning_note = format!(

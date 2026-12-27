@@ -4,7 +4,7 @@
 ![Antigravity IDE](https://custom-icon-badges.demolab.com/badge/Antigravity%20IDE-1A73E8?style=for-the-badge&logo=google-antigravity&logoColor=white)
 ![Meko](https://img.shields.io/badge/Meko-111827?style=for-the-badge&logo=cloudflare&logoColor=white)
 
-Built for **ContextCon: Remember Everything — Challenge 3 (Remember the Attacker)**.
+Built for **ContextCon: Remember Everything (Challenge 3: Remember the Attacker)**.
 
 **AEGIS-MEKO** is a multi-agent Web3 fraud and account takeover (ATO) detection platform powered by a **Rust (`Axum`)** stream engine, **PostgreSQL** event/baseline ledger, **Next.js** Security Operations Center (SOC) dashboard, and **Meko Cloud** as the collective memory, hybrid pattern retrieval, and decision-trace layer.
 
@@ -42,7 +42,7 @@ Built for **ContextCon: Remember Everything — Challenge 3 (Remember the Attack
 
 - **GitHub Pages Static Showcase**: [`https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/`](https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/) *(deployed on `gh-pages` branch via Next.js static export + PostgreSQL/Meko snapshot + browser-side Live Sandbox & AI Copilot showcase engine)*
 - **Presentation**: [`submission/AEGIS_MEKO_Presentation.pdf`](submission/AEGIS_MEKO_Presentation.pdf) and [`submission/AEGIS_MEKO_Presentation.pptx`](submission/AEGIS_MEKO_Presentation.pptx)
-- **Demo Video (< 5 min)**: `submission/AEGIS_MEKO_Demo_Video.mp4` (3m 50s live captured UI + ElevenLabs narration — excluded from Git via `.gitignore` for lightweight cloning; upload directly or publish in Release `v1.0.0`)
+- **Demo Video (< 5 min)**: `submission/AEGIS_MEKO_Demo_Video.mp4` (3m 50s recorded UI walkthrough, excluded from Git via `.gitignore` to keep clones lightweight; attached to GitHub Release `v1.1.0`)
 - **Architecture & Metrics**: [`docs/ARCHITECTURE_AND_METRICS.md`](docs/ARCHITECTURE_AND_METRICS.md) & [`docs/QC_QA_REPORT.md`](docs/QC_QA_REPORT.md)
 
 ---
@@ -75,7 +75,7 @@ cargo run --release
 # Listening on http://127.0.0.1:8080
 ```
 
-> Default AI Analyst reasoning uses `anthropic` (`claude-haiku-5-5`) when `ANTHROPIC_API_KEY` is configured (or switch live inside the dashboard Settings drawer between `anthropic`, `opencode`, `openai`, `gemini`, or `heuristic` via `POST /api/llm/config`). When no API key is present or in `heuristic` mode, the Rust engine falls back seamlessly to deterministic cross-channel evaluation with Meko Cloud retrieval.
+> Default AI Analyst reasoning uses `anthropic` (`claude-haiku-5-5`) when `ANTHROPIC_API_KEY` is configured (or switch live inside the dashboard Settings drawer between `anthropic`, `opencode`, `openai`, `gemini`, or `heuristic` via `POST /api/llm/config`). When no API key is present or in `heuristic` mode, the Rust engine falls back automatically to deterministic cross-channel evaluation with Meko Cloud retrieval.
 
 ### 5. Run Next.js Security Control Tower Dashboard
 ```bash

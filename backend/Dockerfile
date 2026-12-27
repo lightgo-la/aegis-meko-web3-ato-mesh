@@ -1,7 +1,6 @@
 FROM rust:1.85-bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
-# Pre-cache dependency crates cleanly
 RUN mkdir -p src && printf 'fn main() {}\n' > src/main.rs && \
     if [ -f Cargo.lock ]; then cargo build --release --locked; else cargo build --release; fi && \
     rm -rf src

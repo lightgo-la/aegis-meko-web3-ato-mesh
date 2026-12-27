@@ -1,7 +1,3 @@
-/**
- * 10,000-Iteration Frontend QC Fuzz & Invariant Suite
- * Tests score breakdown math, Meko snippet parsing, reason splitting, and badge classes.
- */
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -69,7 +65,6 @@ const failures = [];
 
 for (let i = 0; i < 10000; i++) {
   try {
-    // 1. Fuzz score breakdown (especially capped 100/100 multi-boost combinations!)
     const baseRaw = Math.floor(rand() * 85);
     const hasCross = rand() < 0.5;
     const crossCount = hasCross ? 1 + Math.floor(rand() * 3) : 0;
@@ -120,22 +115,18 @@ for (let i = 0; i < 10000; i++) {
       bd.mekoPatternBoost +
       bd.postgresVelocityBoost;
 
-    // Invariant A: Rendered stacked bar segments must NEVER exceed 100% total width!
     if (barSum > 100.01) {
       throw new Error(`Score bar overflow: sum=${barSum} > 100 (total=${totalScore}, reason=${reason})`);
     }
-    // Invariant B: If baseRaw > 0 and totalScore > 0, baseChannelScore must not collapse to 0 just because boosts > 100!
     if (baseRaw >= 20 && totalScore === 100 && bd.baseChannelScore <= 0) {
       throw new Error(`Base channel score collapsed to 0 when capped at 100 (baseRaw=${baseRaw}, boosts=${crossBoost + patBoost + pgBoost})`);
     }
 
-    // 2. Fuzz splitReasonAndAnalyst when Claude Analyst note itself contains " | "
     const sp = splitReasonAndAnalyst(reason);
     if (reason.includes(" — Claude Analyst: ") && (!sp.analystNote || !sp.analystNote.includes("inside text."))) {
       throw new Error(`Analyst note truncated on pipe char: ${JSON.stringify(sp)}`);
     }
 
-    // 3. Fuzz parseMekoSnippet with malformed / nullish / multi-colon / empty strings
     const snippets = [
       "",
       "   ",
@@ -157,12 +148,10 @@ for (let i = 0; i < 10000; i++) {
       throw new Error(`Invalid card output for snippet=${chosen}`);
     }
 
-    // 4. Badge class check
     if (!badgeClass(d.decision).includes("bg-")) {
       throw new Error("Empty badgeClass");
     }
 
-    // 5. Fuzz 20 gradients, wallpaper textures, custom URL sanitization, and surface finish
     const preset = GRADIENT_PRESETS[i % GRADIENT_PRESETS.length];
     const pat = WALLPAPER_PATTERNS[i % WALLPAPER_PATTERNS.length].id;
     const intensities = ["subtle", "balanced", "vivid"];
@@ -190,7 +179,6 @@ for (let i = 0; i < 10000; i++) {
       throw new Error("Unsafe javascript: scheme leaked into backgroundImage");
     }
     if (bg.backgroundImage.includes("onmouseover")) {
-      // Wait: quotes must have been stripped cleanly if URL was accepted
       const inner = bg.backgroundImage;
       if (inner.includes('"onmouseover')) {
         throw new Error("Unescaped double quote leaked inside CSS url(...)");

@@ -57,7 +57,6 @@ export function TraceInspector({
     return base.slice(0, 20);
   }, [cleanDecisions, filter]);
 
-  // 3 Featured Representative Audit Bookmarks
   const featuredBookmarks = useMemo(() => {
     const crossBlock = cleanDecisions.find(
       (d) => d.decision === "BLOCK" && d.reason.includes("Cross-channel signals in Meko")
@@ -99,14 +98,32 @@ export function TraceInspector({
   }, [cleanDecisions]);
 
   const pgCtx = selectedTrace?.decision.postgres_context;
-  const parsed = selectedTrace ? splitReasonAndAnalyst(selectedTrace.decision.reason) : null;
-  const breakdown = selectedTrace
-    ? parseRiskScoreBreakdown(selectedTrace.decision)
-    : null;
+  const parsed = useMemo(
+    () => (selectedTrace ? splitReasonAndAnalyst(selectedTrace.decision.reason) : null),
+    [selectedTrace]
+  );
+  const breakdown = useMemo(
+    () => (selectedTrace ? parseRiskScoreBreakdown(selectedTrace.decision) : null),
+    [selectedTrace]
+  );
+  const parsedRetrievals = useMemo(
+    () =>
+      selectedTrace
+        ? selectedTrace.decision.meko_retrievals.map(parseMekoSnippet)
+        : [],
+    [selectedTrace]
+  );
+  const parsedTimeline = useMemo(
+    () =>
+      (selectedTrace?.user_timeline || []).map((step) => ({
+        step,
+        signalsText: splitReasonAndAnalyst(step.reason).signals.join(" · "),
+      })),
+    [selectedTrace]
+  );
 
   return (
     <section className="space-y-4">
-      {/* 3 Featured Audit Walkthrough Bookmarks */}
       {featuredBookmarks.length > 0 && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {featuredBookmarks.map((bm) => {
@@ -138,7 +155,6 @@ export function TraceInspector({
         </div>
       )}
 
-      {/* Filter & All Decision Chips */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -193,7 +209,6 @@ export function TraceInspector({
 
       {selectedTrace && parsed && breakdown ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Left Column: Verdict, Stacked Score Gauge, Analyst Brief, Postgres & Event */}
           <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
               <div>
@@ -225,10 +240,9 @@ export function TraceInspector({
               </div>
             </div>
 
-            {/* Stacked Risk Score Breakdown Bar */}
             <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5">
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-                <span>Risk Score Composition (Why Meko Made the Difference)</span>
+                <span>Risk Score Composition</span>
                 <span className="font-mono text-slate-900">
                   {breakdown.totalScore} / 100 pts
                 </span>
@@ -265,7 +279,6 @@ export function TraceInspector({
                     />
                   )}
                 </div>
-                {/* 32 STEP_UP & 75 BLOCK threshold markers */}
                 <div
                   style={{ left: "32%" }}
                   title="STEP_UP Threshold (32)"
@@ -307,7 +320,6 @@ export function TraceInspector({
               </div>
             </div>
 
-            {/* Security Analyst Brief */}
             {parsed.analystNote && (
               <div className="rounded-xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-4">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700">
@@ -323,7 +335,6 @@ export function TraceInspector({
               </div>
             )}
 
-            {/* Postgres Baseline Profile + In-Context SQL */}
             {selectedTrace.user && (
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5">
                 <div className="mb-2 font-semibold text-slate-800">
@@ -411,7 +422,6 @@ export function TraceInspector({
               </div>
             )}
 
-            {/* Web3 Countermeasure Action (Revoke Calldata & SIEM Payload) */}
             {Boolean(selectedTrace.revoke_calldata || selectedTrace.siem_payload) && (
               <div className="space-y-2 rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5">
                 <div className="flex items-center justify-between gap-2 font-semibold text-rose-900">
@@ -461,7 +471,6 @@ export function TraceInspector({
               </div>
             )}
 
-            {/* Collapsible Raw Meko Cloud Portal Live Trace JSON */}
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5">
               <button
                 onClick={() => setShowRawJson((v) => !v)}
@@ -491,7 +500,6 @@ export function TraceInspector({
             </div>
           </div>
 
-          {/* Right Column: Structured Meko Retrievals & Account Timeline */}
           <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
             <div className="border-b border-slate-100 pb-3.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -503,7 +511,6 @@ export function TraceInspector({
               </h3>
             </div>
 
-            {/* Structured Meko Memory & Playbook Cards */}
             <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/35 p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-semibold text-emerald-900">
@@ -529,9 +536,7 @@ export function TraceInspector({
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {selectedTrace.decision.meko_retrievals.map((r, i) => {
-                    const card = parseMekoSnippet(r);
-                    return (
+                  {parsedRetrievals.map((card, i) => (
                       <li
                         key={i}
                         className="rounded-xl border border-emerald-200/70 bg-white p-3 text-[11px] shadow-sm"
@@ -572,21 +577,18 @@ export function TraceInspector({
                           </>
                         )}
                       </li>
-                    );
-                  })}
+                  ))}
                 </ul>
               )}
             </div>
 
-            {/* Vertical Stepper Timeline */}
             <div>
               <div className="mb-2.5 text-[11px] font-semibold text-slate-500">
                 Chronological Account Activity ({selectedTrace.user_timeline.length} events)
               </div>
               <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-                {selectedTrace.user_timeline.map((step) => {
+                {parsedTimeline.map(({ step, signalsText }) => {
                   const isCurrent = step.decision_id === selectedTrace.decision.decision_id;
-                  const stepParsed = splitReasonAndAnalyst(step.reason);
                   return (
                     <button
                       type="button"
@@ -611,7 +613,7 @@ export function TraceInspector({
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-600">
-                        {stepParsed.signals.join(" · ")}
+                        {signalsText}
                       </p>
                     </button>
                   );

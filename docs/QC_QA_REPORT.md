@@ -1,10 +1,10 @@
-# AEGIS-MEKO — 10,000 QC & 1,000 Live QA Verification and Defect Resolution Report
+# AEGIS-MEKO: 10,000 QC & 1,000 Live QA Verification Report
 
 ## 1. Summary
 
 | Test Suite | Command / Target | Baseline (Pre-Fix) | Verified (Post-Fix) | Duration |
 | :--- | :--- | :---: | :---: | :---: |
-| **Rust Backend QC (10,000 Iterations + Strict Clippy)** | `cargo clippy --all-targets -- -D warnings` + `cargo test` (`qc_10000_fuzz_and_web3_security_invariants`, Meko epoch isolation, ERC-20 revoke calldata, SSRF/auth, PDF/TXT/CSV/JSON/XML export tests) | 5 Web3 / SQL boundary defects + 8 Clippy lints found | **19 / 19 Suites PASS (100%, 0 Clippy warnings)** | `0.08s` |
+| **Rust Backend QC (10,000 Iterations + Strict Clippy)** | `cargo clippy --all-targets -- -D warnings` + `cargo test` (`qc_10000_fuzz_and_web3_security_invariants`, Meko epoch isolation, ERC-20 revoke calldata, SSRF/auth, PDF/TXT/CSV/JSON/XML export tests) | 5 Web3 / SQL boundary defects + 8 Clippy lints found | **19 / 19 Suites PASS (100%, 0 Clippy warnings)** | `0.06s` |
 | **Frontend TypeScript QC (10,000 Iterations)** | `node frontend/scripts/qc_frontend.mjs` + `npm run build` | `6,719 PASS / 3,281 FAIL` (67.19%) | **10,000 / 10,000 PASS (100%)** | `< 0.5s` |
 | **Live End-to-End QA (1,000 Iterations)** | `python scripts/qc_qa_runner.py` (20-worker concurrent HTTP/DB/UI + LLM config + PDF/TXT/CSV/JSON/XML) | `875 PASS / 125 FAIL` (87.50%) | **1,000 / 1,000 PASS (100%)** | `3.94s` |
 | **Headless Browser UI & Responsive E2E** | `node frontend/scripts/ui_e2e_browser.mjs` (Edge CDP `1440x900` & `390x844`, WAI-ARIA, `Escape`, PDF/TXT exports) | `404 /favicon.ico` + Settings state batching closure | **PASSED (0 console/page/HTTP errors, 0 overflow)** | `< 20s` |
@@ -53,21 +53,20 @@
 
 ## 3. Reproduction Commands
 
-```powershell
+```bash
 # 1. Rust backend unit tests + 10,000 Web3/SQL fuzz invariants
-cd "C:\Users\USER\OneDrive\Desktop\Hello_Meko\backend"
-cargo test
+cd backend
+cargo clippy --all-targets -- -D warnings && cargo test
 
 # 2. Frontend TypeScript 10,000 QC fuzz suite + production build check
-cd "C:\Users\USER\OneDrive\Desktop\Hello_Meko\frontend"
-node scripts/qc_frontend.mjs
-npm run build
+cd ../frontend
+npx tsc --noEmit && node scripts/qc_frontend.mjs && npm run build
 
 # 3. Live 1,000-iteration concurrent E2E QA suite (:8080 backend + Postgres + :3000 frontend running)
-cd "C:\Users\USER\OneDrive\Desktop\Hello_Meko"
+cd ..
 python scripts/qc_qa_runner.py
 
 # 4. Headless Edge CDP UI & Responsive E2E suite (desktop + mobile + console/network checks)
-cd "C:\Users\USER\OneDrive\Desktop\Hello_Meko\frontend"
+cd frontend
 node scripts/ui_e2e_browser.mjs
 ```

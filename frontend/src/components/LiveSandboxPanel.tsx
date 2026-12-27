@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Copy,
@@ -153,7 +153,6 @@ export function LiveSandboxPanel({
   const [autoDemoStep, setAutoDemoStep] = useState<number | null>(null);
   const busyLockRef = useRef(false);
 
-  // Interactive Event Form State
   const [userId, setUserId] = useState("sandbox_01");
   const [channel, setChannel] = useState<"login" | "device" | "support" | "transaction">("transaction");
   const [ipAddress, setIpAddress] = useState("91.214.124.42");
@@ -201,7 +200,7 @@ export function LiveSandboxPanel({
       const ev: LiveSandboxEvent = data.evaluation;
       onStatus(
         `${label || ev.agent_name}: ${ev.handle} scored ${ev.risk_score}/100 (${ev.decision})${
-          ev.auto_promoted ? " — Auto-promoted to Meko Datapack B!" : ""
+          ev.auto_promoted ? "; auto-promoted to Meko Datapack B." : "."
         }`
       );
       await loadSandbox();
@@ -309,7 +308,7 @@ export function LiveSandboxPanel({
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed saving guardrail");
       onStatus(
-        `Saved [FP-CLEARED] guardrail for ${ev.handle} (${ev.user_id}) — future ambiguous probes attenuate -45 pts!`
+        `Saved [FP-CLEARED] guardrail for ${ev.handle} (${ev.user_id}); future ambiguous probes attenuate by -45 pts.`
       );
       await loadSandbox();
     });
@@ -330,11 +329,28 @@ export function LiveSandboxPanel({
     }
   };
 
-  const stepUpAccounts = accounts.filter((a) => a.account_status === "STEP_UP");
+  const stepUpAccounts = useMemo(
+    () => accounts.filter((a) => a.account_status === "STEP_UP"),
+    [accounts]
+  );
+
+  const decoratedEvents = useMemo(
+    () =>
+      events.map((ev) => ({
+        ev,
+        parsed: splitReasonAndAnalyst(ev.reason),
+        retrievalChips: Array.isArray(ev.meko_retrievals)
+          ? ev.meko_retrievals.slice(0, 4).map((r) => ({
+              datapack: r.source_datapack,
+              title: parseMekoSnippet(r).title,
+            }))
+          : [],
+      })),
+    [events]
+  );
 
   return (
     <section className="space-y-5">
-      {/* Header & Account State Matrix */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
@@ -375,7 +391,6 @@ export function LiveSandboxPanel({
           </div>
         </div>
 
-        {/* 3 Live Sandbox Account Cards */}
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
           {(loading ? [] : accounts).map((acct) => (
             <div
@@ -417,7 +432,6 @@ export function LiveSandboxPanel({
           ))}
         </div>
 
-        {/* Adaptive Step-Up Interactive Challenge Banner */}
         {stepUpAccounts.length > 0 && (
           <div className="mt-4 space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-4">
             <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
@@ -455,7 +469,6 @@ export function LiveSandboxPanel({
           </div>
         )}
 
-        {/* 1-Click Cross-Account Immunity Walkthrough Buttons */}
         <div className="mt-4 border-t border-slate-100 pt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
@@ -490,7 +503,6 @@ export function LiveSandboxPanel({
         </div>
       </div>
 
-      {/* Custom Web3 Pre-Sign & Signal Builder */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
         <div className="mb-3 flex items-center gap-2 font-bold text-slate-900">
           <Zap className="h-4 w-4 text-indigo-600" />
@@ -672,15 +684,13 @@ export function LiveSandboxPanel({
         </div>
       </div>
 
-      {/* Live Feed & Executable Web3 Countermeasures */}
       <div className="space-y-3">
-        {events.length === 0 ? (
+        {decoratedEvents.length === 0 ? (
           <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-xs text-slate-500 shadow-card">
-            No live sandbox events recorded yet. Click one of the 4 guided scenarios or submit a Web3 transaction above!
+            No live sandbox events recorded yet. Select one of the 4 guided scenarios or submit a custom signal above.
           </div>
         ) : (
-          events.map((ev) => {
-            const parsed = splitReasonAndAnalyst(ev.reason);
+          decoratedEvents.map(({ ev, parsed, retrievalChips }) => {
             const siemOpen = Boolean(expandedSiems[ev.eval_id]);
             return (
               <div
@@ -732,24 +742,19 @@ export function LiveSandboxPanel({
                   </p>
                 )}
 
-                {/* Retrieved Meko Snippets */}
-                {Array.isArray(ev.meko_retrievals) && ev.meko_retrievals.length > 0 && (
+                {retrievalChips.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {ev.meko_retrievals.slice(0, 4).map((r, ri) => {
-                      const card = parseMekoSnippet(r);
-                      return (
-                        <span
-                          key={ri}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700"
-                        >
-                          [{r.source_datapack}] {card.title}
-                        </span>
-                      );
-                    })}
+                    {retrievalChips.map((chip, ri) => (
+                      <span
+                        key={ri}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700"
+                      >
+                        [{chip.datapack}] {chip.title}
+                      </span>
+                    ))}
                   </div>
                 )}
 
-                {/* Web3 Revoke Calldata + SIEM Alert + Memory Governance False-Positive Override */}
                 {(ev.revoke_calldata || ev.decision !== "ALLOW") && (
                   <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
                     {ev.revoke_calldata && (
