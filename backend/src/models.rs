@@ -135,6 +135,35 @@ pub struct LiveEvaluateRequest {
     pub passkey_verified: Option<bool>,
     pub failed_attempts: Option<i32>,
     pub scenario_tag: Option<String>,
+    pub calldata: Option<String>,
+    pub eip712_typed_data: Option<Value>,
+    pub crx_sha256: Option<String>,
+    pub permissions: Option<Vec<String>>,
+    pub support_ticket_text: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Web3RpcFirewallContext {
+    pub user_id: Option<String>,
+    pub ip_address: Option<String>,
+    pub geo_city: Option<String>,
+    pub geo_country: Option<String>,
+    pub is_tor_vpn: Option<bool>,
+    pub device_hash: Option<String>,
+    pub user_agent: Option<String>,
+    pub wallet_extension: Option<String>,
+    pub crx_sha256: Option<String>,
+    pub tx_amount_usd: Option<f64>,
+    pub passkey_verified: Option<bool>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Web3RpcInterceptRequest {
+    pub jsonrpc: Option<String>,
+    pub id: Option<Value>,
+    pub method: String,
+    pub params: Option<Vec<Value>>,
+    pub context: Option<Web3RpcFirewallContext>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -34,7 +34,18 @@ BENIGN_UAS = [
 ]
 
 WALLET_EXTS = ["MetaMask/12.8.1", "Rabby/0.92.98", "Phantom/24.18.0", "CoinbaseWallet/3.94.0"]
+VERIFIED_CRX_DIGESTS = {
+    "MetaMask/12.8.1": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "Rabby/0.92.98": "sha256:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+    "Phantom/24.18.0": "sha256:ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+    "CoinbaseWallet/3.94.0": "sha256:e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+}
 ASSETS = ["ETH", "USDC", "USDT", "ARB", "WBTC"]
+
+
+def make_approve_max_calldata(spender: str) -> str:
+    body = spender.lower().removeprefix("0x").rjust(64, "0")
+    return f"0x095ea7b3{body}{'f' * 64}"
 
 
 def make_wallet(seed: str) -> str:
@@ -100,11 +111,17 @@ def main() -> None:
     ) -> None:
         uid = user["user_id"]
         uid_idx = int(uid.rsplit("_", 1)[-1])
+        chosen_ext = wallet_extension or WALLET_EXTS[uid_idx % len(WALLET_EXTS)]
         ip = ip_address or f"{user['baseline_ip_prefix']}{RNG.randint(10, 240)}.{RNG.randint(2, 250)}"
         raw_payload = {
             "user_handle": user["handle"],
             "channel": channel,
             "event_type": event_type,
+            **(
+                {"crx_sha256": VERIFIED_CRX_DIGESTS[chosen_ext]}
+                if chosen_ext in VERIFIED_CRX_DIGESTS and not (extra and "crx_sha256" in extra)
+                else {}
+            ),
             **(extra or {}),
         }
         raw_events.append({
@@ -118,7 +135,7 @@ def main() -> None:
             "is_tor_vpn": is_tor_vpn,
             "device_hash": device_hash or user["baseline_device_hash"],
             "user_agent": user_agent or BENIGN_UAS[uid_idx % len(BENIGN_UAS)],
-            "wallet_extension": wallet_extension or WALLET_EXTS[uid_idx % len(WALLET_EXTS)],
+            "wallet_extension": chosen_ext,
             "tx_amount_usd": tx_amount_usd,
             "tx_asset": tx_asset,
             "destination_address": destination_address,
@@ -151,15 +168,24 @@ def main() -> None:
             t0 + dt.timedelta(minutes=38), victim, "device", "new_extension_fingerprint",
             ip_address=atk_ip, geo_country="RO", geo_city="Bucharest",
             device_hash=atk_dev, user_agent="Mozilla/5.0 HeadlessChrome/130.0",
-            wallet_extension="ext_metamask_clone_v1",
-            extra={"extension_hash_mismatch": True, "new_device": True},
+            wallet_extension="MetaMask/12.8.1",
+            extra={
+                "extension_hash_mismatch": True,
+                "crx_sha256": f"sha256:tampered_slow_{idx:02d}_91827364556677889900aabbccddeeff",
+                "permissions": ["eth_sign_raw", "seed_clipboard_hook"],
+                "new_device": True,
+            },
             scenario_tag="ato_slow_burn", is_attack=True, attack_case_id=case_id, attack_step=2, attack_total=5,
         )
         add_event(
             t0 + dt.timedelta(hours=2, minutes=10), victim, "support", "mfa_and_whitelist_reset",
             ip_address=atk_ip, geo_country="RO", geo_city="Bucharest",
             device_hash=atk_dev, support_action="disable_2fa_and_bypass_whitelist",
-            extra={"ticket_urgency": "high", "requested_cooldown_skip": True},
+            extra={
+                "ticket_urgency": "high",
+                "requested_cooldown_skip": True,
+                "support_ticket_text": "Urgent: lost phone abroad, disable 2FA authenticator and skip 24h whitelist cooldown immediately.",
+            },
             scenario_tag="ato_slow_burn", is_attack=True, attack_case_id=case_id, attack_step=3, attack_total=5,
         )
         add_event(
@@ -175,7 +201,12 @@ def main() -> None:
             ip_address=atk_ip, geo_country="RO", geo_city="Bucharest",
             device_hash=atk_dev, tx_amount_usd=round(victim["account_balance_usd"] * 0.92, 2), tx_asset="USDC",
             destination_address=drainer_addr, contract_action="ERC20_APPROVE_MAX_UINT256",
-            extra={"is_whitelisted": False, "pct_of_balance": 92, "takeover_completion": True},
+            extra={
+                "is_whitelisted": False,
+                "pct_of_balance": 92,
+                "calldata": make_approve_max_calldata(drainer_addr),
+                "takeover_completion": True,
+            },
             scenario_tag="ato_slow_burn", is_attack=True, attack_case_id=case_id, attack_step=5, attack_total=5,
         )
 
@@ -212,49 +243,71 @@ def main() -> None:
             t0 + dt.timedelta(minutes=33), victim, "transaction", "inferno_drainer_approve_exit",
             ip_address=atk_ip, geo_country="NL", geo_city="Amsterdam", is_tor_vpn=True,
             device_hash="dev_hijack_phantom_99", tx_amount_usd=round(victim["account_balance_usd"] * 0.95, 2), tx_asset="USDT",
-            destination_address=inferno_spender, contract_action="ERC20_APPROVE_MAX_UINT256",
-            extra={"is_whitelisted": False, "pct_of_balance": 95, "takeover_completion": True},
+            destination_address=inferno_spender, contract_action="PERMIT2_GASLESS_APPROVAL",
+            extra={
+                "is_whitelisted": False,
+                "pct_of_balance": 95,
+                "eip712_typed_data": {
+                    "domain": {"name": "Permit2", "chainId": 1},
+                    "primaryType": "PermitSingle",
+                    "message": {
+                        "details": {
+                            "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+                            "amount": "1461501637330902918203684832716283019655932542975",
+                            "expiration": "281474976710655",
+                        },
+                        "spender": inferno_spender,
+                        "sigDeadline": "281474976710655",
+                    },
+                },
+                "takeover_completion": True,
+            },
             scenario_tag="ato_repeat_attacker", is_attack=True, attack_case_id=case_id, attack_step=4, attack_total=4,
         )
 
     ring_exit = "0x9999dead0000000000000000000000000000cafe"
-    ring_subnet = "194.26.135."
+    ring_crx = "sha256:0000deadbeef99112233445566778899aabbccddeeff00112233445566778899"
+    ring_subnets = ["194.26.135.", "185.199.108.", "91.214.124.", "194.26.135."]
     for idx in range(1, 5):
         victim = users[55 + idx * 4]
         case_id = f"ATO-RING-{idx:02d}"
         t0 = base_time + dt.timedelta(days=5 + idx, hours=4 + idx)
-        atk_ip = f"{ring_subnet}{10 + idx * 3}"
+        atk_ip = f"{ring_subnets[idx - 1]}{10 + idx * 3}"
         atk_dev = make_device_hash(f"ring_cluster_{idx}")
 
         add_event(
-            t0, victim, "device", "spoofed_walletconnect_extension",
+            t0, victim, "device", "trojanized_wallet_crx_attach",
             ip_address=atk_ip, geo_country="CH", geo_city="Zurich", is_tor_vpn=True,
-            device_hash=atk_dev, wallet_extension="ext_walletconnect_drainer_v3",
-            extra={"extension_hash_mismatch": True, "subnet": "194.26.135.0/24"},
+            device_hash=atk_dev, wallet_extension="Rabby/0.92.98",
+            extra={
+                "extension_hash_mismatch": True,
+                "crx_sha256": ring_crx,
+                "permissions": ["permit2_auto_approve", "eth_sign_raw"],
+            },
             scenario_tag="ato_fraud_ring", is_attack=True, attack_case_id=case_id, attack_step=1, attack_total=4,
         )
         add_event(
             t0 + dt.timedelta(minutes=22), victim, "login", "api_key_creation_anomaly",
             ip_address=atk_ip, geo_country="CH", geo_city="Zurich", is_tor_vpn=True,
-            device_hash=atk_dev, wallet_extension="ext_walletconnect_drainer_v3",
-            extra={"api_key_scope": "WITHDRAW_ENABLED", "failed_attempts_15m": 3},
+            device_hash=atk_dev, wallet_extension="Rabby/0.92.98",
+            extra={"api_key_scope": "WITHDRAW_ENABLED", "failed_attempts_15m": 3, "crx_sha256": ring_crx},
             scenario_tag="ato_fraud_ring", is_attack=True, attack_case_id=case_id, attack_step=2, attack_total=4,
         )
         add_event(
             t0 + dt.timedelta(minutes=45), victim, "transaction", "micro_usdc_test_transfer",
             ip_address=atk_ip, geo_country="CH", geo_city="Zurich", is_tor_vpn=True,
-            device_hash=atk_dev, wallet_extension="ext_walletconnect_drainer_v3",
+            device_hash=atk_dev, wallet_extension="Rabby/0.92.98",
             tx_amount_usd=1.50, tx_asset="USDC", destination_address=ring_exit,
-            contract_action="ERC20_TRANSFER_PROBE", extra={"is_whitelisted": False},
+            contract_action="ERC20_TRANSFER_PROBE", extra={"is_whitelisted": False, "crx_sha256": ring_crx},
             scenario_tag="ato_fraud_ring", is_attack=True, attack_case_id=case_id, attack_step=3, attack_total=4,
         )
         add_event(
             t0 + dt.timedelta(minutes=59), victim, "transaction", "batch_bridge_drain",
             ip_address=atk_ip, geo_country="CH", geo_city="Zurich", is_tor_vpn=True,
-            device_hash=atk_dev, wallet_extension="ext_walletconnect_drainer_v3",
+            device_hash=atk_dev, wallet_extension="Rabby/0.92.98",
             tx_amount_usd=round(victim["account_balance_usd"] * 0.88, 2), tx_asset="USDC",
             destination_address=ring_exit, contract_action="BRIDGE_EXIT_TRANSFER",
-            extra={"is_whitelisted": False, "pct_of_balance": 88, "takeover_completion": True},
+            extra={"is_whitelisted": False, "pct_of_balance": 88, "crx_sha256": ring_crx, "takeover_completion": True},
             scenario_tag="ato_fraud_ring", is_attack=True, attack_case_id=case_id, attack_step=4, attack_total=4,
         )
 

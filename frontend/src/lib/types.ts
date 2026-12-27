@@ -169,12 +169,60 @@ export interface OverviewResponse {
   total_users: number;
   total_events: number;
   total_attack_events: number;
+  benign_step_up_challenges?: number;
   latest_with_meko: BenchmarkRun | null;
   latest_without_meko: BenchmarkRun | null;
   llm_provider?: string;
   llm_model?: string;
   llm_enabled?: boolean;
   admin_auth_required?: boolean;
+}
+
+export interface DecodedWeb3Intent {
+  protocol: string;
+  selector: string;
+  method: string;
+  spender_or_target: string | null;
+  raw_amount_hex: string | null;
+  is_unlimited_approval: boolean;
+  is_gasless_permit: boolean;
+  deadline_unbounded: boolean;
+  risk_summary: string;
+  countermeasure_kind: string;
+  countermeasure_calldata: string | null;
+}
+
+export interface Web3RpcInterceptResponse {
+  jsonrpc: string;
+  id: number | string;
+  intercepted?: boolean;
+  result?: {
+    status: "ALLOW";
+    risk_score: number;
+    decoded_intent: DecodedWeb3Intent | null;
+    evaluation: LiveSandboxEvent;
+  };
+  error?: {
+    code: number;
+    message: string;
+    data?: {
+      decision: "BLOCK" | "STEP_UP";
+      risk_score: number;
+      decoded_intent: DecodedWeb3Intent | null;
+      revoke_calldata?: string | null;
+      evaluation: LiveSandboxEvent;
+    };
+  };
+}
+
+export interface BenchmarkStreamProgress {
+  mode: string;
+  run_id: string;
+  processed: number;
+  total: number;
+  caught_early: number;
+  total_attacks: number;
+  signals_saved: number;
 }
 
 export interface LlmProviderInfo {

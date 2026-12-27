@@ -7,6 +7,7 @@ mod llm;
 mod meko;
 mod models;
 mod routes;
+mod web3;
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -83,7 +84,7 @@ async fn main() -> anyhow::Result<()> {
         http,
         admin_api_key: cfg.admin_api_key.clone(),
         allow_local_llm_endpoints: cfg.allow_local_llm_endpoints,
-        benchmark_lock: Mutex::new(()),
+        benchmark_lock: Arc::new(Mutex::new(())),
         rate_limiter: StdMutex::new(VecDeque::new()),
         overview_meko_cache: RwLock::new(None),
         telemetry_cache: RwLock::new(None),
@@ -91,6 +92,7 @@ async fn main() -> anyhow::Result<()> {
             "sandbox_live_{}",
             &Uuid::new_v4().simple().to_string()[..8]
         )),
+        sandbox_convs: RwLock::new(None),
     });
 
     if state.admin_api_key.is_empty() {

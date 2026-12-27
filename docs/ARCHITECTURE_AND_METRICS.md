@@ -8,18 +8,19 @@
 
 ```mermaid
 flowchart TD
-    Stream["2,000 Chronological Web3 Events + Live Defense Sandbox"] --> PG[("PostgreSQL Ledger\n(Users, Events, Sandbox Tables, Velocity SQL)")]
-    PG --> Gate["2-Tier Cognitive Gate (99.15% Clean Noise Filtered)"]
-    Gate --> Router["Rust (Axum) Async Event Router"]
+    Stream["2,000 Chronological Web3 Events + EIP-1193 Pre-Sign RPC Firewall"] --> PG[("PostgreSQL Ledger\n(Users, Events, Sandbox Tables, CRX/Subnet Velocity SQL)")]
+    PG --> Gate["Tier 1 Fast Gate (~99% Benign Traffic Filtered)"]
+    Gate --> Router["Rust (Axum) Async Event Router + SSE Stream"]
     Router --> A1["Login Agent\n(Cred Stuffing / Tor / API Key)"]
-    Router --> A2["Device Agent\n(Spoofed Wallet Ext / Headless)"]
-    Router --> A3["Support Agent\n(2FA & Whitelist Bypass)"]
-    Router --> A4["On-Chain Tx Agent\n(Dust Probe / MAX_UINT256 Approve)"]
+    Router --> A2["Device Agent\n(CRX SHA-256 Digest / Permissions / Headless)"]
+    Router --> A3["Support Agent\n(2FA & Whitelist Bypass / Ticket NLP)"]
+    Router --> A4["On-Chain Tx Agent\n(ABI Calldata + EIP-712 Permit2 Decoder)"]
 
-    A1 & A2 & A3 & A4 <-->|"memory_add / context_search / memory_get_all\n(Risk Signals & [FP-CLEARED] Guardrails)"| DPA["Meko Datapack A:\nweb3-risk-signals"]
-    A1 & A2 & A3 & A4 <-->|"knowledgebase_search / memory_promote\n(Hybrid KB + Herd Immunity)"| DPB["Meko Datapack B:\nweb3-confirmed-patterns"]
+    A1 & A2 & A3 & A4 <-->|"Tier 2: memory_add / context_search / memory_get_all\n(Risk Signals & [FP-CLEARED] Guardrails)"| DPA["Meko Datapack A:\nweb3-risk-signals"]
+    A1 & A2 & A3 & A4 <-->|"Tier 2: knowledgebase_search / memory_promote\n(Hybrid KB + Zero-Sleep Write-Through)"| DPB["Meko Datapack B:\nweb3-confirmed-patterns"]
     PG <-->|"Live SQL Velocity + account_status Lock"| A1 & A2 & A3 & A4
-    A4 --> Counter["Web3 Active Countermeasures\n(ERC-20 Revoke Calldata + SIEM Freeze JSON)"]
+    A1 & A2 & A3 & A4 --> LLM["Tier 3: Neuro-Symbolic Grey-Zone Adjudicator\n(Structured JSON score_delta + Anti-Poisoning Floor)"]
+    LLM --> Counter["Web3 Active Countermeasures\n(ERC-20 Revoke / Permit2 Lockdown + SIEM Freeze JSON)"]
     Copilot["5th Agent: AI Security Copilot\n(analyst_copilot_agent · Claude Haiku 5.5)"] <-->|"Live RAG + HITL memory_promote\n+ Decision Trace"| DPA & DPB & PG
 ```
 
@@ -30,9 +31,9 @@ flowchart TD
 | Meko Pillar | Implementation in AEGIS-MEKO |
 | :--- | :--- |
 | **Separate Datapacks** | `web3-risk-signals` holds active per-account risk signals and `[FP-CLEARED]` / `[PASSKEY-VERIFIED]` guardrails; `web3-confirmed-patterns` isolates vetted fraud playbooks and promoted attacker signatures. |
-| **2-Tier Cognitive Gate & Collective Memory** | Benign baseline traffic (~99.15% of events) stays on the local Rust + Postgres fast path; only genuine risk signals (`score >= 18`) are written to Meko via `memory_add` and retrieved concurrently via `context_search` + strongly-consistent `memory_get_all`. |
-| **Knowledge Base & Hybrid Retrieval** | `playbooks/web3_ato_playbook.md` is indexed in `web3-confirmed-patterns` and queried via hybrid `knowledgebase_search` (semantic behavior + exact IOCs like `AS205100`, `0xdeadbeef...`). |
-| **Self-Learning & Fraud Ring Herd Immunity** | When `ATO-RING-01` (using `ext_walletconnect_drainer_v3` on `194.26.135.0/24`) is blocked at Step 2, `threat_intel_agent` promotes the IOC into `web3-confirmed-patterns` (`memory_promote`). Victims `ATO-RING-02..04` are immediately blocked at **Step 1/4**. The same herd-immunity loop executes live in the **Live Sandbox** tab. |
+| **3-Tier Neuro-Symbolic Pipeline** | Tier 1 filters benign baseline traffic (~99%) on the deterministic Rust fast path; Tier 2 correlates `web3-risk-signals`, `web3-confirmed-patterns`, and PostgreSQL SQL velocity concurrently; Tier 3 applies structured JSON LLM grey-zone adjudication (`24..85` score band) bounded by anti-poisoning guardrails. |
+| **Native EVM Calldata & EIP-712 `Permit2` Firewall** | `backend/src/web3.rs` & `POST /api/web3/intercept` decode raw `eth_sendTransaction` ABI selectors (`0x095ea7b3`, `0xa22cb465`, `0xd505accf`, `0xa9059cbb`, `0x23b872dd`) and `eth_signTypedData_v4` `Permit2` (`PermitSingle`/`PermitBatch`) payloads pre-signature, returning `ERC-20` revoke or `Permit2.lockdown` (`0xcc53287f`) countermeasure calldata. |
+| **CRX Manifest SHA-256 & Cross-Subnet Herd Immunity** | `device_agent` verifies wallet extension CRX SHA-256 digests and dangerous permission hooks (`eth_sign_raw`, `permit2_auto_approve`, `seed_clipboard_hook`). When `ATO-RING-01` is blocked at Step 2, `threat_intel_agent` promotes the compromised CRX digest and IOCs to `web3-confirmed-patterns` with zero-sleep write-through consistency, blocking `ATO-RING-02..04` at **Step 1/4** even across rotating `/24` subnets. |
 | **Anti-Poisoning Memory Governance** | Analysts and Adaptive Passkey challenges record `[FP-CLEARED]` / `[PASSKEY-VERIFIED]` clearances in `web3-risk-signals`, scoped per run epoch + user + device/subnet, and strictly blocked from attenuating hard malicious IOCs (`ext_*` spoofed extensions, headless automation, `MAX_UINT256` drainers). |
 | **AI Security Copilot & HITL Collaboration (`analyst_copilot_agent`)** | Interactive AI Assistant (`POST /api/assistant/chat`) queries both Meko Datapacks + live PostgreSQL SQL telemetry across Claude Haiku 5.5, OpenCode Zen, OpenAI, Gemini, or Heuristic engines, logs its own Meko traces & token usage, and lets human analysts promote rules back into shared memory (`POST /api/assistant/memorize`). |
 | **Decision Traces, Countermeasures & Multi-Format Artifacts** | Each agent records `conversation_add_message` + `track_token_usage`, linked to Meko `/decision-trace`. `BLOCK` decisions auto-generate **138-char ABI-encoded ERC-20 `approve(spender, 0)` revoke calldata** (`0x095ea7b3...`) + **SIEM freeze webhook JSON**. `GET /api/export` supports **PDF, TXT, CSV, JSON, XML** and `POST /api/artifacts/export` archives to Meko `artifact_put`. |

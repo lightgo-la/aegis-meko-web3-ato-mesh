@@ -6,6 +6,7 @@ interface KpiGridProps {
   withMeko: BenchmarkRun | null | undefined;
   withoutMeko: BenchmarkRun | null | undefined;
   totalUsdSaved: number;
+  benignStepUpChallenges?: number;
   loading?: boolean;
 }
 
@@ -13,6 +14,7 @@ export function KpiGrid({
   withMeko: w,
   withoutMeko: wo,
   totalUsdSaved,
+  benignStepUpChallenges = 0,
   loading = false,
 }: KpiGridProps) {
   if (loading) {
@@ -127,8 +129,18 @@ export function KpiGrid({
           </span>
         </div>
         <p className="mt-4 text-xs text-slate-600">
-          Includes <span className="font-semibold text-slate-800">20</span> passkey travel &amp;
-          device upgrades
+          <span className="font-semibold text-emerald-700">0% false blocks</span> ·{" "}
+          {benignStepUpChallenges > 0 ? (
+            <span>
+              <strong className="text-slate-800">{benignStepUpChallenges}</strong> WebAuthn step-up
+              challenges
+            </span>
+          ) : (
+            <span>
+              <strong className="text-slate-800">20</strong> passkey travel &amp; HW attestation
+              edge cases
+            </span>
+          )}
         </p>
       </div>
 

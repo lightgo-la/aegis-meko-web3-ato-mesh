@@ -1,9 +1,11 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -11,13 +13,14 @@ use base64_encode_helper::encode_base64;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{PgPool, Postgres, QueryBuilder};
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::{mpsc, Mutex, RwLock};
+use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
 
 use crate::agents::{
     build_erc20_revoke_calldata, build_siem_alert_payload, evaluate_live_sandbox_event,
-    evaluate_with_meko, evaluate_without_meko, extract_safe_ip_subnet, init_agent_conversations,
-    MekoEvalEnv,
+    evaluate_with_meko, evaluate_without_meko, extract_event_web3_intent, extract_safe_ip_subnet,
+    init_agent_conversations, AgentConversations, MekoEvalEnv, SandboxEvalDeps,
 };
 use crate::copilot::{assistant_chat, assistant_memorize};
 use crate::export::{
@@ -31,8 +34,9 @@ use crate::meko::{MekoClient, MemoryWriteRequest};
 use crate::models::{
     AgentDecision, AttackCaseComparison, BenchmarkRun, LiveEvaluateRequest, LiveGuardrailRequest,
     LiveSandboxAccount, LiveSandboxEvent, LiveStepUpResolveRequest, RunBenchmarkRequest,
-    SecurityEvent, UserProfile,
+    SecurityEvent, UserProfile, Web3RpcInterceptRequest,
 };
+use crate::web3::{decode_eip712_typed_data, decode_evm_calldata, DecodedWeb3Intent};
 
 mod base64_encode_helper {
     pub fn encode_base64(input: &[u8]) -> String {
@@ -74,11 +78,12 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub admin_api_key: String,
     pub allow_local_llm_endpoints: bool,
-    pub benchmark_lock: Mutex<()>,
+    pub benchmark_lock: Arc<Mutex<()>>,
     pub rate_limiter: StdMutex<VecDeque<Instant>>,
     pub overview_meko_cache: OverviewMekoCache,
     pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
     pub sandbox_run_id: RwLock<String>,
+    pub sandbox_convs: RwLock<Option<AgentConversations>>,
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -197,6 +202,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/events", get(list_events))
         .route("/api/runs", get(list_runs))
         .route("/api/runs/benchmark", post(run_benchmark))
+        .route("/api/runs/benchmark/stream", post(run_benchmark_stream))
         .route("/api/runs/:run_id/decisions", get(list_decisions))
         .route("/api/cases", get(compare_cases))
         .route("/api/traces/:decision_id", get(get_trace_detail))
@@ -209,6 +215,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/live/stepup-resolve", post(resolve_live_stepup))
         .route("/api/live/guardrail", post(teach_live_guardrail))
         .route("/api/live/reset", post(reset_live_sandbox))
+        .route("/api/web3/intercept", post(intercept_web3_rpc))
         .with_state(state)
 }
 
@@ -295,6 +302,21 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let latest_with = with_res.ok().flatten();
     let latest_without = without_res.ok().flatten();
 
+    let benign_step_up_challenges: i64 = if let Some(ref w) = latest_with {
+        sqlx::query_scalar(
+            "SELECT COUNT(*)
+             FROM agent_decisions d
+             JOIN events e ON e.event_id = d.event_id
+             WHERE d.run_id = $1 AND e.is_attack_ground_truth = FALSE AND d.decision = 'STEP_UP'",
+        )
+        .bind(&w.run_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0)
+    } else {
+        0
+    };
+
     let llm_status = state
         .llm
         .read()
@@ -305,6 +327,7 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "total_users": total_users,
         "total_events": total_events,
         "total_attack_events": total_attack_events,
+        "benign_step_up_challenges": benign_step_up_challenges,
         "latest_with_meko": latest_with,
         "latest_without_meko": latest_without,
         "meko_signal_metrics": signal_metrics,
@@ -801,6 +824,7 @@ async fn execute_single_mode(
     users_map: &HashMap<String, UserProfile>,
     events: &[SecurityEvent],
     persistent_learning: bool,
+    progress_tx: Option<&mpsc::Sender<Value>>,
 ) -> anyhow::Result<BenchmarkRun> {
     let run_id = format!("run_{}_{}", mode, &Uuid::new_v4().simple().to_string()[..8]);
 
@@ -846,6 +870,7 @@ async fn execute_single_mode(
 
     let mut blocked_users: HashSet<String> = HashSet::new();
     let mut promoted_ring_signatures: HashSet<String> = HashSet::new();
+    let mut write_through_patterns: Vec<(String, String)> = Vec::new();
     let mut pending_rows: Vec<PendingDecisionRow<'_>> = Vec::with_capacity(events.len());
 
     let eval_env = convs.as_ref().map(|c| MekoEvalEnv {
@@ -873,6 +898,7 @@ async fn execute_single_mode(
                 ev,
                 &mut blocked_users,
                 &mut promoted_ring_signatures,
+                &mut write_through_patterns,
             )
             .await
         } else {
@@ -928,6 +954,24 @@ async fn execute_single_mode(
             latency_ms: eval.latency_ms,
             tokens_used: eval.tokens_used,
         });
+
+        if let Some(tx) = progress_tx {
+            let processed = idx + 1;
+            if processed % 100 == 0 || processed == events.len() {
+                let _ = tx
+                    .send(json!({
+                        "type": "progress",
+                        "mode": mode,
+                        "run_id": run_id,
+                        "processed": processed,
+                        "total": events.len(),
+                        "caught_early": blocked_cases.len(),
+                        "total_attacks": case_total_steps.len(),
+                        "signals_saved": signals_saved,
+                    }))
+                    .await;
+            }
+        }
     }
 
     let total_attacks = case_total_steps.len() as i32;
@@ -1096,6 +1140,7 @@ async fn run_benchmark(
             &users_map,
             &events,
             persistent_learning,
+            None,
         )
         .await
         {
@@ -1118,6 +1163,7 @@ async fn run_benchmark(
             &users_map,
             &events,
             persistent_learning,
+            None,
         )
         .await
         {
@@ -1135,6 +1181,129 @@ async fn run_benchmark(
 
     invalidate_meko_caches(&state).await;
     Json(json!({ "runs": results })).into_response()
+}
+
+async fn run_benchmark_stream(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<RunBenchmarkRequest>,
+) -> Response {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    let Ok(bench_guard) = state.benchmark_lock.clone().try_lock_owned() else {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "A benchmark evaluation is already in progress. Please wait for completion."
+            })),
+        )
+            .into_response();
+    };
+
+    let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(32);
+    let state_clone = state.clone();
+
+    tokio::spawn(async move {
+        let _guard = bench_guard;
+        let (prog_tx, mut prog_rx) = mpsc::channel::<Value>(32);
+        let tx_forward = tx.clone();
+
+        let forwarder = tokio::spawn(async move {
+            while let Some(msg) = prog_rx.recv().await {
+                let evt = Event::default().data(msg.to_string());
+                if tx_forward.send(Ok(evt)).await.is_err() {
+                    break;
+                }
+            }
+        });
+
+        let users_res = sqlx::query_as::<_, UserProfile>("SELECT * FROM users")
+            .fetch_all(&state_clone.db)
+            .await;
+        let limit = req.max_events.unwrap_or(2000).clamp(10, 2000) as i64;
+        let events_res = sqlx::query_as::<_, SecurityEvent>(
+            "SELECT * FROM events ORDER BY seq_no ASC LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(&state_clone.db)
+        .await;
+
+        match (users_res, events_res) {
+            (Ok(users), Ok(events)) => {
+                let users_map: HashMap<String, UserProfile> =
+                    users.into_iter().map(|u| (u.user_id.clone(), u)).collect();
+                let mode = req.mode.unwrap_or_else(|| "both".to_string());
+                let llm_target = state_clone
+                    .llm
+                    .read()
+                    .await
+                    .resolve_target(req.provider.as_deref(), req.model.as_deref());
+                let persistent_learning = req.persistent_learning.unwrap_or(false);
+                let mut results = Vec::new();
+                let mut err_msg: Option<String> = None;
+
+                if mode == "both" || mode == "without_meko" {
+                    match execute_single_mode(
+                        &state_clone,
+                        &llm_target,
+                        "without_meko",
+                        &users_map,
+                        &events,
+                        persistent_learning,
+                        Some(&prog_tx),
+                    )
+                    .await
+                    {
+                        Ok(r) => results.push(r),
+                        Err(e) => err_msg = Some(format!("without_meko failed: {e}")),
+                    }
+                }
+                if err_msg.is_none() && (mode == "both" || mode == "with_meko") {
+                    match execute_single_mode(
+                        &state_clone,
+                        &llm_target,
+                        "with_meko",
+                        &users_map,
+                        &events,
+                        persistent_learning,
+                        Some(&prog_tx),
+                    )
+                    .await
+                    {
+                        Ok(r) => results.push(r),
+                        Err(e) => err_msg = Some(format!("with_meko failed: {e}")),
+                    }
+                }
+
+                drop(prog_tx);
+                let _ = forwarder.await;
+                invalidate_meko_caches(&state_clone).await;
+
+                let final_payload = match err_msg {
+                    Some(e) => json!({ "type": "error", "error": e }),
+                    None => json!({ "type": "complete", "runs": results }),
+                };
+                let _ = tx
+                    .send(Ok(Event::default().data(final_payload.to_string())))
+                    .await;
+            }
+            _ => {
+                drop(prog_tx);
+                let _ = forwarder.await;
+                let _ = tx
+                    .send(Ok(Event::default().data(
+                        json!({ "type": "error", "error": "Failed loading users or events" })
+                            .to_string(),
+                    )))
+                    .await;
+            }
+        }
+    });
+
+    Sse::new(ReceiverStream::new(rx))
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundle {
@@ -1405,11 +1574,17 @@ async fn get_trace_detail(
     let timeline_decisions = timeline_res.unwrap_or_default();
 
     let revoke_calldata = if dec.decision == "BLOCK" {
-        build_erc20_revoke_calldata(
-            event
-                .as_ref()
-                .and_then(|e| e.destination_address.as_deref()),
-        )
+        event
+            .as_ref()
+            .and_then(extract_event_web3_intent)
+            .and_then(|i| i.countermeasure_calldata)
+            .or_else(|| {
+                build_erc20_revoke_calldata(
+                    event
+                        .as_ref()
+                        .and_then(|e| e.destination_address.as_deref()),
+                )
+            })
     } else {
         None
     };
@@ -1459,6 +1634,22 @@ async fn get_live_sandbox_state(State(state): State<Arc<AppState>>) -> impl Into
     }))
 }
 
+async fn ensure_sandbox_conversations(
+    state: &AppState,
+    sandbox_run_id: &str,
+) -> Option<AgentConversations> {
+    if let Some(existing) = state.sandbox_convs.read().await.clone() {
+        return Some(existing);
+    }
+    let created = init_agent_conversations(&state.meko, sandbox_run_id).await.ok()?;
+    let mut guard = state.sandbox_convs.write().await;
+    if let Some(ref race_existing) = *guard {
+        return Some(race_existing.clone());
+    }
+    *guard = Some(created.clone());
+    Some(created)
+}
+
 async fn evaluate_live_event(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LiveEvaluateRequest>,
@@ -1468,16 +1659,16 @@ async fn evaluate_live_event(
     }
     let llm_target = state.llm.read().await.resolve_target(None, None);
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
-    match evaluate_live_sandbox_event(
-        &state.db,
-        &llm_target,
-        &state.meko,
-        &state.http,
-        &sandbox_run_id,
-        req,
-    )
-    .await
-    {
+    let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
+    let deps = SandboxEvalDeps {
+        db: &state.db,
+        llm: &llm_target,
+        meko: &state.meko,
+        http: &state.http,
+        sandbox_run_id: &sandbox_run_id,
+        session_convs: session_convs.as_ref(),
+    };
+    match evaluate_live_sandbox_event(&deps, req).await {
         Ok(ev) => {
             invalidate_meko_caches(&state).await;
             Json(json!({ "evaluation": ev })).into_response()
@@ -1496,6 +1687,213 @@ async fn evaluate_live_event(
             )
                 .into_response()
         }
+    }
+}
+
+pub struct ExtractedRpcIntent {
+    pub decoded: Option<DecodedWeb3Intent>,
+    pub destination: Option<String>,
+    pub calldata: Option<String>,
+    pub eip712_typed_data: Option<Value>,
+}
+
+pub fn extract_rpc_firewall_intent(
+    method: &str,
+    params: &[Value],
+) -> Result<ExtractedRpcIntent, &'static str> {
+    match method {
+        "eth_sendTransaction" | "eth_signTransaction" => {
+            let tx_obj = params
+                .first()
+                .and_then(|v| v.as_object())
+                .ok_or("eth_sendTransaction requires transaction object in params[0]")?;
+            let to_addr = tx_obj
+                .get("to")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let data_hex = tx_obj
+                .get("data")
+                .or_else(|| tx_obj.get("input"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let decoded = data_hex.as_deref().and_then(decode_evm_calldata);
+            let destination = decoded
+                .as_ref()
+                .and_then(|d| d.spender_or_target.clone())
+                .or(to_addr);
+            Ok(ExtractedRpcIntent {
+                decoded,
+                destination,
+                calldata: data_hex,
+                eip712_typed_data: None,
+            })
+        }
+        "eth_signTypedData_v4" | "eth_signTypedData" => {
+            let td_val = if params.len() >= 2 {
+                &params[1]
+            } else if let Some(first) = params.first() {
+                first
+            } else {
+                return Err("eth_signTypedData_v4 requires typed-data payload in params");
+            };
+            let decoded = decode_eip712_typed_data(td_val)
+                .ok_or("Invalid or unsupported EIP-712 typed-data payload")?;
+            let destination = decoded.spender_or_target.clone();
+            Ok(ExtractedRpcIntent {
+                decoded: Some(decoded),
+                destination,
+                calldata: None,
+                eip712_typed_data: Some(td_val.clone()),
+            })
+        }
+        _ => Err("Unsupported RPC method. Supported: eth_sendTransaction, eth_signTransaction, eth_signTypedData_v4"),
+    }
+}
+
+async fn intercept_web3_rpc(
+    State(state): State<Arc<AppState>>,
+    Json(rpc): Json<Web3RpcInterceptRequest>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
+    }
+    let rpc_id = rpc.id.unwrap_or(json!(1));
+    let jsonrpc_ver = rpc.jsonrpc.unwrap_or_else(|| "2.0".to_string());
+    let params = rpc.params.unwrap_or_default();
+
+    let ExtractedRpcIntent {
+        decoded: decoded_intent,
+        destination: dest_addr,
+        calldata,
+        eip712_typed_data: eip712_val,
+    } = match extract_rpc_firewall_intent(rpc.method.trim(), &params) {
+        Ok(parsed) => parsed,
+        Err(msg) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "error": { "code": -32602, "message": msg }
+                })),
+            )
+                .into_response();
+        }
+    };
+
+    let ctx = rpc.context.unwrap_or(crate::models::Web3RpcFirewallContext {
+        user_id: None,
+        ip_address: None,
+        geo_city: None,
+        geo_country: None,
+        is_tor_vpn: None,
+        device_hash: None,
+        user_agent: None,
+        wallet_extension: None,
+        crx_sha256: None,
+        tx_amount_usd: None,
+        passkey_verified: None,
+    });
+
+    let eval_req = LiveEvaluateRequest {
+        user_id: ctx.user_id,
+        channel: Some("transaction".to_string()),
+        event_type: Some(format!("rpc_{}", rpc.method.trim())),
+        ip_address: ctx.ip_address,
+        geo_city: ctx.geo_city,
+        geo_country: ctx.geo_country,
+        is_tor_vpn: ctx.is_tor_vpn,
+        device_hash: ctx.device_hash,
+        user_agent: ctx.user_agent,
+        wallet_extension: ctx.wallet_extension,
+        tx_amount_usd: ctx.tx_amount_usd,
+        destination_address: dest_addr,
+        contract_action: decoded_intent.as_ref().map(|d| d.method.to_string()),
+        support_action: None,
+        passkey_verified: ctx.passkey_verified,
+        failed_attempts: None,
+        scenario_tag: Some("web3_rpc_firewall".to_string()),
+        calldata,
+        eip712_typed_data: eip712_val,
+        crx_sha256: ctx.crx_sha256,
+        permissions: None,
+        support_ticket_text: None,
+    };
+
+    let llm_target = state.llm.read().await.resolve_target(None, None);
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
+    let deps = SandboxEvalDeps {
+        db: &state.db,
+        llm: &llm_target,
+        meko: &state.meko,
+        http: &state.http,
+        sandbox_run_id: &sandbox_run_id,
+        session_convs: session_convs.as_ref(),
+    };
+
+    match evaluate_live_sandbox_event(&deps, eval_req).await {
+        Ok(ev) => {
+            invalidate_meko_caches(&state).await;
+            if ev.decision == "BLOCK" {
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "intercepted": true,
+                    "error": {
+                        "code": -32000,
+                        "message": "AEGIS-MEKO Pre-Sign Firewall: Malicious Web3 signature blocked",
+                        "data": {
+                            "decision": ev.decision,
+                            "risk_score": ev.risk_score,
+                            "decoded_intent": decoded_intent,
+                            "revoke_calldata": ev.revoke_calldata,
+                            "evaluation": ev,
+                        }
+                    }
+                }))
+                .into_response()
+            } else if ev.decision == "STEP_UP" {
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "intercepted": true,
+                    "error": {
+                        "code": -32001,
+                        "message": "AEGIS-MEKO Pre-Sign Firewall: WebAuthn Passkey step-up challenge required",
+                        "data": {
+                            "decision": ev.decision,
+                            "risk_score": ev.risk_score,
+                            "decoded_intent": decoded_intent,
+                            "evaluation": ev,
+                        }
+                    }
+                }))
+                .into_response()
+            } else {
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "intercepted": false,
+                    "result": {
+                        "status": "ALLOW",
+                        "risk_score": ev.risk_score,
+                        "decoded_intent": decoded_intent,
+                        "evaluation": ev,
+                    }
+                }))
+                .into_response()
+            }
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "jsonrpc": jsonrpc_ver,
+                "id": rpc_id,
+                "error": { "code": -32603, "message": format!("Firewall evaluation error: {e}") }
+            })),
+        )
+            .into_response(),
     }
 }
 
@@ -1729,6 +2127,7 @@ async fn reset_live_sandbox(
         "sandbox_live_{}",
         &Uuid::new_v4().simple().to_string()[..8]
     );
+    *state.sandbox_convs.write().await = None;
     invalidate_meko_caches(&state).await;
     Json(json!({ "reset": true })).into_response()
 }
@@ -1852,8 +2251,11 @@ async fn export_audit_artifact(
 
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_eq, encode_base64, require_admin_auth};
+    use super::{
+        constant_time_eq, encode_base64, extract_rpc_firewall_intent, require_admin_auth,
+    };
     use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+    use serde_json::json;
 
     #[test]
     fn encode_base64_matches_rfc_vectors() {
@@ -1862,6 +2264,51 @@ mod tests {
         assert_eq!(encode_base64(b"fo"), "Zm8=");
         assert_eq!(encode_base64(b"foo"), "Zm9v");
         assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn rpc_firewall_extracts_calldata_and_permit2_typed_data() {
+        let tx_params = vec![json!({
+            "from": "0xaa1100000000000000000000000000000000aa11",
+            "to": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+            "data": "0x095ea7b3000000000000000000000000deadbeef0000000000000000000000000000d4a1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        })];
+        let out_tx =
+            extract_rpc_firewall_intent("eth_sendTransaction", &tx_params).expect("valid rpc tx");
+        assert_eq!(
+            out_tx.destination.as_deref(),
+            Some("0xdeadbeef0000000000000000000000000000d4a1")
+        );
+        assert!(out_tx.calldata.is_some());
+        assert!(out_tx.decoded.expect("decoded").is_unlimited_approval);
+
+        let permit_params = vec![
+            json!("0xaa1100000000000000000000000000000000aa11"),
+            json!({
+                "domain": { "name": "Permit2", "chainId": 1 },
+                "primaryType": "PermitSingle",
+                "message": {
+                    "details": {
+                        "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "amount": "1461501637330902918203684832716283019655932542975",
+                        "expiration": "281474976710655"
+                    },
+                    "spender": "0xCafeBabe00000000000000000000000000009999",
+                    "sigDeadline": "281474976710655"
+                }
+            }),
+        ];
+        let out_p = extract_rpc_firewall_intent("eth_signTypedData_v4", &permit_params)
+            .expect("valid permit2 rpc");
+        assert_eq!(
+            out_p.destination.as_deref(),
+            Some("0xcafebabe00000000000000000000000000009999")
+        );
+        assert!(out_p.eip712_typed_data.is_some());
+        assert_eq!(
+            out_p.decoded.expect("permit2 intent").method,
+            "PERMIT2_GASLESS_APPROVAL"
+        );
     }
 
     #[test]

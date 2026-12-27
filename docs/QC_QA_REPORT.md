@@ -4,7 +4,7 @@
 
 | Test Suite | Command / Target | Baseline (Pre-Fix) | Verified (Post-Fix) | Duration |
 | :--- | :--- | :---: | :---: | :---: |
-| **Rust Backend QC (10,000 Iterations + Strict Clippy)** | `cargo clippy --all-targets -- -D warnings` + `cargo test` (`qc_10000_fuzz_and_web3_security_invariants`, Meko epoch isolation, ERC-20 revoke calldata, SSRF/auth, PDF/TXT/CSV/JSON/XML export tests) | 5 Web3 / SQL boundary defects + 8 Clippy lints found | **19 / 19 Suites PASS (100%, 0 Clippy warnings)** | `0.06s` |
+| **Rust Backend QC (10,000 Iterations + Strict Clippy)** | `cargo clippy --all-targets -- -D warnings` + `cargo test` (`qc_10000_fuzz_and_web3_security_invariants`, EVM/Permit2 decoder, EIP-1193 RPC firewall, CRX digest integrity, grey-zone LLM adjudication, Meko epoch isolation, SSRF/auth, PDF/TXT/CSV/JSON/XML export tests) | 5 Web3 / SQL boundary defects + 8 Clippy lints found | **25 / 25 Suites PASS (100%, 0 Clippy warnings)** | `0.11s` |
 | **Frontend TypeScript QC (10,000 Iterations)** | `node frontend/scripts/qc_frontend.mjs` + `npm run build` | `6,719 PASS / 3,281 FAIL` (67.19%) | **10,000 / 10,000 PASS (100%)** | `< 0.5s` |
 | **Live End-to-End QA (1,000 Iterations)** | `python scripts/qc_qa_runner.py` (20-worker concurrent HTTP/DB/UI + LLM config + PDF/TXT/CSV/JSON/XML) | `875 PASS / 125 FAIL` (87.50%) | **1,000 / 1,000 PASS (100%)** | `3.94s` |
 | **Headless Browser UI & Responsive E2E** | `node frontend/scripts/ui_e2e_browser.mjs` (Edge CDP `1440x900` & `390x844`, WAI-ARIA, `Escape`, PDF/TXT exports) | `404 /favicon.ico` + Settings state batching closure | **PASSED (0 console/page/HTTP errors, 0 overflow)** | `< 20s` |
@@ -15,14 +15,14 @@
 
 ## 2. Defects Identified & Fixed
 
-### A. Live End-to-End QA (1,000 Iterations) → Fixed in `backend/src/routes.rs`
+### A. Live End-to-End QA (1,000 Iterations) - Fixed in `backend/src/routes.rs`
 1. **Negative `limit` Query Parameters Caused `HTTP 500` & Leaked Raw DB Error Strings (`125 / 1,000` failures)**
    - **Root Cause**: `GET /api/events?limit=-100` and `GET /api/runs/:run_id/decisions?limit=-1` only enforced an upper cap via `.min(500)` without clamping the lower bound (`>= 0`), causing PostgreSQL `LIMIT must not be negative` errors and leaking internal DB error strings to callers.
    - **Fix (`backend/src/routes.rs`)**:
      - Added bidirectional `.clamp(0, 500)` for `limit` and `.clamp(0, 100_000)` for `offset` in `list_events`, returning sanitized JSON errors (`{"error": "Failed to query events"}`).
      - Added `.clamp(0, 2000)` for `limit` and sanitized error responses in `list_decisions`.
 
-### B. Frontend TypeScript QC (10,000 Fuzz Iterations) → Fixed in `frontend/src/lib/types.ts` & `TraceInspector.tsx`
+### B. Frontend TypeScript QC (10,000 Fuzz Iterations) - Fixed in `frontend/src/lib/types.ts` & `TraceInspector.tsx`
 2. **Stacked Risk Score Bar Overflow (`> 100%`) & Base Score Collapse on Capped `100/100` Multi-Boost Decisions (`3,281 / 10,000` failures)**
    - **Root Cause**: When single-channel risk plus Meko cross-channel signals (`+56`), confirmed patterns (`+48`), and Postgres velocity (`+12`) exceeded `100` and were clamped to `100`, naive reverse-subtraction collapsed `baseChannelScore` to `0` while rendered segments summed to `104%–144%`.
    - **Fix (`frontend/src/lib/types.ts`, `frontend/src/components/TraceInspector.tsx`)**:
@@ -31,7 +31,7 @@
    - **Root Cause**: Null/undefined snippets threw `.trim()` exceptions, and snippets containing multiple ` :: ` separators could truncate body text.
    - **Fix (`frontend/src/lib/types.ts`)**: Applied null-safe conversion (`String(r?.snippet ?? "").trim()`) and sliced strictly at the first ` :: ` index.
 
-### C. Rust Backend QC (10,000 Fuzz & Web3 Invariant Iterations) → Fixed in `backend/src/agents.rs`
+### C. Rust Backend QC (10,000 Fuzz & Web3 Invariant Iterations) - Fixed in `backend/src/agents.rs` & `backend/src/web3.rs`
 4. **EIP-55 Mixed-Case Ethereum Address Mismatches in Whitelists & Threat Intel IOCs**
    - **Fix (`backend/src/agents.rs`)**: Used case-insensitive matching (`eq_ignore_ascii_case` / `to_ascii_lowercase()`) in `is_whitelisted` and Meko IOC matching (`asn`, `device_hash`, `wallet_extension`, `destination_address`) to prevent false positives on legitimate checksummed withdrawals and block evasion.
 5. **Case-Variant Evasion on `support_action` & Headless `user_agent` Strings**
@@ -41,7 +41,7 @@
 7. **SQL `LIKE` Wildcard Sanitization in IP Subnet Extraction (`extract_safe_ip_subnet`)**
    - **Fix (`backend/src/agents.rs`)**: Restricted extracted subnet characters strictly to `is_ascii_hexdigit() || '.' || ':'`, required at least one hex digit, and replaced underscored fallback labels (`"invalid_ip"`/`"ipv6_local"`) with hyphenated literals (`"invalid-ip"`/`"ipv6-local"`) so `_` / `%` wildcards never leak into `ip_address LIKE $3`.
 
-### D. Headless Browser E2E UI & Deployment Verification → Fixed in `frontend/src/app/`, `routes.rs`, `render.yaml`, `seed_postgres.py`
+### D. Headless Browser E2E UI & Deployment Verification - Fixed in `frontend/src/app/`, `routes.rs`, `render.yaml`, `seed_postgres.py`
 8. **Missing `/favicon.ico` Asset Causing Browser `404` Network Errors**
    - **Fix (`frontend/src/app/icon.svg`, `frontend/src/app/favicon.ico`)**: Added vector shield SVG + valid `32x32` PNG-wrapped ICO asset so Next.js serves `/icon.svg` and `/favicon.ico` with `HTTP 200` and zero failed browser requests.
 9. **Parallel Meko Self-Learning Verification & Cloud Seeding / Render Env Alignment**

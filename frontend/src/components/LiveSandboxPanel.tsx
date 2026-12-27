@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  Code2,
   Copy,
   KeyRound,
   Play,
@@ -17,10 +18,12 @@ import { apiFetch } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   badgeClass,
+  DecodedWeb3Intent,
   LiveSandboxAccount,
   LiveSandboxEvent,
   parseMekoSnippet,
   splitReasonAndAnalyst,
+  Web3RpcInterceptResponse,
 } from "@/lib/types";
 
 interface LiveSandboxPanelProps {
@@ -31,6 +34,28 @@ interface LiveSandboxPanelProps {
 }
 
 const DEFAULT_DRAINER_ADDR = "0xCafeBabe00000000000000000000000000009999";
+const TROJAN_CRX_SHA256 =
+  "sha256:0000deadbeef9124cafebabe0000111122223333444455556666777788889999";
+const RAW_APPROVE_MAX_CALLDATA =
+  "0x095ea7b3000000000000000000000000cafebabe00000000000000000000000000009999ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+const PERMIT2_TYPED_DATA_PRESET = {
+  domain: {
+    name: "Permit2",
+    chainId: 1,
+    verifyingContract: "0x000000000022d473030f116ddee9f6b43ac78ba3",
+  },
+  primaryType: "PermitSingle",
+  message: {
+    details: {
+      token: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      amount: "1461501637330902918203684832716283019655932542975",
+      expiration: "281474976710655",
+      nonce: 0,
+    },
+    spender: DEFAULT_DRAINER_ADDR,
+    sigDeadline: "281474976710655",
+  },
+};
 
 interface GuidedScenarioDef {
   id: string;
@@ -68,8 +93,8 @@ const GUIDED_SCENARIOS: readonly GuidedScenarioDef[] = [
   },
   {
     id: "drainer_a",
-    title: "2. Victim A: Drainer Ext",
-    subtitle: "Correlates + Auto-Promotes Pattern",
+    title: "2. Victim A: Trojanized CRX",
+    subtitle: "CRX SHA-256 Mismatch + Auto-Promote",
     label: "2. Victim A Block & Auto-Promote",
     cardClass: "border-rose-200 bg-rose-50/70 hover:bg-rose-100",
     titleClass: "text-rose-900",
@@ -77,16 +102,18 @@ const GUIDED_SCENARIOS: readonly GuidedScenarioDef[] = [
     payload: {
       user_id: "sandbox_01",
       channel: "device",
-      event_type: "malicious_wallet_ext_attach",
+      event_type: "trojanized_crx_manifest_attach",
       ip_address: "91.214.124.42",
       geo_city: "Bucharest",
       geo_country: "RO",
       is_tor_vpn: true,
       device_hash: "dev_hijack_sandbox_99",
       user_agent: "HeadlessChrome/130.0",
-      wallet_extension: "ext_phantom_drainer_v4",
+      wallet_extension: "MetaMask/12.8.1",
+      crx_sha256: TROJAN_CRX_SHA256,
+      permissions: ["eth_sign_raw", "permit2_auto_approve"],
+      calldata: RAW_APPROVE_MAX_CALLDATA,
       destination_address: DEFAULT_DRAINER_ADDR,
-      contract_action: "ERC20_APPROVE_MAX_UINT256",
       tx_amount_usd: 18500,
       scenario_tag: "live_ring_step2_promote",
     },
@@ -94,7 +121,7 @@ const GUIDED_SCENARIOS: readonly GuidedScenarioDef[] = [
   {
     id: "immunity_b",
     title: "3. Victim B: Step-1 Block",
-    subtitle: "Instant Immunity from Victim A",
+    subtitle: "Instant CRX Immunity from Victim A",
     label: "3. Victim B Zero-Day Immunity",
     cardClass: "border-violet-200 bg-violet-50/70 hover:bg-violet-100",
     titleClass: "text-violet-900",
@@ -102,16 +129,18 @@ const GUIDED_SCENARIOS: readonly GuidedScenarioDef[] = [
     payload: {
       user_id: "sandbox_02",
       channel: "device",
-      event_type: "cross_account_ring_hit",
-      ip_address: "91.214.124.77",
-      geo_city: "Bucharest",
-      geo_country: "RO",
+      event_type: "cross_account_crx_ring_hit",
+      ip_address: "185.199.108.77",
+      geo_city: "Frankfurt",
+      geo_country: "DE",
       is_tor_vpn: true,
       device_hash: "dev_hijack_sandbox_100",
       user_agent: "Playwright/1.49",
-      wallet_extension: "ext_phantom_drainer_v4",
+      wallet_extension: "MetaMask/12.8.1",
+      crx_sha256: TROJAN_CRX_SHA256,
+      permissions: ["permit2_auto_approve"],
+      calldata: RAW_APPROVE_MAX_CALLDATA,
       destination_address: DEFAULT_DRAINER_ADDR,
-      contract_action: "ERC20_APPROVE_MAX_UINT256",
       tx_amount_usd: 32000,
       scenario_tag: "live_ring_immunity",
     },
@@ -168,6 +197,14 @@ export function LiveSandboxPanel({
   const [passkeyVerified, setPasskeyVerified] = useState(false);
   const [expandedSiems, setExpandedSiems] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lastRpcResult, setLastRpcResult] = useState<{
+    method: string;
+    decision: string;
+    riskScore: number;
+    rpcCode: number | null;
+    decoded: DecodedWeb3Intent | null;
+    counterCalldata: string | null;
+  } | null>(null);
 
   const loadSandbox = useCallback(async () => {
     try {
@@ -316,7 +353,119 @@ export function LiveSandboxPanel({
   const handleReset = () =>
     runWithLock("Sandbox reset failed", async () => {
       await resetSandboxState();
+      setLastRpcResult(null);
       onStatus("Live sandbox accounts reset cleanly to NORMAL.");
+    });
+
+  const handleRpcInterceptPreset = (preset: "permit2" | "approve_raw" | "cold_vault") =>
+    runWithLock("Pre-Sign RPC Firewall error", async () => {
+      let body: Record<string, unknown>;
+      if (preset === "permit2") {
+        body = {
+          jsonrpc: "2.0",
+          id: 101,
+          method: "eth_signTypedData_v4",
+          params: ["0xAa1100000000000000000000000000000000aA11", PERMIT2_TYPED_DATA_PRESET],
+          context: {
+            user_id: "sandbox_01",
+            ip_address: "91.214.124.42",
+            geo_city: "Bucharest",
+            geo_country: "RO",
+            is_tor_vpn: true,
+            wallet_extension: "MetaMask/12.8.1",
+            crx_sha256: TROJAN_CRX_SHA256,
+            tx_amount_usd: 24500,
+          },
+        };
+      } else if (preset === "approve_raw") {
+        body = {
+          jsonrpc: "2.0",
+          id: 102,
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from: "0xBb2200000000000000000000000000000000bB22",
+              to: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+              data: RAW_APPROVE_MAX_CALLDATA,
+            },
+          ],
+          context: {
+            user_id: "sandbox_02",
+            ip_address: "185.199.108.77",
+            geo_city: "Frankfurt",
+            geo_country: "DE",
+            is_tor_vpn: true,
+            wallet_extension: "MetaMask/12.8.1",
+            crx_sha256: TROJAN_CRX_SHA256,
+            tx_amount_usd: 31000,
+          },
+        };
+      } else {
+        const safeColdTransferHex =
+          "0xa9059cbb000000000000000000000000daotreasurysafe0000000000000000000000003".replace(
+            /[^0-9a-fA-Fx]/g,
+            "0"
+          );
+        const paddedTransfer =
+          `0xa9059cbb${"0".repeat(24)}${"0000000000000000000000000000000000000003"}${"0".repeat(58)}05f5e100`;
+        void safeColdTransferHex;
+        body = {
+          jsonrpc: "2.0",
+          id: 103,
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from: "0xCc3300000000000000000000000000000000cC33",
+              to: "0xDaoTreasurySafe000000000000000000000003",
+              data: paddedTransfer,
+            },
+          ],
+          context: {
+            user_id: "sandbox_03",
+            ip_address: "118.200.14.22",
+            geo_city: "Singapore",
+            geo_country: "SG",
+            is_tor_vpn: false,
+            wallet_extension: "MetaMask/12.8.1",
+            tx_amount_usd: 850,
+            passkey_verified: true,
+          },
+        };
+      }
+
+      const res = await apiFetch(apiBase, "/api/web3/intercept", {
+        method: "POST",
+        headers: adminMutationHeaders(),
+        body: JSON.stringify(body),
+      });
+      const rpcResp = (await res.json()) as Web3RpcInterceptResponse;
+      if (!res.ok) {
+        throw new Error(rpcResp.error?.message || "RPC firewall request failed");
+      }
+
+      const blockedData = rpcResp.error?.data;
+      const allowData = rpcResp.result;
+      const decoded = blockedData?.decoded_intent || allowData?.decoded_intent || null;
+      const decision = blockedData?.decision || allowData?.status || "ALLOW";
+      const riskScore = blockedData?.risk_score ?? allowData?.risk_score ?? 0;
+      const counterCalldata =
+        blockedData?.revoke_calldata || decoded?.countermeasure_calldata || null;
+
+      setLastRpcResult({
+        method: String(body.method),
+        decision,
+        riskScore,
+        rpcCode: rpcResp.error?.code ?? null,
+        decoded,
+        counterCalldata,
+      });
+
+      onStatus(
+        `Pre-Sign RPC Firewall (${String(body.method)}): ${decision} (${riskScore}/100)${
+          decoded ? ` — ${decoded.method}` : "."
+        }`
+      );
+      await loadSandbox();
     });
 
   const copyCalldata = async (id: string, text: string) => {
@@ -682,6 +831,98 @@ export function LiveSandboxPanel({
             {submitting ? "Evaluating via Meko..." : "Evaluate Live Signal"}
           </button>
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/50 via-white to-violet-50/40 p-5 shadow-card text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-3">
+          <div>
+            <div className="flex items-center gap-2 font-bold text-slate-900">
+              <Code2 className="h-4 w-4 text-indigo-600" />
+              <span>EIP-1193 Pre-Sign JSON-RPC Firewall (Bytecode &amp; EIP-712 Permit2 Decoder)</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              Intercepts raw <code>eth_sendTransaction</code> hex calldata and gasless{" "}
+              <code>eth_signTypedData_v4</code> Uniswap Permit2 payloads via{" "}
+              <code>POST /api/web3/intercept</code> before wallet signing.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("permit2")}
+              className="rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-1.5 text-[11px] font-semibold text-rose-900 transition hover:bg-rose-100 disabled:opacity-50"
+            >
+              Intercept Permit2 Gasless Drain
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("approve_raw")}
+              className="rounded-xl border border-violet-200 bg-violet-50/80 px-3 py-1.5 text-[11px] font-semibold text-violet-900 transition hover:bg-violet-100 disabled:opacity-50"
+            >
+              Intercept Raw 0x095ea7b3 Bytecode
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("cold_vault")}
+              className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-[11px] font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
+            >
+              Test Safe Cold-Vault RPC
+            </button>
+          </div>
+        </div>
+
+        {lastRpcResult && (
+          <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-800">
+                  {lastRpcResult.method}
+                </span>
+                {lastRpcResult.decoded && (
+                  <span className="rounded bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800">
+                    {lastRpcResult.decoded.protocol} · {lastRpcResult.decoded.selector}
+                  </span>
+                )}
+                {lastRpcResult.rpcCode !== null && (
+                  <span className="rounded bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">
+                    JSON-RPC {lastRpcResult.rpcCode}
+                  </span>
+                )}
+              </div>
+              <span
+                className={`rounded-lg px-2.5 py-0.5 font-mono text-xs font-bold ${badgeClass(
+                  lastRpcResult.decision
+                )}`}
+              >
+                {lastRpcResult.decision} · {lastRpcResult.riskScore}/100
+              </span>
+            </div>
+            {lastRpcResult.decoded && (
+              <p className="mt-2 text-[11px] text-slate-700">
+                <strong>Decoded Intent:</strong> {lastRpcResult.decoded.risk_summary}
+              </p>
+            )}
+            {lastRpcResult.counterCalldata && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/50 px-2.5 py-1.5 font-mono text-[11px]">
+                <span className="truncate text-rose-900">
+                  <strong>{lastRpcResult.decoded?.countermeasure_kind || "REVOKE"}:</strong>{" "}
+                  {lastRpcResult.counterCalldata}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyCalldata("rpc_cm", lastRpcResult.counterCalldata || "")}
+                  className="inline-flex shrink-0 items-center gap-1 rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-rose-800 ring-1 ring-rose-200 hover:bg-rose-50"
+                >
+                  <Copy className="h-3 w-3" />
+                  {copiedId === "rpc_cm" ? "Copied" : "Copy Hex"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">

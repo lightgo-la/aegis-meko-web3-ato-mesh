@@ -35,11 +35,12 @@ import {
   cardSurfaceAlpha,
   DEFAULT_APPEARANCE,
 } from "@/lib/appearance";
-import { apiFetch, IS_STATIC_DEMO } from "@/lib/demoApi";
+import { apiFetch, getActiveTransportMode, IS_STATIC_DEMO, TransportMode } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   AgentDecision,
   AttackCaseComparison,
+  BenchmarkStreamProgress,
   CopilotTriggerRequest,
   formatProviderLabel,
   MekoTelemetryResponse,
@@ -63,6 +64,10 @@ export default function DashboardPage() {
   >("cases");
   const [runningBenchmark, setRunningBenchmark] = useState(false);
   const [benchElapsedSec, setBenchElapsedSec] = useState(0);
+  const [benchStream, setBenchStream] = useState<BenchmarkStreamProgress | null>(null);
+  const [transportMode, setTransportMode] = useState<TransportMode>(
+    IS_STATIC_DEMO ? "snapshot" : "live"
+  );
   const [showArchDetails, setShowArchDetails] = useState(false);
   const [statusNotice, setStatusNotice] = useState<StatusNotice | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -168,6 +173,7 @@ export default function DashboardPage() {
         const cData = await casesRes.json();
         setCases(cData.cases || []);
       }
+      setTransportMode(getActiveTransportMode());
     } catch {
       pushStatus({
         tone: "error",
@@ -216,18 +222,70 @@ export default function DashboardPage() {
 
   const handleRunBenchmark = async (persistentLearning = false) => {
     setRunningBenchmark(true);
+    setBenchStream(null);
     setStatusNotice(null);
     try {
-      const res = await apiFetch(API_BASE, "/api/runs/benchmark", {
-        method: "POST",
-        headers: adminMutationHeaders(),
-        body: JSON.stringify({
-          mode: "both",
-          max_events: 2000,
-          persistent_learning: persistentLearning,
-        }),
+      const payload = JSON.stringify({
+        mode: "both",
+        max_events: 2000,
+        persistent_learning: persistentLearning,
       });
-      if (!res.ok) throw new Error(await res.text());
+
+      let completedViaStream = false;
+      if (getActiveTransportMode() === "live") {
+        const streamRes = await fetch(`${API_BASE}/api/runs/benchmark/stream`, {
+          method: "POST",
+          headers: adminMutationHeaders(),
+          body: payload,
+        });
+        if (streamRes.ok && streamRes.body) {
+          const reader = streamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+            for (const ln of lines) {
+              const trimmed = ln.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const rawJson = trimmed.slice(5).trim();
+              if (!rawJson) continue;
+              const evt = JSON.parse(rawJson) as {
+                type?: string;
+                error?: string;
+              } & Partial<BenchmarkStreamProgress>;
+              if (evt.type === "progress" && evt.mode && evt.processed && evt.total) {
+                setBenchStream({
+                  mode: evt.mode,
+                  run_id: evt.run_id || "",
+                  processed: evt.processed,
+                  total: evt.total,
+                  caught_early: evt.caught_early || 0,
+                  total_attacks: evt.total_attacks || 12,
+                  signals_saved: evt.signals_saved || 0,
+                });
+              } else if (evt.type === "error") {
+                throw new Error(evt.error || "Streaming benchmark error");
+              } else if (evt.type === "complete") {
+                completedViaStream = true;
+              }
+            }
+          }
+        }
+      }
+
+      if (!completedViaStream) {
+        const res = await apiFetch(API_BASE, "/api/runs/benchmark", {
+          method: "POST",
+          headers: adminMutationHeaders(),
+          body: payload,
+        });
+        if (!res.ok) throw new Error(await res.text());
+      }
+
       pushStatus({
         tone: "success",
         text: persistentLearning
@@ -242,6 +300,7 @@ export default function DashboardPage() {
       pushStatus({ tone: "error", text: "Benchmark failed: " + String(e) });
     } finally {
       setRunningBenchmark(false);
+      setBenchStream(null);
     }
   };
 
@@ -365,13 +424,29 @@ export default function DashboardPage() {
   const activeLlmLabel = formatProviderLabel(activeLlmProvider);
   const activeLlmModel = overview?.llm_model || llmStatus?.active_model || "";
 
-  const benchStage =
-    benchElapsedSec < 8
+  const benchStage = benchStream
+    ? benchStream.mode === "without_meko"
       ? 1
-      : benchElapsedSec < 75
-      ? 2
-      : 3;
-  const benchProgressPct = Math.min(96, Math.round((benchElapsedSec / 115) * 100));
+      : benchStream.processed >= benchStream.total
+      ? 3
+      : 2
+    : benchElapsedSec < 8
+    ? 1
+    : benchElapsedSec < 75
+    ? 2
+    : 3;
+  const benchProgressPct = benchStream
+    ? Math.min(
+        98,
+        Math.round(
+          ((benchStream.mode === "without_meko"
+            ? benchStream.processed * 0.25
+            : benchStream.total * 0.25 + benchStream.processed * 0.75) /
+            Math.max(1, benchStream.total)) *
+            100
+        )
+      )
+    : Math.min(96, Math.round((benchElapsedSec / 115) * 100));
 
   return (
     <div className="min-h-screen text-slate-900">
@@ -387,7 +462,11 @@ export default function DashboardPage() {
                   AEGIS-MEKO
                 </h1>
                 <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-600/15 sm:inline-flex">
-                  {IS_STATIC_DEMO ? "GitHub Pages Demo" : "Web3 ATO Mesh"}
+                  {transportMode === "snapshot"
+                    ? "Snapshot Failover"
+                    : IS_STATIC_DEMO
+                    ? "Live Cloud Mesh"
+                    : "Web3 ATO Mesh"}
                 </span>
               </div>
               <p className="hidden truncate text-[11px] text-slate-600 xl:block">
@@ -454,10 +533,12 @@ export default function DashboardPage() {
           >
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-indigo-900">
-                Executing 2,000-Event Live A/B Evaluation ({benchElapsedSec}s elapsed)
+                {benchStream
+                  ? `Streaming ${benchStream.mode} (${benchStream.processed.toLocaleString()} / ${benchStream.total.toLocaleString()} events · ${benchStream.caught_early}/${benchStream.total_attacks} early blocks · ${benchStream.signals_saved} Meko signals)`
+                  : `Executing 2,000-Event Live A/B Evaluation (${benchElapsedSec}s elapsed)`}
               </span>
               <span className="font-mono font-semibold text-indigo-600">
-                ~{benchProgressPct}%
+                {benchProgressPct}%
               </span>
             </div>
             <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -536,6 +617,7 @@ export default function DashboardPage() {
           withMeko={w}
           withoutMeko={wo}
           totalUsdSaved={totalUsdSaved}
+          benignStepUpChallenges={overview?.benign_step_up_challenges ?? 0}
           loading={initialLoading && !w}
         />
 

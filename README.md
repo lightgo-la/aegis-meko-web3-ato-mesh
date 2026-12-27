@@ -17,18 +17,21 @@ Built for **ContextCon: Remember Everything (Challenge 3: Remember the Attacker)
 1. **PostgreSQL Ledger (`db/schema.sql`)**
    - Stores **120 synthetic Web3 user profiles** (baseline city/IP prefix, device fingerprint, average tx USD, whitelisted cold wallets, account balance) and **2,000 chronological events** across `login`, `device`, `support`, and `transaction` channels.
    - Records every `without_meko` vs `with_meko` benchmark run and per-event decision telemetry.
-2. **4 Specialized Channel Agents (`backend/src/agents.rs`)**
+2. **4 Specialized Channel Agents & Native EVM / EIP-712 Decoder (`backend/src/agents.rs`, `backend/src/web3.rs`)**
    - `login_agent`: Credential stuffing bursts, Tor/VPN exit ASNs, geo velocity anomalies, withdraw-scoped API key creation.
-   - `device_agent`: Spoofed wallet extensions (`ext_metamask_clone_v1`, `ext_spoof_rabby_v2`), unrecognized fingerprints, headless browsers.
-   - `support_agent`: 2FA disable & withdrawal whitelist cooldown bypass tickets.
-   - `transaction_agent`: Micro dust probes (`0.001 ETH` / `$1.50 USDC`), `ERC-20 MAX_UINT256 Approve`, and drainer/bridge exits.
-3. **Meko Dual-Datapack Separation (`backend/src/meko.rs`)**
-   - **Datapack A (`web3-risk-signals`)**: Collective memory shared across all 4 agents. Benign noise (~99% of events) is gated out by the **2-Tier Cognitive Gate**; **only risk signals** (`score >= 18`) and verified `[FP-CLEARED]` / `[PASSKEY-VERIFIED]` guardrails are saved via `memory_add` and retrieved via `context_search` + strongly-consistent `memory_get_all`.
-   - **Datapack B (`web3-confirmed-patterns`)**: Houses `playbooks/web3_ato_playbook.md` in its Knowledge Base and promoted attacker signatures (`PAT-DRAINER-01`, `PAT-RING-02`, plus newly learned fraud-ring patterns via `memory_promote`) queried with hybrid search (`knowledgebase_search`).
-   - **Decision Traces, Herd Immunity & Artifacts**: Every flagged evaluation logs `conversation_add_message`, `track_token_usage`, generates Web3 active countermeasures (ABI-encoded **138-char ERC-20 `approve(spender, 0)` revoke calldata** & **SIEM freeze webhook JSON**), and archives audit bundles via `artifact_put`.
-4. **Live Web3 Defense Sandbox & Anti-Poisoning Governance (`frontend/src/components/LiveSandboxPanel.tsx`, `backend/src/agents.rs`)**
-   - Dedicated interactive **Live Sandbox** tab backed by isolated PostgreSQL `live_sandbox_accounts` and `live_sandbox_events` tables.
-   - Inject live zero-day extension/drainer events, resolve **Adaptive WebAuthn Passkey Step-Up** challenges, observe instant cross-account **Fraud Ring Herd Immunity** (`Victim #1` auto-promotes IOC -> `Victim #2` blocked on Step 1), and test **`[FP-CLEARED]` Memory Governance** (which cannot attenuate hard malicious IOCs).
+   - `device_agent`: Chrome CRX manifest SHA-256 integrity checks against verified extension digests (`MetaMask`, `Rabby`, `Phantom`), high-risk Web3 permission hooks (`eth_sign_raw`, `permit2_auto_approve`, `seed_clipboard_hook`), unrecognized fingerprints, and headless browsers.
+   - `support_agent`: 2FA disable & withdrawal whitelist cooldown bypass tickets, including social-engineering transcript inspection.
+   - `transaction_agent`: Byte-accurate ABI calldata decoding (`0x095ea7b3` `approve`, `0xa22cb465` `setApprovalForAll`, `0xd505accf` EIP-2612 `permit`, `0xa9059cbb` `transfer`, `0x23b872dd` `transferFrom`), EIP-712 `Permit2` (`PermitSingle`/`PermitBatch`) gasless signature decoding, micro dust probes, and bridge exits.
+3. **3-Tier Neuro-Symbolic Pipeline & Meko Dual-Datapack Separation (`backend/src/meko.rs`, `backend/src/agents.rs`)**
+   - **Tier 1 Fast Gate**: Benign baseline traffic (~99% of events) exits on the deterministic Rust fast path with dynamic BPE token metering and zero memory pollution.
+   - **Tier 2 Meko Dual-Datapack + Postgres SQL Correlation**:
+     - **Datapack A (`web3-risk-signals`)**: Collective memory shared across all 4 agents (`memory_add`, `context_search`, and strongly-consistent `memory_get_all`).
+     - **Datapack B (`web3-confirmed-patterns`)**: Houses `playbooks/web3_ato_playbook.md` and promoted attacker IOCs (`knowledgebase_search`, `memory_promote`, plus zero-sleep session write-through caching).
+   - **Tier 3 Structured Grey-Zone LLM Adjudication**: Borderline signals (`24..85` risk band) invoke structured JSON adjudication (`score_delta` + analyst brief) bounded by anti-poisoning floors so hard malicious IOCs or confirmed Meko patterns can never be downgraded.
+   - **Decision Traces, Countermeasures & SSE Streaming**: Flagged evaluations log `conversation_add_message` and `track_token_usage`, synthesize active countermeasures (ERC-20 `approve(spender, 0)` `0x095ea7b3...`, NFT `setApprovalForAll(operator, false)` `0xa22cb465...`, and Permit2 `lockdown` `0xcc53287f...` calldata + SIEM freeze JSON), stream real-time benchmark progress over SSE (`POST /api/runs/benchmark/stream`), and archive reports via `artifact_put`.
+4. **EIP-1193 Pre-Sign RPC Firewall & Live Web3 Defense Sandbox (`backend/src/routes.rs`, `frontend/src/components/LiveSandboxPanel.tsx`)**
+   - Pre-sign wallet middleware endpoint (`POST /api/web3/intercept`) intercepts `eth_sendTransaction` and `eth_signTypedData_v4` payloads before user signature, decodes raw ABI/EIP-712 intent, correlates live Meko + PostgreSQL account context, and returns `ALLOW` / `STEP_UP` / `BLOCK` verdicts with ready-to-broadcast revocation or `Permit2.lockdown` transactions.
+   - Interactive **Live Sandbox** tab backed by isolated PostgreSQL `live_sandbox_accounts` / `live_sandbox_events` tables and persistent Meko session conversations, featuring live **CRX SHA-256 Tampering**, **Adaptive WebAuthn Passkey Step-Up**, **Cross-Subnet Fraud Ring Herd Immunity**, **`[FP-CLEARED]` Anti-Poisoning Governance**, and **Hybrid Live-First + Snapshot Failover** (`demoApi.ts`).
 5. **Multi-Provider AI Security Copilot & HITL Memory Feedback (`backend/src/copilot.rs`, `backend/src/llm.rs`, `frontend/src/components/AiAssistantDrawer.tsx`)**
    - A 5th Meko-connected agent (`analyst_copilot_agent`) providing interactive alert investigation (`POST /api/assistant/chat`) grounded in live Meko Dual-Datapack retrieval (`context_search`), PostgreSQL SQL telemetry, and selectable AI engines (**Anthropic Claude Haiku 5.5**, **OpenCode Zen API**, **OpenAI API**, **Gemini**, or deterministic **Heuristic** mode).
    - **Human-in-the-Loop (HITL) Collaborative Memory**: Analysts can promote verified Copilot insights or manual fraud rules directly into Meko shared memory (`POST /api/assistant/memorize` via `memory_add` + `memory_promote`) so all 4 detection agents inherit human expertise immediately.
@@ -42,7 +45,7 @@ Built for **ContextCon: Remember Everything (Challenge 3: Remember the Attacker)
 
 - **GitHub Pages Static Showcase**: [`https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/`](https://lightgo-la.github.io/aegis-meko-web3-ato-mesh/) *(deployed on `gh-pages` branch via Next.js static export + PostgreSQL/Meko snapshot + browser-side Live Sandbox & AI Copilot showcase engine)*
 - **Presentation**: [`submission/AEGIS_MEKO_Presentation.pdf`](submission/AEGIS_MEKO_Presentation.pdf) and [`submission/AEGIS_MEKO_Presentation.pptx`](submission/AEGIS_MEKO_Presentation.pptx)
-- **Demo Video (< 5 min)**: `submission/AEGIS_MEKO_Demo_Video.mp4` (3m 50s recorded UI walkthrough, excluded from Git via `.gitignore` to keep clones lightweight; attached to GitHub Release `v1.1.0`)
+- **Demo Video (< 5 min)**: `submission/AEGIS_MEKO_Demo_Video.mp4` (3m 50s recorded UI walkthrough, excluded from Git via `.gitignore` to keep clones lightweight; attached to GitHub Releases)
 - **Architecture & Metrics**: [`docs/ARCHITECTURE_AND_METRICS.md`](docs/ARCHITECTURE_AND_METRICS.md) & [`docs/QC_QA_REPORT.md`](docs/QC_QA_REPORT.md)
 
 ---
@@ -92,7 +95,7 @@ Click **Run A/B Benchmark** in the top right of the dashboard to run both `witho
 ## Verification Suite
 
 ```bash
-# Rust backend (0 Clippy warnings + 19 unit & 10,000 Web3/SQL fuzz tests)
+# Rust backend (0 Clippy warnings + unit & 10,000 Web3/SQL fuzz tests)
 cd backend && cargo clippy --all-targets -- -D warnings && cargo test
 
 # Frontend TypeScript 10,000 QC + production build
