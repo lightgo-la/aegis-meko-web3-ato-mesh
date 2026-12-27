@@ -1,5 +1,8 @@
 # AEGIS-MEKO: Cross-Channel Web3 Account Takeover Defense Mesh
 
+![Google Antigravity](https://custom-icon-badges.demolab.com/badge/Google%20Antigravity-3583EE?style=for-the-badge&logo=google-antigravity&logoColor=white)
+![Antigravity IDE](https://custom-icon-badges.demolab.com/badge/Antigravity%20IDE-537FC4?style=for-the-badge&logo=google-antigravity&logoColor=white)
+
 Built for **ContextCon: Remember Everything — Challenge 3 (Remember the Attacker)**.
 
 **AEGIS-MEKO** is a multi-agent Web3 fraud and account takeover (ATO) detection platform powered by a **Rust (`Axum`)** stream engine, **PostgreSQL** event/baseline ledger, **Next.js** Security Operations Center (SOC) dashboard, and **Meko Cloud** as the collective memory, hybrid pattern retrieval, and decision-trace layer.
