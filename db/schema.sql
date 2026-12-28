@@ -145,6 +145,12 @@ CREATE TABLE IF NOT EXISTS live_sandbox_events (
 CREATE INDEX IF NOT EXISTS idx_sandbox_events_user ON live_sandbox_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_sandbox_events_seq ON live_sandbox_events(seq_no DESC);
 
+CREATE TABLE IF NOT EXISTS live_sandbox_meta (
+    meta_key TEXT PRIMARY KEY,
+    meta_val TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 INSERT INTO live_sandbox_accounts (
     user_id, handle, wallet_address, home_country, home_city,
     baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd,

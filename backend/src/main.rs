@@ -26,10 +26,16 @@ use crate::llm::RuntimeLlmState;
 use crate::meko::MekoClient;
 use crate::routes::{build_router, AppState};
 
-fn build_cors_layer(allowed_origins: &str) -> CorsLayer {
+fn build_cors_layer(allowed_origins: &str, warn_if_permissive: bool) -> CorsLayer {
     let trimmed_cfg = allowed_origins.trim();
     if trimmed_cfg.is_empty() {
-        tracing::info!("CORS configured in permissive mode (set ALLOWED_ORIGINS in production).");
+        if warn_if_permissive {
+            tracing::warn!(
+                "ALLOWED_ORIGINS is empty while running in guarded/cloud mode; falling back to permissive CORS. Set ALLOWED_ORIGINS in production."
+            );
+        } else {
+            tracing::info!("CORS configured in permissive mode (set ALLOWED_ORIGINS in production).");
+        }
         return CorsLayer::permissive();
     }
 
@@ -73,6 +79,12 @@ async fn main() -> anyhow::Result<()> {
         .await?;
 
     bootstrap::ensure_schema_ready(&db).await?;
+    let fallback_sandbox_id = format!(
+        "sandbox_live_{}",
+        &Uuid::new_v4().simple().to_string()[..8]
+    );
+    let (initial_sandbox_run_id, initial_wt_signals, initial_wt_patterns) =
+        bootstrap::load_or_init_sandbox_session(&db, &fallback_sandbox_id).await;
 
     let http = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -99,14 +111,13 @@ async fn main() -> anyhow::Result<()> {
         deep_health_cache: RwLock::new(None),
         trace_meko_cache: RwLock::new(HashMap::new()),
         telemetry_cache: RwLock::new(None),
+        audit_bundle_cache: RwLock::new(HashMap::new()),
         telemetry_convs: RwLock::new(None),
         copilot_pat_conv: RwLock::new(None),
-        sandbox_run_id: RwLock::new(format!(
-            "sandbox_live_{}",
-            &Uuid::new_v4().simple().to_string()[..8]
-        )),
+        hitl_patterns: RwLock::new(Vec::new()),
+        sandbox_run_id: RwLock::new(initial_sandbox_run_id),
         sandbox_convs: RwLock::new(None),
-        sandbox_write_through: RwLock::new((Vec::new(), Vec::new())),
+        sandbox_write_through: RwLock::new((initial_wt_signals, initial_wt_patterns)),
     });
 
     if state.admin_api_key.is_empty() {
@@ -115,7 +126,8 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("ADMIN_API_KEY guard enabled for mutating/cost endpoints.");
     }
 
-    let app = build_router(state).layer(build_cors_layer(&cfg.allowed_origins));
+    let warn_permissive_cors = !cfg.admin_api_key.is_empty() || std::env::var("RENDER").is_ok();
+    let app = build_router(state).layer(build_cors_layer(&cfg.allowed_origins, warn_permissive_cors));
     let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;
     tracing::info!("AEGIS-MEKO backend listening on http://{addr}");
 

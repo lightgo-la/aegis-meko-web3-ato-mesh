@@ -89,8 +89,10 @@ pub struct AppState {
     pub deep_health_cache: OverviewMekoCache,
     pub trace_meko_cache: RwLock<HashMap<String, Option<Value>>>,
     pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
+    pub audit_bundle_cache: RwLock<HashMap<String, (Instant, AuditExportBundle)>>,
     pub telemetry_convs: RwLock<Option<(String, String)>>,
     pub copilot_pat_conv: RwLock<Option<String>>,
+    pub hitl_patterns: RwLock<Vec<(String, String)>>,
     pub sandbox_run_id: RwLock<String>,
     pub sandbox_convs: RwLock<Option<AgentConversations>>,
     pub sandbox_write_through: SandboxWriteThroughCache,
@@ -172,6 +174,7 @@ pub fn check_expensive_rate_limit(
 pub async fn invalidate_meko_caches(state: &AppState) {
     *state.overview_meko_cache.write().await = None;
     *state.telemetry_cache.write().await = None;
+    state.audit_bundle_cache.write().await.clear();
 }
 
 async fn get_cached_overview_metrics(state: &AppState) -> (Option<Value>, Option<Value>) {
@@ -584,8 +587,15 @@ async fn test_llm_connection(
         model = default_model_for(&provider).to_string();
     }
 
-    let (ok, latency_ms, reply, error) =
-        ping_provider(&state.http, &provider, &model, &api_key, &base_url).await;
+    let (ok, latency_ms, reply, error) = ping_provider(
+        &state.http,
+        &provider,
+        &model,
+        &api_key,
+        &base_url,
+        state.allow_local_llm_endpoints,
+    )
+    .await;
 
     Json(json!({
         "ok": ok,
@@ -949,10 +959,6 @@ async fn execute_single_mode(
 ) -> anyhow::Result<BenchmarkRun> {
     let run_id = format!("run_{}_{}", mode, &Uuid::new_v4().simple().to_string()[..8]);
 
-    let _ = sqlx::query("UPDATE users SET account_status = 'NORMAL'")
-        .execute(&state.db)
-        .await;
-
     let convs = if mode == "with_meko" {
         Some(init_agent_conversations(&state.meko, &run_id).await?)
     } else {
@@ -982,8 +988,10 @@ async fn execute_single_mode(
     let mut signals_saved = 0i32;
 
     let mut blocked_users: HashSet<String> = HashSet::new();
+    let mut step_up_users: HashSet<String> = HashSet::new();
     let mut promoted_ring_signatures: HashSet<String> = HashSet::new();
-    let mut write_through_patterns: Vec<(String, String)> = Vec::new();
+    let mut write_through_patterns: Vec<(String, String)> =
+        state.hitl_patterns.read().await.clone();
     let mut pending_rows: Vec<PendingDecisionRow<'_>> = Vec::with_capacity(events.len());
 
     let eval_env = convs.as_ref().map(|c| MekoEvalEnv {
@@ -1011,6 +1019,8 @@ async fn execute_single_mode(
         let mut clean_user = raw_user.clone();
         clean_user.account_status = if blocked_users.contains(&ev.user_id) {
             "BLOCKED".to_string()
+        } else if step_up_users.contains(&ev.user_id) {
+            "STEP_UP".to_string()
         } else {
             "NORMAL".to_string()
         };
@@ -1022,6 +1032,7 @@ async fn execute_single_mode(
                 user,
                 ev,
                 &mut blocked_users,
+                &mut step_up_users,
                 &mut promoted_ring_signatures,
                 &mut write_through_patterns,
             )
@@ -1129,6 +1140,25 @@ async fn execute_single_mode(
     let clamped_total_tokens = total_tokens.clamp(0, i32::MAX as i64) as i32;
 
     let mut tx = state.db.begin().await?;
+    if mode == "with_meko" {
+        sqlx::query("UPDATE users SET account_status = 'NORMAL'")
+            .execute(&mut *tx)
+            .await?;
+        if !step_up_users.is_empty() {
+            let step_vec: Vec<String> = step_up_users.into_iter().collect();
+            sqlx::query("UPDATE users SET account_status = 'STEP_UP' WHERE user_id = ANY($1)")
+                .bind(&step_vec)
+                .execute(&mut *tx)
+                .await?;
+        }
+        if !blocked_users.is_empty() {
+            let blk_vec: Vec<String> = blocked_users.into_iter().collect();
+            sqlx::query("UPDATE users SET account_status = 'BLOCKED' WHERE user_id = ANY($1)")
+                .bind(&blk_vec)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
     let run = sqlx::query_as::<_, BenchmarkRun>(
         "INSERT INTO benchmark_runs (
             run_id, mode, total_events, total_attacks, caught_before_takeover,
@@ -1206,6 +1236,25 @@ async fn run_benchmark(
         )
             .into_response();
     }
+    if let Some(ref prov) = req.provider {
+        if !prov.trim().is_empty() && normalize_provider_id(prov).is_none() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Unsupported LLM provider in benchmark request." })),
+            )
+                .into_response();
+        }
+    }
+    if let Some(ref mdl) = req.model {
+        let trimmed_m = mdl.trim();
+        if !trimmed_m.is_empty() && validate_model_id(trimmed_m).is_err() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Invalid model identifier format in benchmark request." })),
+            )
+                .into_response();
+        }
+    }
     let Ok(_bench_guard) = state.benchmark_lock.try_lock() else {
         return (
             StatusCode::CONFLICT,
@@ -1215,6 +1264,9 @@ async fn run_benchmark(
         )
             .into_response();
     };
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
+    }
     let users = match sqlx::query_as::<_, UserProfile>("SELECT * FROM users")
         .fetch_all(&state.db)
         .await
@@ -1327,6 +1379,25 @@ async fn run_benchmark_stream(
         )
             .into_response();
     }
+    if let Some(ref prov) = req.provider {
+        if !prov.trim().is_empty() && normalize_provider_id(prov).is_none() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Unsupported LLM provider in benchmark stream request." })),
+            )
+                .into_response();
+        }
+    }
+    if let Some(ref mdl) = req.model {
+        let trimmed_m = mdl.trim();
+        if !trimmed_m.is_empty() && validate_model_id(trimmed_m).is_err() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Invalid model identifier format in benchmark stream request." })),
+            )
+                .into_response();
+        }
+    }
     let Ok(bench_guard) = state.benchmark_lock.clone().try_lock_owned() else {
         return (
             StatusCode::CONFLICT,
@@ -1336,6 +1407,9 @@ async fn run_benchmark_stream(
         )
             .into_response();
     };
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
+    }
 
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(32);
     let state_clone = state.clone();
@@ -1442,19 +1516,59 @@ async fn run_benchmark_stream(
         .into_response()
 }
 
+async fn get_cached_audit_bundle(state: &AppState, scope: ExportScope) -> AuditExportBundle {
+    let key = scope.as_str();
+    {
+        let cache = state.audit_bundle_cache.read().await;
+        if let Some((ts, bundle)) = cache.get(key) {
+            if ts.elapsed() < MEKO_CACHE_TTL {
+                return bundle.clone();
+            }
+        }
+    }
+    let built = build_audit_bundle(&state.db, scope).await;
+    state
+        .audit_bundle_cache
+        .write()
+        .await
+        .insert(key.to_string(), (Instant::now(), built.clone()));
+    built
+}
+
 async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundle {
     let need_cases = matches!(scope, ExportScope::Full | ExportScope::Cases);
     let need_decisions = matches!(scope, ExportScope::Full | ExportScope::Decisions);
 
-    let (with_res, without_res, cases_data, decisions_vec) = tokio::join!(
-        sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
-        )
-        .fetch_optional(db),
-        sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
-        )
-        .fetch_optional(db),
+    let latest_with = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+
+    let target_event_count = latest_with.as_ref().map(|r| r.total_events).unwrap_or(2000);
+    let without_fut = sqlx::query_as::<_, BenchmarkRun>(
+        "SELECT * FROM benchmark_runs
+         WHERE mode = 'without_meko' AND total_events > 0
+         ORDER BY (total_events = $1) DESC, created_at DESC
+         LIMIT 1",
+    )
+    .bind(target_event_count)
+    .fetch_optional(db);
+
+    let without_res = without_fut.await;
+    let latest_without = without_res.ok().flatten();
+    let with_run_id = latest_with
+        .as_ref()
+        .map(|r| r.run_id.clone())
+        .unwrap_or_default();
+    let without_run_id = latest_without
+        .as_ref()
+        .map(|r| r.run_id.clone())
+        .unwrap_or_default();
+
+    let (cases_data, decisions_vec) = tokio::join!(
         async {
             if !need_cases {
                 return None;
@@ -1466,12 +1580,14 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
                 .fetch_all(db),
                 sqlx::query_as::<_, UserProfile>("SELECT * FROM users").fetch_all(db),
                 sqlx::query_as::<_, AgentDecision>(
-                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                    "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
                 )
+                .bind(&with_run_id)
                 .fetch_all(db),
                 sqlx::query_as::<_, AgentDecision>(
-                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                    "SELECT * FROM agent_decisions WHERE run_id = $1 ORDER BY seq_no ASC",
                 )
+                .bind(&without_run_id)
                 .fetch_all(db)
             );
             Some((
@@ -1482,23 +1598,39 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
             ))
         },
         async {
-            if !need_decisions {
+            if !need_decisions || with_run_id.is_empty() {
                 return Vec::new();
             }
             sqlx::query_as::<_, AgentDecision>(
-                "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
+                "SELECT * FROM agent_decisions WHERE run_id = $1 AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
             )
+            .bind(&with_run_id)
             .fetch_all(db)
             .await
             .unwrap_or_default()
         }
     );
-    let latest_with = with_res.ok().flatten();
-    let latest_without = without_res.ok().flatten();
 
     let cases_vec = if let Some((attack_events, users, with_decisions, without_decisions)) =
         cases_data
     {
+        let mut full_case_meta: HashMap<String, (i32, f64)> = HashMap::new();
+        for ev in &attack_events {
+            if let Some(ref cid) = ev.attack_case_id {
+                let entry = full_case_meta
+                    .entry(cid.clone())
+                    .or_insert_with(|| (ev.attack_total_steps.unwrap_or(1), 0.0));
+                if let Some(ts) = ev.attack_total_steps {
+                    entry.0 = entry.0.max(ts);
+                }
+                if let Some(amt) = ev.tx_amount_usd {
+                    if ev.attack_step_index == ev.attack_total_steps || amt > entry.1 {
+                        entry.1 = amt;
+                    }
+                }
+            }
+        }
+
         let max_evaluated_seq = if latest_with
             .as_ref()
             .map(|r| r.total_events < 2000)
@@ -1540,8 +1672,21 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
             let evs = &grouped[&cid];
             let first = &evs[0];
             let last = &evs[evs.len() - 1];
-            let total_steps = first.attack_total_steps.unwrap_or(evs.len() as i32);
-            let at_risk = last.tx_amount_usd.unwrap_or(0.0);
+            let (full_steps, full_at_risk) = full_case_meta
+                .get(&cid)
+                .copied()
+                .unwrap_or_else(|| {
+                    (
+                        first.attack_total_steps.unwrap_or(evs.len() as i32),
+                        last.tx_amount_usd.unwrap_or(0.0),
+                    )
+                });
+            let total_steps = full_steps;
+            let at_risk = if full_at_risk > 0.0 {
+                full_at_risk
+            } else {
+                last.tx_amount_usd.unwrap_or(0.0)
+            };
             let victim_handle = users_map
                 .get(first.user_id.as_str())
                 .copied()
@@ -1628,7 +1773,7 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
 }
 
 async fn compare_cases(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let bundle = build_audit_bundle(&state.db, ExportScope::Cases).await;
+    let bundle = get_cached_audit_bundle(&state, ExportScope::Cases).await;
     Json(json!({ "cases": bundle.cases.unwrap_or_default() })).into_response()
 }
 
@@ -1796,7 +1941,8 @@ async fn evaluate_live_event(
     let llm_target = state.llm.read().await.resolve_target(None, None);
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
-    let (wt_signals, wt_patterns) = state.sandbox_write_through.read().await.clone();
+    let (wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    wt_patterns.extend(state.hitl_patterns.read().await.iter().cloned());
     let deps = SandboxEvalDeps {
         db: &state.db,
         llm: &llm_target,
@@ -2078,6 +2224,7 @@ async fn intercept_web3_rpc(
             permissions: None,
             tx_amount_usd: None,
             passkey_verified: None,
+            asn: None,
         });
 
     let eval_req = LiveEvaluateRequest {
@@ -2112,10 +2259,12 @@ async fn intercept_web3_rpc(
         crx_sha256: ctx.crx_sha256,
         permissions: ctx.permissions,
         support_ticket_text: None,
+        asn: ctx.asn,
     };
 
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
-    let (wt_signals, wt_patterns) = state.sandbox_write_through.read().await.clone();
+    let (wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    wt_patterns.extend(state.hitl_patterns.read().await.iter().cloned());
 
     let eval_res: anyhow::Result<LiveSandboxEvent> = if is_dry_run {
         evaluate_rpc_preflight_dry_run(
@@ -2277,8 +2426,8 @@ async fn resolve_live_stepup(
             .into_response();
     }
 
-    let last_ev_ctx: Option<(String, String)> = sqlx::query_as(
-        "SELECT device_hash, ip_address FROM live_sandbox_events WHERE user_id = $1 ORDER BY seq_no DESC LIMIT 1",
+    let last_stepup_ctx: Option<(String, String)> = sqlx::query_as(
+        "SELECT device_hash, ip_address FROM live_sandbox_events WHERE user_id = $1 AND decision = 'STEP_UP' ORDER BY seq_no DESC LIMIT 1",
     )
     .bind(&clean_uid)
     .fetch_optional(&state.db)
@@ -2286,18 +2435,29 @@ async fn resolve_live_stepup(
     .ok()
     .flatten();
 
+    let last_ev_ctx: Option<(String, String)> = match last_stepup_ctx {
+        Some(ctx) => Some(ctx),
+        None => sqlx::query_as(
+            "SELECT device_hash, ip_address FROM live_sandbox_events WHERE user_id = $1 ORDER BY seq_no DESC LIMIT 1",
+        )
+        .bind(&clean_uid)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten(),
+    };
+
     let dev_raw = req
         .device_hash
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != baseline_dev)
+        .filter(|s| !s.is_empty())
         .or_else(|| {
             last_ev_ctx
                 .as_ref()
                 .map(|(d, _)| d.as_str())
                 .filter(|d| !d.is_empty())
         })
-        .or_else(|| req.device_hash.as_deref().map(str::trim).filter(|s| !s.is_empty()))
         .unwrap_or("trusted_passkey_device");
     let dev = sanitize_signal_token(dev_raw);
 
@@ -2392,43 +2552,47 @@ async fn resolve_live_stepup(
                 .into_response();
         }
 
-        if dev != baseline_dev && dev != "trusted_passkey_device" {
-            let msg = format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
-            );
-            state
-                .sandbox_write_through
-                .write()
-                .await
-                .1
-                .push((format!("stepup_pat_{clean_uid}"), msg.clone()));
+        let msg = if dev != baseline_dev && dev != "trusted_passkey_device" {
+            format!(
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {subnet}.0/24 user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+            )
+        } else {
+            format!(
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {subnet}.0/24 user={clean_uid} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+            )
+        };
+        state
+            .sandbox_write_through
+            .write()
+            .await
+            .1
+            .push((format!("stepup_pat_{clean_uid}"), msg.clone()));
 
-            let conv_opt = match session_convs.as_ref().map(|c| c.pattern_conv_id.clone()) {
-                Some(c) if !c.is_empty() => Some(c),
-                _ => state
-                    .meko
-                    .create_conversation(
-                        &state.meko.pattern_datapack_id,
-                        "adaptive_stepup_agent",
-                        "Failed Step-Up Escalation",
-                    )
-                    .await
-                    .ok(),
-            };
-            if let Some(conv_id) = conv_opt {
-                let _ = state
-                    .meko
-                    .add_and_optionally_promote_memory(MemoryWriteRequest {
-                        datapack_id: &state.meko.pattern_datapack_id,
-                        conversation_id: &conv_id,
-                        agent_id: "adaptive_stepup_agent",
-                        run_id: Some(&sandbox_run_id),
-                        text: &msg,
-                        metadata: json!({"user_id": clean_uid, "verified": false}),
-                        promote_shared: true,
-                    })
-                    .await;
-            }
+        let conv_opt = match session_convs.as_ref().map(|c| c.pattern_conv_id.clone()) {
+            Some(c) if !c.is_empty() => Some(c),
+            _ => state
+                .meko
+                .create_conversation(
+                    &state.meko.pattern_datapack_id,
+                    "adaptive_stepup_agent",
+                    "Failed Step-Up Escalation",
+                )
+                .await
+                .ok(),
+        };
+        if let Some(conv_id) = conv_opt {
+            let _ = state
+                .meko
+                .add_and_optionally_promote_memory(MemoryWriteRequest {
+                    datapack_id: &state.meko.pattern_datapack_id,
+                    conversation_id: &conv_id,
+                    agent_id: "adaptive_stepup_agent",
+                    run_id: Some(&sandbox_run_id),
+                    text: &msg,
+                    metadata: json!({"user_id": clean_uid, "verified": false, "subnet": subnet}),
+                    promote_shared: true,
+                })
+                .await;
         }
         invalidate_meko_caches(&state).await;
         Json(json!({
@@ -2460,18 +2624,47 @@ async fn teach_live_guardrail(
             .filter(|s| !s.is_empty())
             .unwrap_or("sandbox_01"),
     );
+    let Some((baseline_dev, baseline_ip_prefix)): Option<(String, String)> = sqlx::query_as(
+        "SELECT baseline_device_hash, baseline_ip_prefix FROM live_sandbox_accounts WHERE user_id = $1",
+    )
+    .bind(&uid)
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten()
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("Unknown sandbox account '{uid}'") })),
+        )
+            .into_response();
+    };
+
+    let last_ev_ctx: Option<(String, String)> = sqlx::query_as(
+        "SELECT device_hash, ip_address FROM live_sandbox_events WHERE user_id = $1 ORDER BY seq_no DESC LIMIT 1",
+    )
+    .bind(&uid)
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+
     let dev = sanitize_signal_token(
         req.device_hash
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("verified_hw"),
+            .or_else(|| last_ev_ctx.as_ref().map(|(d, _)| d.as_str()).filter(|d| !d.is_empty()))
+            .unwrap_or(&baseline_dev),
     );
     let subnet = req
         .ip_address
         .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .map(extract_safe_ip_subnet)
-        .unwrap_or_else(|| "0.0.0".to_string());
+        .or_else(|| last_ev_ctx.as_ref().map(|(_, ip)| extract_safe_ip_subnet(ip)))
+        .unwrap_or_else(|| extract_safe_ip_subnet(&baseline_ip_prefix));
     let reason: String = req
         .reason
         .as_deref()
@@ -2566,6 +2759,10 @@ async fn reset_live_sandbox(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
+    let next_sandbox_id = format!(
+        "sandbox_live_{}",
+        &Uuid::new_v4().simple().to_string()[..8]
+    );
     if let Ok(mut tx) = state.db.begin().await {
         let _ = sqlx::query("DELETE FROM live_sandbox_events")
             .execute(&mut *tx)
@@ -2575,12 +2772,17 @@ async fn reset_live_sandbox(
         )
         .execute(&mut *tx)
         .await;
+        let _ = sqlx::query(
+            "INSERT INTO live_sandbox_meta (meta_key, meta_val, updated_at)
+             VALUES ('sandbox_run_id', $1, NOW())
+             ON CONFLICT (meta_key) DO UPDATE SET meta_val = EXCLUDED.meta_val, updated_at = NOW()",
+        )
+        .bind(&next_sandbox_id)
+        .execute(&mut *tx)
+        .await;
         let _ = tx.commit().await;
     }
-    *state.sandbox_run_id.write().await = format!(
-        "sandbox_live_{}",
-        &Uuid::new_v4().simple().to_string()[..8]
-    );
+    *state.sandbox_run_id.write().await = next_sandbox_id;
     *state.sandbox_convs.write().await = None;
     *state.sandbox_write_through.write().await = (Vec::new(), Vec::new());
     invalidate_meko_caches(&state).await;
@@ -2614,7 +2816,7 @@ async fn export_results(
             .into_response();
     };
 
-    let bundle = build_audit_bundle(&state.db, scope).await;
+    let bundle = get_cached_audit_bundle(&state, scope).await;
     let body = render_export(&bundle, format, scope);
     let filename = format!("aegis_meko_{}.{}", scope.as_str(), format.ext());
 
@@ -2643,13 +2845,16 @@ async fn export_audit_artifact(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
+        return resp;
+    }
     let req = body.map(|b| b.0).unwrap_or_default();
     let format = ExportFormat::parse(req.format.as_deref().unwrap_or("json"))
         .unwrap_or(ExportFormat::Json);
     let scope = ExportScope::parse(req.scope.as_deref().unwrap_or("full"))
         .unwrap_or(ExportScope::Full);
 
-    let bundle = build_audit_bundle(&state.db, scope).await;
+    let bundle = get_cached_audit_bundle(&state, scope).await;
     let payload_bytes = render_export(&bundle, format, scope);
     let b64 = encode_base64(&payload_bytes);
     let filename = format!("web3_ato_audit_report.{}", format.ext());

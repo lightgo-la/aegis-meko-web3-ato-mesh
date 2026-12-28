@@ -16,6 +16,7 @@ import {
 import {
   AgentDecision,
   badgeClass,
+  describeCountermeasureCalldata,
   formatProviderLabel,
   isLockedAccountEcho,
   parseMekoSnippet,
@@ -450,7 +451,7 @@ export function TraceInspector({
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-rose-200/80">
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-medium text-slate-600">
-                        ERC-20 <code>approve(spender, 0)</code> Calldata
+                        {describeCountermeasureCalldata(selectedTrace.revoke_calldata).title}
                       </div>
                       <div className="truncate font-mono text-[11px] font-semibold text-rose-800">
                         {selectedTrace.revoke_calldata}

@@ -89,30 +89,66 @@ pub fn build_permit2_lockdown_batch_calldata(
     Some(out)
 }
 
+fn parse_u256_be_bytes(raw: &str) -> Option<[u8; 32]> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let nz = hex.trim_start_matches('0');
+        if nz.is_empty() {
+            return Some([0u8; 32]);
+        }
+        if nz.len() > 64 {
+            return None;
+        }
+        let padded = format!("{nz:0>64}");
+        let mut out = [0u8; 32];
+        for (i, slot) in out.iter_mut().enumerate() {
+            *slot = u8::from_str_radix(&padded[i * 2..i * 2 + 2], 16).ok()?;
+        }
+        return Some(out);
+    }
+    if !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut acc = [0u8; 32];
+    for &b in s.as_bytes() {
+        let digit = (b - b'0') as u16;
+        let mut carry = digit;
+        for byte in acc.iter_mut().rev() {
+            let prod = (*byte as u16) * 10 + carry;
+            *byte = (prod & 0xff) as u8;
+            carry = prod >> 8;
+        }
+        if carry != 0 {
+            return None;
+        }
+    }
+    Some(acc)
+}
+
 pub fn build_permit2_invalidate_nonce_calldata(nonce_raw: Option<&str>) -> String {
-    let parsed_nonce = nonce_raw
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .and_then(|s| {
-            if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-                u128::from_str_radix(hex.trim_start_matches('0'), 16).ok()
-            } else {
-                s.parse::<u128>().ok()
-            }
-        })
-        .unwrap_or(0);
-    let word_pos = parsed_nonce >> 8;
-    let bit_pos = (parsed_nonce & 0xff) as u32;
-    let mask_lo: u128 = if bit_pos < 128 { 1u128 << bit_pos } else { 0 };
-    let mask_hi: u128 = if bit_pos >= 128 {
-        1u128 << (bit_pos - 128)
-    } else {
-        0
-    };
-    format!(
-        "0x3ff9dcb1{:0>64x}{:0>32x}{:0>32x}",
-        word_pos, mask_hi, mask_lo
-    )
+    let nonce_bytes = nonce_raw.and_then(parse_u256_be_bytes).unwrap_or([0u8; 32]);
+    let mut word_pos_bytes = [0u8; 32];
+    word_pos_bytes[1..32].copy_from_slice(&nonce_bytes[0..31]);
+
+    let bit_pos = nonce_bytes[31] as usize;
+    let mut mask_bytes = [0u8; 32];
+    mask_bytes[31 - (bit_pos / 8)] = 1u8 << (bit_pos % 8);
+
+    let mut out = String::with_capacity(138);
+    out.push_str("0x3ff9dcb1");
+    for b in &word_pos_bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    for b in &mask_bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
 }
 
 pub fn decode_evm_calldata(raw_hex: &str) -> Option<DecodedWeb3Intent> {
@@ -290,12 +326,27 @@ fn value_looks_unlimited(raw: &str) -> bool {
     }
     if let Some(e_pos) = clean.find(['e', 'E']) {
         let (mantissa, exp_part) = (&clean[..e_pos], &clean[e_pos + 1..]);
+        let dot_count = mantissa.bytes().filter(|&b| b == b'.').count();
+        let has_nonzero_digit = mantissa
+            .bytes()
+            .any(|b| b.is_ascii_digit() && b != b'0');
         let mantissa_ok = !mantissa.is_empty()
             && !mantissa.starts_with('-')
-            && mantissa.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+            && dot_count <= 1
+            && has_nonzero_digit
+            && mantissa
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b == b'.' || b == b'+');
+        if !mantissa_ok || exp_part.starts_with('-') {
+            return false;
+        }
         let exp_str = exp_part.strip_prefix('+').unwrap_or(exp_part);
-        if mantissa_ok && !exp_str.is_empty() && exp_str.bytes().all(|b| b.is_ascii_digit()) {
-            return exp_str.parse::<u32>().unwrap_or(0) >= 28;
+        if !exp_str.is_empty() && exp_str.bytes().all(|b| b.is_ascii_digit()) {
+            let exp_nz = exp_str.trim_start_matches('0');
+            if exp_nz.len() > 8 {
+                return true;
+            }
+            return exp_nz.parse::<u32>().unwrap_or(0) >= 28;
         }
         return false;
     }
@@ -321,7 +372,14 @@ fn deadline_looks_unbounded(raw: &str) -> bool {
     if !clean.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
-    clean.parse::<u128>().unwrap_or(0) > 4_000_000_000
+    let trimmed = clean.trim_start_matches('0');
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.len() > 38 {
+        return true;
+    }
+    trimmed.parse::<u128>().unwrap_or(u128::MAX) > 4_000_000_000
 }
 
 fn json_val_to_str(v: &Value) -> String {
@@ -811,5 +869,43 @@ mod tests {
         let dec_vote = decode_eip712_typed_data(&vote).expect("benign governance vote");
         assert_eq!(dec_vote.method, "EIP712_CUSTOM_SIGNATURE");
         assert!(!dec_vote.is_unlimited_approval);
+    }
+
+    #[test]
+    fn handles_max_uint256_deadlines_and_full_256bit_permit2_nonces() {
+        let max_u256_dec =
+            "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+        let max_u160_dec = "1461501637330902918203684832716283019655932542975";
+        assert!(deadline_looks_unbounded(max_u256_dec));
+        assert!(deadline_looks_unbounded(max_u160_dec));
+        assert!(!deadline_looks_unbounded("1750000000"));
+        assert!(!value_looks_unlimited("0e35"));
+        assert!(!value_looks_unlimited(".e35"));
+        assert!(value_looks_unlimited("1e999999999999"));
+
+        // Full 256-bit Permit2 unordered nonce (= MAX_UINT256: wordPos = uint248::MAX, bitPos = 255)
+        let sig_u256_nonce = json!({
+            "domain": { "name": "Permit2", "chainId": 1 },
+            "primaryType": "PermitTransferFrom",
+            "message": {
+                "permitted": {
+                    "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "amount": max_u256_dec
+                },
+                "spender": "0xCafeBabe00000000000000000000000000009999",
+                "nonce": max_u256_dec,
+                "deadline": max_u256_dec
+            }
+        });
+        let dec = decode_eip712_typed_data(&sig_u256_nonce).expect("u256 PermitTransferFrom");
+        assert!(dec.deadline_unbounded);
+        assert!(dec.is_unlimited_approval);
+        let cm = dec.countermeasure_calldata.expect("invalidateUnorderedNonces calldata");
+        assert_eq!(cm.len(), 138);
+        // wordPos = 0x00ff..ff (62 'f's), mask = 1 << 255 = 0x8000..00
+        assert_eq!(
+            cm,
+            format!("0x3ff9dcb100{}8{}", "f".repeat(62), "0".repeat(63))
+        );
     }
 }

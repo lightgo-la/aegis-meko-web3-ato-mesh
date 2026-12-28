@@ -3,6 +3,8 @@ import {
   AgentDecision,
   AssistantChatResponse,
   DecodedWeb3Intent,
+  describeCountermeasureCalldata,
+  getStoredAdminKey,
   LiveSandboxAccount,
   LiveSandboxEvent,
   OverviewResponse,
@@ -24,6 +26,8 @@ export type TransportMode = "live" | "snapshot";
 let resolvedTransport: TransportMode = IS_STATIC_DEMO ? "snapshot" : "live";
 let liveBackendProbePromise: Promise<boolean> | null = null;
 let liveBackendOfflineUntil = 0;
+let liveBackendVerifiedUntil = 0;
+let localSandboxFallbackActive = false;
 
 export function getActiveTransportMode(): TransportMode {
   return resolvedTransport;
@@ -32,7 +36,8 @@ export function getActiveTransportMode(): TransportMode {
 export function markLiveBackendOffline(): void {
   resolvedTransport = "snapshot";
   liveBackendOfflineUntil = Date.now() + 30_000;
-  liveBackendProbePromise = Promise.resolve(false);
+  liveBackendVerifiedUntil = 0;
+  liveBackendProbePromise = null;
 }
 
 function isRemoteCloudApiBase(apiBase: string): boolean {
@@ -46,13 +51,18 @@ function isRemoteCloudApiBase(apiBase: string): boolean {
 
 export async function probeLiveCloudBackend(apiBase: string): Promise<boolean> {
   if (!isRemoteCloudApiBase(apiBase)) return false;
-  if (Date.now() < liveBackendOfflineUntil) {
+  const now = Date.now();
+  if (now < liveBackendOfflineUntil) {
     resolvedTransport = "snapshot";
     return false;
   }
+  if (now < liveBackendVerifiedUntil) {
+    resolvedTransport = "live";
+    return true;
+  }
   if (liveBackendProbePromise) return liveBackendProbePromise;
 
-  liveBackendProbePromise = (async () => {
+  const currentProbe = (async () => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2200);
     try {
@@ -62,18 +72,22 @@ export async function probeLiveCloudBackend(apiBase: string): Promise<boolean> {
       });
       if (res.ok) {
         resolvedTransport = "live";
+        liveBackendOfflineUntil = 0;
+        liveBackendVerifiedUntil = Date.now() + 60_000;
         return true;
       }
     } catch {
       // Fall back to snapshot engine when remote cloud backend is sleeping or unreachable
     } finally {
       clearTimeout(timer);
+      liveBackendProbePromise = null;
     }
     markLiveBackendOffline();
     return false;
   })();
 
-  return liveBackendProbePromise;
+  liveBackendProbePromise = currentProbe;
+  return currentProbe;
 }
 
 const VERIFIED_CRX_DIGESTS: Record<string, string> = {
@@ -227,11 +241,55 @@ function buildPermit2LockdownBatchHex(
   return out;
 }
 
+function parseJsonPreservingLargeInts(raw: string): Record<string, unknown> {
+  let out = "";
+  let inStr = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inStr = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch >= "0" && ch <= "9") {
+      let j = i;
+      while (j < raw.length && raw[j] >= "0" && raw[j] <= "9") j++;
+      const nextCh = raw[j] || "";
+      const isFloat = nextCh === "." || nextCh === "e" || nextCh === "E";
+      const digits = raw.slice(i, j);
+      if (!isFloat && digits.length >= 16) {
+        out += `"${digits}"`;
+        i = j - 1;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return JSON.parse(out) as Record<string, unknown>;
+}
+
 function buildPermit2InvalidateNonceHex(nonceRaw?: string | number | null): string {
   let nonce = BigInt(0);
   try {
     const s = String(nonceRaw ?? "0").trim();
-    if (s) nonce = BigInt(s);
+    if (s) {
+      const parsed = BigInt(s);
+      if (parsed >= BigInt(0) && parsed < (BigInt(1) << BigInt(256))) {
+        nonce = parsed;
+      }
+    }
   } catch {
     nonce = BigInt(0);
   }
@@ -454,10 +512,31 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
       const nz = hex.replace(/^0+/, "");
       return nz.length >= 25 || (nz.length === 24 && /^f{8}/i.test(nz));
     }
-    const sci = clean.match(/^\d+(?:\.\d+)?[eE]\+?(\d+)$/);
-    if (sci) return Number(sci[1]) >= 28;
+    const sci = clean.match(/^\+?(\d*(?:\.\d+)?)[eE]\+?(\d+)$/);
+    if (sci) {
+      const hasNonZeroMantissa = /[1-9]/.test(sci[1]);
+      if (!hasNonZeroMantissa) return false;
+      const expNz = sci[2].replace(/^0+/, "");
+      return expNz.length > 8 || Number(expNz || "0") >= 28;
+    }
     if (!/^\d+$/.test(clean)) return false;
     return clean.replace(/^0+/, "").length >= 29;
+  };
+
+  const looksUnboundedDl = (v: unknown) => {
+    const clean = String(v ?? "").trim();
+    if (!clean) return false;
+    if (clean.startsWith("0x") || clean.startsWith("0X")) {
+      const hex = clean.slice(2);
+      if (!/^[0-9a-fA-F]+$/.test(hex)) return false;
+      const nz = hex.replace(/^0+/, "");
+      if (nz.length > 16) return true;
+      return BigInt(`0x${nz || "0"}`) > BigInt(4_000_000_000);
+    }
+    if (!/^\d+$/.test(clean)) return false;
+    const nz = clean.replace(/^0+/, "");
+    if (!nz) return false;
+    return nz.length > 10 || BigInt(nz) > BigInt(4_000_000_000);
   };
 
   const tokens: string[] = [];
@@ -479,7 +558,7 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
       } else if (!amtStr && iAmt) {
         amtStr = iAmt;
       }
-      if (Number(item?.expiration ?? 0) > 4_000_000_000) anyBatchDl = true;
+      if (looksUnboundedDl(item?.expiration)) anyBatchDl = true;
     }
   } else {
     const tokenRaw = String(details.token || "").trim();
@@ -521,7 +600,7 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
 
   const unlimited =
     anyBatchUnlim || looksUnlimVal(amtStr) || (isPermit && allowedBool);
-  const unboundedDl = anyBatchDl || Number(dlStr) > 4_000_000_000;
+  const unboundedDl = anyBatchDl || looksUnboundedDl(dlStr);
   const nonceVal = (msg.nonce ?? details.nonce ?? 0) as string | number;
 
   const cmKind = isSigTransfer
@@ -581,7 +660,7 @@ function inspectCrxClient(ext: string, crxSha256?: string, perms?: string[]): st
   return null;
 }
 
-function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
+function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false): Response {
   const uid = (body.user_id || "sandbox_01").trim();
   const acct = demoAccounts.find((a) => a.user_id === uid);
   if (!acct) {
@@ -589,7 +668,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
   }
 
   const channel = body.channel || "transaction";
-  const ip = (body.ip_address || "127.0.0.1").trim();
+  const ip = (body.ip_address || `${acct.baseline_ip_prefix}.10`).trim();
   const subnet = subnetOf(ip);
   const dev = (body.device_hash || acct.baseline_device_hash).trim();
   const ext = (body.wallet_extension || "MetaMask/12.8.1").trim();
@@ -615,10 +694,10 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
   const agentName = `${channel}_agent`;
 
   if (acct.account_status === "BLOCKED") {
-    const revoke = buildRevokeHex(dest);
+    const revoke = decodedIntent?.countermeasure_calldata || buildRevokeHex(dest);
     const ev: LiveSandboxEvent = {
-      eval_id: `live_${Math.random().toString(16).slice(2, 12)}`,
-      seq_no: demoEvents.length + 1,
+      eval_id: `${dryRun ? "dry" : "live"}_${Math.random().toString(16).slice(2, 12)}`,
+      seq_no: dryRun ? 0 : demoEvents.length + 1,
       user_id: acct.user_id,
       handle: acct.handle,
       channel,
@@ -642,12 +721,23 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
       meko_retrievals: [],
       postgres_context: { user_account_status: "BLOCKED", recent_user_events_window: 1, subnet_distinct_users: 1, extension_distinct_users: 1, sql_velocity_boost: 0 },
       revoke_calldata: revoke,
-      siem_payload: { event: "aegis_meko.ato_interception", severity: "CRITICAL", account_id: acct.user_id, risk_score: 100, erc20_revoke_calldata: revoke },
+      siem_payload: {
+        event: "aegis_meko.ato_interception",
+        severity: "CRITICAL",
+        account_id: acct.user_id,
+        risk_score: 100,
+        actions_recommended: revoke
+          ? ["REVOKE_ACTIVE_SESSIONS", "PAUSE_WITHDRAWAL_WHITELIST_24H", describeCountermeasureCalldata(revoke).actionTag]
+          : ["REVOKE_ACTIVE_SESSIONS", "PAUSE_WITHDRAWAL_WHITELIST_24H"],
+        erc20_revoke_calldata: revoke,
+      },
       latency_ms: 14,
       tokens_used: 18,
       created_at: new Date().toISOString(),
     };
-    demoEvents = [ev, ...demoEvents.slice(0, 49)];
+    if (!dryRun) {
+      demoEvents = [ev, ...demoEvents.slice(0, 49)];
+    }
     return jsonResp({ evaluation: ev });
   }
 
@@ -808,12 +898,14 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
   const decision: "ALLOW" | "STEP_UP" | "BLOCK" =
     finalScore >= 75 ? "BLOCK" : finalScore >= 32 ? "STEP_UP" : "ALLOW";
 
-  if (decision === "BLOCK") acct.account_status = "BLOCKED";
-  else if (decision === "STEP_UP" && acct.account_status === "NORMAL") acct.account_status = "STEP_UP";
-  else if (passkeyOk) acct.account_status = "NORMAL";
+  if (!dryRun) {
+    if (decision === "BLOCK") acct.account_status = "BLOCKED";
+    else if (decision === "STEP_UP" && acct.account_status === "NORMAL") acct.account_status = "STEP_UP";
+    else if (passkeyOk) acct.account_status = "NORMAL";
+  }
 
   let autoPromoted = false;
-  if (decision === "BLOCK" && Boolean(crxFinding)) {
+  if (!dryRun && decision === "BLOCK" && Boolean(crxFinding) && !demoPromotedExts.has(patternKey)) {
     demoPromotedExts.add(patternKey);
     if (ext.startsWith("ext_")) demoPromotedExts.add(ext.toLowerCase());
     demoPromotedSubnets.add(subnet);
@@ -836,8 +928,8 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
       : null;
 
   const ev: LiveSandboxEvent = {
-    eval_id: `live_${Math.random().toString(16).slice(2, 12)}`,
-    seq_no: demoEvents.length + 1,
+    eval_id: `${dryRun ? "dry" : "live"}_${Math.random().toString(16).slice(2, 12)}`,
+    seq_no: dryRun ? 0 : demoEvents.length + 1,
     user_id: acct.user_id,
     handle: acct.handle,
     channel,
@@ -856,7 +948,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
     decision,
     risk_score: finalScore,
     reason: reasons.join(" | "),
-    signal_saved: finalScore >= 18,
+    signal_saved: !dryRun && finalScore >= 18,
     auto_promoted: autoPromoted,
     meko_retrievals: retrievals,
     postgres_context: {
@@ -879,17 +971,23 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
             blocking_agent: agentName,
             risk_score: finalScore,
             actions_recommended: revokeCalldata
-              ? ["REVOKE_ACTIVE_SESSIONS", "PAUSE_WITHDRAWAL_WHITELIST_24H", "BROADCAST_ERC20_REVOKE_APPROVE_0"]
+              ? [
+                  "REVOKE_ACTIVE_SESSIONS",
+                  "PAUSE_WITHDRAWAL_WHITELIST_24H",
+                  describeCountermeasureCalldata(revokeCalldata).actionTag,
+                ]
               : ["REVOKE_ACTIVE_SESSIONS", "PAUSE_WITHDRAWAL_WHITELIST_24H"],
             erc20_revoke_calldata: revokeCalldata,
             summary: reasons.join(" | "),
           },
-    latency_ms: 42,
+    latency_ms: dryRun ? 8 : 42,
     tokens_used: finalScore >= 18 ? 160 : 20,
     created_at: new Date().toISOString(),
   };
 
-  demoEvents = [ev, ...demoEvents.slice(0, 49)];
+  if (!dryRun) {
+    demoEvents = [ev, ...demoEvents.slice(0, 49)];
+  }
   return jsonResp({ evaluation: ev });
 }
 
@@ -1040,12 +1138,19 @@ export async function apiFetch(
   const [rawPath, queryStr = ""] = pathWithQuery.split("?");
   const isSandboxRoute =
     rawPath.startsWith("/api/live/") || rawPath === "/api/web3/intercept";
+  const hasAdminKey = hasSuppliedAdminHeader(init) || Boolean(getStoredAdminKey());
+  if (hasAdminKey && localSandboxFallbackActive) {
+    localSandboxFallbackActive = false;
+  }
 
-  if (!IS_STATIC_DEMO) {
+  if (localSandboxFallbackActive && !hasAdminKey && isSandboxRoute) {
+    // Keep GET /api/live/state and mutations unified on the local sandbox simulator
+    // once the live server returned 401 for anonymous visitors without ADMIN_API_KEY.
+  } else if (!IS_STATIC_DEMO) {
     resolvedTransport = "live";
     const res = await fetch(`${apiBase}${pathWithQuery}`, init);
     if (res.status === 401 && isSandboxRoute && !hasSuppliedAdminHeader(init)) {
-      // Allow anonymous demo visitors to run interactive sandbox locally when server enforces ADMIN_API_KEY
+      localSandboxFallbackActive = true;
     } else {
       return res;
     }
@@ -1055,7 +1160,7 @@ export async function apiFetch(
       if (res.status >= 502 && res.status <= 504) {
         markLiveBackendOffline();
       } else if (res.status === 401 && isSandboxRoute && !hasSuppliedAdminHeader(init)) {
-        // Fall through to local interactive sandbox simulation
+        localSandboxFallbackActive = true;
       } else {
         return res;
       }
@@ -1068,7 +1173,7 @@ export async function apiFetch(
   const params = new URLSearchParams(queryStr);
   const bodyObj =
     typeof init?.body === "string" && init.body.trim().startsWith("{")
-      ? (JSON.parse(init.body) as Record<string, unknown>)
+      ? parseJsonPreservingLargeInts(init.body)
       : {};
 
   if (rawPath === "/api/overview") {
@@ -1305,19 +1410,23 @@ export async function apiFetch(
       );
     }
 
-    const evalResp = handleSandboxEvaluate({
-      ...(ctx as LiveSandboxRequestPayload),
-      channel: "transaction",
-      event_type: `rpc_${methodName}`,
-      tx_amount_usd:
-        typeof ctx.tx_amount_usd === "number" ? ctx.tx_amount_usd : inferredUsd,
-      destination_address: dest,
-      contract_action:
-        decoded?.method ||
-        (inferredUsd && inferredUsd > 0 ? "NATIVE_ETH_TRANSFER" : undefined),
-      calldata,
-      eip712_typed_data: eip712,
-    });
+    const isDryRun = Boolean(bodyObj.dry_run);
+    const evalResp = handleSandboxEvaluate(
+      {
+        ...(ctx as LiveSandboxRequestPayload),
+        channel: "transaction",
+        event_type: `rpc_${methodName}`,
+        tx_amount_usd:
+          typeof ctx.tx_amount_usd === "number" ? ctx.tx_amount_usd : inferredUsd,
+        destination_address: dest,
+        contract_action:
+          decoded?.method ||
+          (inferredUsd && inferredUsd > 0 ? "NATIVE_ETH_TRANSFER" : undefined),
+        calldata,
+        eip712_typed_data: eip712,
+      },
+      isDryRun
+    );
     const evalJson = (await evalResp.json()) as { evaluation?: LiveSandboxEvent; error?: string };
     if (!evalJson.evaluation) {
       return jsonResp({ jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: evalJson.error || "Failed" } }, 400);

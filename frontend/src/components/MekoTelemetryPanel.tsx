@@ -228,7 +228,7 @@ export function MekoTelemetryPanel({
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="h-3.5 w-3.5 text-violet-600" /> Tier 3: Grey-Zone AI + Guardrails
                 </span>
-                <span className="font-mono">24..85 band</span>
+                <span className="font-mono">24..75 band</span>
               </div>
               <p className="mt-1 text-[11px] text-slate-600">
                 Structured JSON LLM adjudication bounded by anti-poisoning floors on hard Web3 IOCs.
@@ -255,11 +255,11 @@ export function MekoTelemetryPanel({
               </span>
               <div className="leading-relaxed text-slate-600">
                 <strong className="text-slate-900">First Victim Encounter (ATO-RING-01):</strong>{" "}
-                Unseeded wallet drainer{" "}
+                Trojanized CRX manifest on{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 text-indigo-700 ring-1 ring-slate-200">
-                  ext_walletconnect_drainer_v3
+                  Rabby/0.92.98 (crx=sha256:0000deadbeef99..)
                 </code>{" "}
-                on subnet <code className="text-slate-800">194.26.135.0/24</code> triggers{" "}
+                from subnet <code className="text-slate-800">194.26.135.0/24</code> triggers{" "}
                 <code>device_agent</code> (Step 1) + <code>login_agent</code> cross-channel{" "}
                 <strong>BLOCK at Step 2/4</strong>.
               </div>

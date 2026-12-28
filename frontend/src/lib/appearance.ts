@@ -346,6 +346,18 @@ function intensityWashAlpha(intensity: GradientIntensity): number {
   }
 }
 
+function countCssBackgroundLayers(css: string): number {
+  let depth = 0;
+  let count = 1;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    else if (ch === "," && depth === 0) count += 1;
+  }
+  return Math.max(1, count);
+}
+
 export interface ComputedBackgroundStyle {
   backgroundColor: string;
   backgroundImage: string;
@@ -392,7 +404,10 @@ export function buildAppearanceBackgroundStyle(
       }
     }
     layers.push(preset.gradientCss);
-    sizes.push("auto");
+    const gradientLayerCount = countCssBackgroundLayers(preset.gradientCss);
+    for (let i = 0; i < gradientLayerCount; i++) {
+      sizes.push("auto");
+    }
   }
 
   return {

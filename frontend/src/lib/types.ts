@@ -415,6 +415,35 @@ export function badgeClass(decision: string): string {
   }
 }
 
+export function describeCountermeasureCalldata(calldata?: string | null): {
+  title: string;
+  actionTag: string;
+} {
+  const lower = String(calldata ?? "").trim().toLowerCase();
+  if (lower.startsWith("0xcc53287f")) {
+    return {
+      title: "Permit2 Lockdown Calldata (lockdown((address,address)[]))",
+      actionTag: "BROADCAST_PERMIT2_LOCKDOWN",
+    };
+  }
+  if (lower.startsWith("0x3ff9dcb1")) {
+    return {
+      title: "Permit2 Nonce Invalidation Calldata (invalidateUnorderedNonces)",
+      actionTag: "BROADCAST_PERMIT2_INVALIDATE_NONCES",
+    };
+  }
+  if (lower.startsWith("0xa22cb465")) {
+    return {
+      title: "NFT / MultiToken Operator Revoke Calldata (setApprovalForAll(operator, false))",
+      actionTag: "BROADCAST_ERC721_REVOKE_OPERATOR",
+    };
+  }
+  return {
+    title: "ERC-20 Allowance Revoke Calldata (approve(spender, 0))",
+    actionTag: "BROADCAST_ERC20_REVOKE_APPROVE_0",
+  };
+}
+
 export function splitReasonAndAnalyst(reason: string): {
   signals: string[];
   analystNote: string | null;

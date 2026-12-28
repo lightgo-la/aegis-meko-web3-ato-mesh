@@ -21,6 +21,7 @@ pub struct ProviderEntry {
 pub struct RuntimeLlmState {
     pub active_provider: String,
     pub active_model: String,
+    pub allow_local_endpoints: bool,
     pub providers: HashMap<String, ProviderEntry>,
 }
 
@@ -143,23 +144,65 @@ fn is_disallowed_ipv6(ip6: std::net::Ipv6Addr) -> bool {
     if ip6.is_loopback() || ip6.is_unspecified() || ip6.is_multicast() {
         return true;
     }
-    let seg0 = ip6.segments()[0];
-    if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 || seg0 == 0x2001 && ip6.segments()[1] == 0x0db8 {
+    let segs = ip6.segments();
+    let seg0 = segs[0];
+    if (seg0 & 0xfe00) == 0xfc00
+        || (seg0 & 0xffc0) == 0xfe80
+        || (seg0 == 0x2001 && segs[1] == 0x0db8)
+    {
         return true;
     }
     if let Some(mapped) = ip6.to_ipv4_mapped() {
         return mapped.is_loopback() || is_disallowed_ipv4(mapped);
     }
+    // IPv4-compatible IPv6 (::a.b.c.d)
+    if segs[0..6] == [0, 0, 0, 0, 0, 0] {
+        let compat = std::net::Ipv4Addr::new(
+            (segs[6] >> 8) as u8,
+            (segs[6] & 0xff) as u8,
+            (segs[7] >> 8) as u8,
+            (segs[7] & 0xff) as u8,
+        );
+        return compat.is_loopback() || is_disallowed_ipv4(compat);
+    }
+    // NAT64 (64:ff9b::/96 and 64:ff9b:1::/48)
+    if seg0 == 0x0064
+        && segs[1] == 0xff9b
+        && (segs[2..6] == [0, 0, 0, 0] || segs[2] == 0x0001)
+    {
+        let embedded = std::net::Ipv4Addr::new(
+            (segs[6] >> 8) as u8,
+            (segs[6] & 0xff) as u8,
+            (segs[7] >> 8) as u8,
+            (segs[7] & 0xff) as u8,
+        );
+        return embedded.is_loopback() || is_disallowed_ipv4(embedded);
+    }
+    // 6to4 (2002::/16)
+    if seg0 == 0x2002 {
+        let embedded = std::net::Ipv4Addr::new(
+            (segs[1] >> 8) as u8,
+            (segs[1] & 0xff) as u8,
+            (segs[2] >> 8) as u8,
+            (segs[2] & 0xff) as u8,
+        );
+        return embedded.is_loopback() || is_disallowed_ipv4(embedded);
+    }
     false
 }
 
 fn is_private_or_metadata_host(host: &str) -> bool {
-    let h = host
+    let raw_trimmed = host
         .trim_start_matches('[')
         .trim_end_matches(']')
         .trim_end_matches('.')
         .to_ascii_lowercase();
+    let h = raw_trimmed
+        .split('%')
+        .next()
+        .unwrap_or(&raw_trimmed);
     if h.is_empty()
+        || raw_trimmed.contains('%')
         || h.contains("169.254.")
         || h.contains("metadata.google.internal")
         || h.ends_with(".internal")
@@ -169,8 +212,6 @@ fn is_private_or_metadata_host(host: &str) -> bool {
         || h == "::"
         || h == "::1"
         || h.starts_with("fe80:")
-        || h.starts_with("fc")
-        || h.starts_with("fd")
     {
         return true;
     }
@@ -233,6 +274,7 @@ pub struct ResolvedLlmTarget {
     pub model: String,
     pub api_key: String,
     pub base_url: String,
+    pub allow_local: bool,
 }
 
 impl ResolvedLlmTarget {
@@ -243,7 +285,7 @@ impl ResolvedLlmTarget {
         if !self.api_key.trim().is_empty() {
             return true;
         }
-        self.provider == "opencode" && is_local_endpoint(&self.base_url)
+        self.provider == "opencode" && self.allow_local && is_local_endpoint(&self.base_url)
     }
 }
 
@@ -291,33 +333,79 @@ pub fn validate_base_url_with_policy(raw: &str, allow_local: bool) -> Result<Str
     Ok(trimmed.to_string())
 }
 
-async fn ensure_endpoint_dns_safe(endpoint_url: &str) -> Result<(), String> {
+fn is_official_provider_host(host: &str) -> bool {
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "api.anthropic.com"
+            | "api.openai.com"
+            | "generativelanguage.googleapis.com"
+            | "opencode.ai"
+    )
+}
+
+async fn resolve_and_pin_endpoint(
+    http: &Client,
+    endpoint_url: &str,
+    allow_local: bool,
+) -> Result<Client, String> {
     let parsed = reqwest::Url::parse(endpoint_url)
         .map_err(|_| "Malformed LLM endpoint URL".to_string())?;
     let host = parsed
         .host_str()
         .ok_or_else(|| "LLM endpoint missing host".to_string())?;
     if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
-        return Ok(());
+        if !allow_local {
+            return Err("Localhost LLM endpoints are disabled by server policy".to_string());
+        }
+        return Ok(http.clone());
     }
     if is_private_or_metadata_host(host) {
         return Err("Blocked private, loopback, or metadata LLM host".to_string());
     }
+    let bare_host = host.trim_start_matches('[').trim_end_matches(']');
+    if bare_host.parse::<std::net::Ipv4Addr>().is_ok()
+        || bare_host.parse::<std::net::Ipv6Addr>().is_ok()
+    {
+        return Ok(http.clone());
+    }
+
     let port = parsed.port_or_known_default().unwrap_or(443);
-    if let Ok(addrs) = tokio::net::lookup_host((host, port)).await {
-        for sock in addrs {
-            match sock.ip() {
-                std::net::IpAddr::V4(ip4) if ip4.is_loopback() || is_disallowed_ipv4(ip4) => {
-                    return Err("LLM hostname resolved to a disallowed private or loopback IP".to_string());
-                }
-                std::net::IpAddr::V6(ip6) if is_disallowed_ipv6(ip6) => {
-                    return Err("LLM hostname resolved to a disallowed private or loopback IPv6".to_string());
-                }
-                _ => {}
+    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|e| format!("DNS resolution failed for LLM host '{host}': {e}"))?
+        .collect();
+    if addrs.is_empty() {
+        return Err(format!("LLM host '{host}' resolved to zero IP addresses"));
+    }
+    for sock in &addrs {
+        match sock.ip() {
+            std::net::IpAddr::V4(ip4) if ip4.is_loopback() || is_disallowed_ipv4(ip4) => {
+                return Err(
+                    "LLM hostname resolved to a disallowed private or loopback IP".to_string(),
+                );
             }
+            std::net::IpAddr::V6(ip6) if is_disallowed_ipv6(ip6) => {
+                return Err(
+                    "LLM hostname resolved to a disallowed private or loopback IPv6".to_string(),
+                );
+            }
+            _ => {}
         }
     }
-    Ok(())
+
+    if is_official_provider_host(host) {
+        return Ok(http.clone());
+    }
+
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(20))
+        .connect_timeout(std::time::Duration::from_secs(8))
+        .tcp_nodelay(true)
+        .user_agent("aegis-meko-backend/1.0")
+        .resolve_to_addrs(host, &addrs)
+        .build()
+        .map_err(|e| format!("Failed building DNS-pinned HTTP client: {e}"))
 }
 
 pub fn is_local_endpoint(base_url: &str) -> bool {
@@ -406,6 +494,7 @@ impl RuntimeLlmState {
         Self {
             active_provider,
             active_model,
+            allow_local_endpoints: cfg.allow_local_llm_endpoints,
             providers,
         }
     }
@@ -420,7 +509,7 @@ impl RuntimeLlmState {
         if !entry.api_key.trim().is_empty() {
             return true;
         }
-        provider == "opencode" && is_local_endpoint(&entry.base_url)
+        provider == "opencode" && self.allow_local_endpoints && is_local_endpoint(&entry.base_url)
     }
 
     pub fn resolved_target(
@@ -465,6 +554,7 @@ impl RuntimeLlmState {
             model,
             api_key,
             base_url,
+            allow_local: self.allow_local_endpoints,
         }
     }
 
@@ -520,6 +610,7 @@ pub async fn generate_completion_for_target(
         messages,
         max_tokens,
         temperature,
+        allow_local: target.allow_local,
     };
 
     match target.provider.as_str() {
@@ -540,6 +631,7 @@ struct ProviderCallParams<'a> {
     messages: &'a [LlmMessage],
     max_tokens: u32,
     temperature: f32,
+    allow_local: bool,
 }
 
 async fn call_openai_compatible(
@@ -547,12 +639,14 @@ async fn call_openai_compatible(
     p: &ProviderCallParams<'_>,
 ) -> Result<LlmCompletion, String> {
     let clean_model = validate_model_id(p.model).map_err(str::to_string)?;
-    if p.api_key.trim().is_empty() && !(p.provider == "opencode" && is_local_endpoint(p.base_url)) {
+    if p.api_key.trim().is_empty()
+        && !(p.provider == "opencode" && p.allow_local && is_local_endpoint(p.base_url))
+    {
         return Err(format!("Missing API key for provider '{}'", p.provider));
     }
 
     let endpoint = format!("{}/chat/completions", p.base_url.trim_end_matches('/'));
-    ensure_endpoint_dns_safe(&endpoint).await?;
+    let pinned_http = resolve_and_pin_endpoint(http, &endpoint, p.allow_local).await?;
     let mut api_msgs: Vec<Value> = Vec::with_capacity(p.messages.len() + 1);
     if let Some(sys) = p.system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         api_msgs.push(json!({ "role": "system", "content": sys }));
@@ -561,7 +655,7 @@ async fn call_openai_compatible(
         api_msgs.push(json!({ "role": m.role, "content": m.content }));
     }
 
-    let mut req = http.post(&endpoint).json(&json!({
+    let mut req = pinned_http.post(&endpoint).json(&json!({
         "model": clean_model,
         "messages": api_msgs,
         "max_tokens": p.max_tokens,
@@ -612,7 +706,7 @@ async fn call_anthropic(
         return Err("Missing ANTHROPIC_API_KEY for Claude".to_string());
     }
     let endpoint = format!("{}/messages", p.base_url.trim_end_matches('/'));
-    ensure_endpoint_dns_safe(&endpoint).await?;
+    let pinned_http = resolve_and_pin_endpoint(http, &endpoint, p.allow_local).await?;
     let msg_json: Vec<Value> = p
         .messages
         .iter()
@@ -622,14 +716,17 @@ async fn call_anthropic(
     let mut payload = json!({
         "model": clean_model,
         "max_tokens": p.max_tokens,
-        "thinking": { "type": "disabled" },
+        "temperature": p.temperature,
         "messages": msg_json,
     });
+    if !clean_model.starts_with("claude-3-") {
+        payload["thinking"] = json!({ "type": "disabled" });
+    }
     if let Some(sys) = p.system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         payload["system"] = json!(sys);
     }
 
-    let resp = http
+    let resp = pinned_http
         .post(&endpoint)
         .header("x-api-key", p.api_key.trim())
         .header("anthropic-version", "2023-06-01")
@@ -674,6 +771,33 @@ async fn call_anthropic(
     })
 }
 
+fn extract_gemini_text(body: &Value) -> Option<String> {
+    let parts = body
+        .get("candidates")
+        .and_then(|c| c.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|cand| cand.get("content"))
+        .and_then(|content| content.get("parts"))
+        .and_then(|p| p.as_array())?;
+
+    let mut segments: Vec<&str> = Vec::new();
+    for part in parts {
+        if part.get("thought").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        if let Some(txt) = part.get("text").and_then(|v| v.as_str()).map(str::trim) {
+            if !txt.is_empty() {
+                segments.push(txt);
+            }
+        }
+    }
+    if segments.is_empty() {
+        None
+    } else {
+        Some(segments.join("\n"))
+    }
+}
+
 async fn call_gemini(
     http: &Client,
     p: &ProviderCallParams<'_>,
@@ -693,7 +817,7 @@ async fn call_gemini(
         p.base_url.trim_end_matches('/'),
         model_slug,
     );
-    ensure_endpoint_dns_safe(&endpoint).await?;
+    let pinned_http = resolve_and_pin_endpoint(http, &endpoint, p.allow_local).await?;
     let contents: Vec<Value> = p
         .messages
         .iter()
@@ -705,18 +829,32 @@ async fn call_gemini(
         })
         .collect();
 
+    let slug_lower = model_slug.to_ascii_lowercase();
+    let is_thinking_capable = slug_lower.contains("2.5")
+        || slug_lower.contains("thinking")
+        || slug_lower.contains("pro");
+    let effective_max_tokens = if is_thinking_capable {
+        p.max_tokens.saturating_add(512)
+    } else {
+        p.max_tokens
+    };
+    let mut gen_cfg = json!({
+        "maxOutputTokens": effective_max_tokens,
+        "temperature": p.temperature,
+    });
+    if slug_lower.contains("2.5-flash") && p.max_tokens <= 256 {
+        gen_cfg["thinkingConfig"] = json!({ "thinkingBudget": 0 });
+    }
+
     let mut payload = json!({
         "contents": contents,
-        "generationConfig": {
-            "maxOutputTokens": p.max_tokens,
-            "temperature": p.temperature,
-        }
+        "generationConfig": gen_cfg,
     });
     if let Some(sys) = p.system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         payload["systemInstruction"] = json!({ "parts": [{ "text": sys }] });
     }
 
-    let resp = http
+    let resp = pinned_http
         .post(&endpoint)
         .header("x-goog-api-key", p.api_key.trim())
         .json(&payload)
@@ -732,15 +870,13 @@ async fn call_gemini(
         return Err(format!("Gemini API returned {status}: {body}"));
     }
 
-    let text = body["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Gemini response missing candidate text".to_string())?
-        .to_string();
+    let text = extract_gemini_text(&body)
+        .ok_or_else(|| "Gemini response missing candidate text".to_string())?;
 
     let in_tok = clamp_token_count(body["usageMetadata"]["promptTokenCount"].as_i64(), 140);
-    let out_tok = clamp_token_count(body["usageMetadata"]["candidatesTokenCount"].as_i64(), 70);
+    let cand_tok = body["usageMetadata"]["candidatesTokenCount"].as_i64();
+    let thought_tok = body["usageMetadata"]["thoughtsTokenCount"].as_i64().unwrap_or(0);
+    let out_tok = clamp_token_count(cand_tok.map(|c| c.saturating_add(thought_tok)), 70);
 
     Ok(LlmCompletion {
         text,
@@ -757,6 +893,7 @@ pub async fn ping_provider(
     model: &str,
     api_key: &str,
     base_url: &str,
+    allow_local: bool,
 ) -> (bool, i32, Option<String>, Option<String>) {
     let t0 = Instant::now();
     let msg = vec![LlmMessage {
@@ -772,6 +909,7 @@ pub async fn ping_provider(
         messages: &msg,
         max_tokens: 16,
         temperature: 0.0,
+        allow_local,
     };
 
     let res = match provider {
@@ -847,5 +985,43 @@ mod tests {
         assert_eq!(mask_api_key("12345678901"), "••••••••");
         assert!(same_origin_host("https://api.openai.com/v1", "https://api.openai.com/v2"));
         assert!(!same_origin_host("https://api.openai.com/v1", "https://evil.example.com/v1"));
+
+        // Public domains starting with "fc" or "fd" must NOT be falsely blocked as IPv6 ULA
+        assert!(validate_base_url("https://fcloud.example.com/v1").is_ok());
+        assert!(validate_base_url("https://fd-gateway.example.org/v1").is_ok());
+
+        // IPv6 ULA, IPv4-compatible IPv6, NAT64, and 6to4 private/metadata addresses MUST be blocked
+        assert!(validate_base_url("https://[fd12:3456:789a::1]/v1").is_err());
+        assert!(validate_base_url("https://[fc00::1]/v1").is_err());
+        assert!(validate_base_url("https://[::169.254.169.254]/v1").is_err());
+        assert!(validate_base_url("https://[::127.0.0.1]/v1").is_err());
+        assert!(validate_base_url("https://[64:ff9b::a9fe:a9fe]/v1").is_err());
+        assert!(validate_base_url("https://[2002:0a00:0001::1]/v1").is_err());
+    }
+
+    #[test]
+    fn extracts_gemini_visible_text_skipping_thought_parts() {
+        let with_thought = json!({
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        { "thought": true, "text": "Internal reasoning step..." },
+                        { "text": "OK" }
+                    ]
+                }
+            }]
+        });
+        assert_eq!(extract_gemini_text(&with_thought).as_deref(), Some("OK"));
+
+        let thought_only = json!({
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        { "thought": true, "text": "Ran out of budget while thinking" }
+                    ]
+                }
+            }]
+        });
+        assert!(extract_gemini_text(&thought_only).is_none());
     }
 }

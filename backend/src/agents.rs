@@ -44,6 +44,17 @@ const DANGEROUS_EXT_PERMISSIONS: &[&str] = &[
     "background_rpc_hijack",
 ];
 
+pub const SEEDED_BASELINE_PATTERNS: &[(&str, &str)] = &[
+    (
+        "seed_pat_drainer_01",
+        "CONFIRMED ATTACKER PATTERN [PAT-DRAINER-01]: Attacker uses Tor exit ASN AS205100 or device fingerprint dev_hijack_phantom_99, triggers 2FA/whitelist reset within 30m, sends 0.001 ETH dust probe, then executes unlimited ERC-20 approve to spender 0xdeadbeef0000000000000000000000000000d4a1 (Inferno Drainer v4).",
+    ),
+    (
+        "seed_pat_ring_02",
+        "CONFIRMED ATTACKER PATTERN [PAT-RING-02]: Cross-account fraud ring operating from subnet 185.220.101.0/24 and extension sig ext_spoof_rabby_v2; performs micro USDC test transfers ($1.50) across multiple victim accounts before batch bridge exit to 0xbadc0de00000000000000000000000000000f00d.",
+    ),
+];
+
 #[inline]
 fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
@@ -567,14 +578,27 @@ pub fn extract_safe_ip_subnet(ip: &str) -> String {
     }
 }
 
+pub fn subnet_sql_like_patterns(ip_address: &str) -> (String, String, String) {
+    let ip_subnet = extract_safe_ip_subnet(ip_address);
+    if ip_subnet == "invalid-ip" || ip_subnet == "ipv6-local" {
+        return (ip_subnet, String::new(), String::new());
+    }
+    let sep = if ip_subnet.contains(':') { ":" } else { "." };
+    let primary_like = format!("{ip_subnet}{sep}%");
+    let mapped_like = if sep == "." {
+        format!("::ffff:{ip_subnet}.%")
+    } else {
+        String::new()
+    };
+    (ip_subnet, primary_like, mapped_like)
+}
+
 pub async fn query_postgres_context(
     db: &PgPool,
     user: &UserProfile,
     ev: &SecurityEvent,
 ) -> PostgresContextTelemetry {
-    let ip_subnet = extract_safe_ip_subnet(&ev.ip_address);
-    let sep = if ev.ip_address.contains(':') { ":" } else { "." };
-    let subnet_like = format!("{ip_subnet}{sep}%");
+    let (_ip_subnet, subnet_like, mapped_v6_like) = subnet_sql_like_patterns(&ev.ip_address);
     let compromised_crx = if inspect_extension_integrity(ev).is_some() {
         ev.raw_payload
             .get("crx_sha256")
@@ -585,11 +609,18 @@ pub async fn query_postgres_context(
         ""
     };
 
-    let row: Option<(String, i64, i64, i64)> = sqlx::query_as(
+    let row: Option<(i64, i64, i64)> = sqlx::query_as(
         "SELECT
-            COALESCE((SELECT account_status FROM users WHERE user_id = $1), 'NORMAL'),
             (SELECT COUNT(*) FROM events WHERE user_id = $1 AND seq_no <= $2 AND seq_no >= $2 - 150),
-            (SELECT COUNT(DISTINCT user_id) FROM events WHERE seq_no <= $2 AND ip_address LIKE $3),
+            CASE
+                WHEN $3 = '' THEN 1
+                ELSE (
+                    SELECT COUNT(DISTINCT user_id)
+                    FROM events
+                    WHERE seq_no <= $2
+                      AND (ip_address LIKE $3 OR ($6 <> '' AND LOWER(ip_address) LIKE $6))
+                )
+            END,
             CASE
                 WHEN $5 <> '' THEN
                     (SELECT COUNT(DISTINCT user_id) FROM events WHERE seq_no <= $2 AND raw_payload->>'crx_sha256' = $5)
@@ -603,13 +634,14 @@ pub async fn query_postgres_context(
     .bind(&subnet_like)
     .bind(&ev.wallet_extension)
     .bind(compromised_crx)
+    .bind(&mapped_v6_like)
     .fetch_optional(db)
     .await
     .ok()
     .flatten();
 
-    let (status, recent_ev, subnet_users, ext_users) =
-        row.unwrap_or_else(|| (user.account_status.clone(), 1, 1, 0));
+    let (recent_ev, subnet_users, ext_users) = row.unwrap_or((1, 1, 0));
+    let status = user.account_status.clone();
 
     let tx_ratio = ev
         .tx_amount_usd
@@ -970,14 +1002,24 @@ fn matches_pattern_ioc(txt: &str, asn: &str, ev: &SecurityEvent, ip_subnet: &str
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let ext_compromised = inspect_extension_integrity(ev).is_some();
+    let decoded_target = extract_event_web3_intent(ev).and_then(|i| i.spender_or_target);
+    let is_hitl_rule = txt.contains("[HITL-ANALYST-VERIFIED");
     (!asn.is_empty() && contains_token_ignore_ascii_case(txt, asn))
         || (!ev.device_hash.is_empty() && contains_token_ignore_ascii_case(txt, &ev.device_hash))
         || (!crx.is_empty() && ext_compromised && contains_ignore_ascii_case(txt, crx))
         || (ev.wallet_extension.starts_with("ext_")
             && contains_token_ignore_ascii_case(txt, &ev.wallet_extension))
-        || (ev.is_tor_vpn && contains_ip_subnet_token(txt, ip_subnet))
+        || ((ev.is_tor_vpn || is_hitl_rule) && contains_ip_subnet_token(txt, ip_subnet))
+        || (is_hitl_rule
+            && !ev.ip_address.is_empty()
+            && contains_token_ignore_ascii_case(txt, &ev.ip_address))
         || ev
             .destination_address
+            .as_deref()
+            .filter(|d| !d.is_empty())
+            .map(|d| contains_token_ignore_ascii_case(txt, d))
+            .unwrap_or(false)
+        || decoded_target
             .as_deref()
             .filter(|d| !d.is_empty())
             .map(|d| contains_token_ignore_ascii_case(txt, d))
@@ -1003,9 +1045,12 @@ fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
             ) {
                 fp_guardrail_hit = true;
             }
-            if contains_prefixed(&item.snippet, "run=", input.run_id)
-                && contains_prefixed(&item.snippet, "user=", &ev.user_id)
-            {
+            let same_run_user = contains_prefixed(&item.snippet, "run=", input.run_id)
+                && contains_prefixed(&item.snippet, "user=", &ev.user_id);
+            let hitl_signal = item.snippet.contains("[HITL-ANALYST-VERIFIED")
+                && (contains_prefixed(&item.snippet, "user=", &ev.user_id)
+                    || matches_pattern_ioc(&item.snippet, input.asn, ev, input.ip_subnet));
+            if same_run_user || hitl_signal {
                 for ch in ["login", "device", "support", "transaction"] {
                     if ch != ev.channel && contains_prefixed(&item.snippet, "channel=", ch) {
                         matched_prior_channels.insert(ch.to_string());
@@ -1041,9 +1086,12 @@ fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
                 ) {
                     fp_guardrail_hit = true;
                 }
-                if contains_prefixed(text, "run=", input.run_id)
-                    && contains_prefixed(text, "user=", &ev.user_id)
-                {
+                let same_run_user = contains_prefixed(text, "run=", input.run_id)
+                    && contains_prefixed(text, "user=", &ev.user_id);
+                let hitl_signal = text.contains("[HITL-ANALYST-VERIFIED")
+                    && (contains_prefixed(text, "user=", &ev.user_id)
+                        || matches_pattern_ioc(text, input.asn, ev, input.ip_subnet));
+                if same_run_user || hitl_signal {
                     for ch in ["login", "device", "support", "transaction"] {
                         if ch != ev.channel && contains_prefixed(text, "channel=", ch) {
                             matched_prior_channels.insert(ch.to_string());
@@ -1440,6 +1488,7 @@ pub async fn evaluate_with_meko(
     user: &UserProfile,
     ev: &SecurityEvent,
     blocked_users: &mut HashSet<String>,
+    step_up_users: &mut HashSet<String>,
     promoted_ring_signatures: &mut HashSet<String>,
     write_through_patterns: &mut Vec<(String, String)>,
 ) -> EvaluatedEvent {
@@ -1652,18 +1701,10 @@ pub async fn evaluate_with_meko(
     }
 
     if decision == "BLOCK" {
+        step_up_users.remove(&ev.user_id);
         blocked_users.insert(ev.user_id.clone());
-        let _ = sqlx::query("UPDATE users SET account_status = 'BLOCKED' WHERE user_id = $1")
-            .bind(&ev.user_id)
-            .execute(db)
-            .await;
-    } else if decision == "STEP_UP" {
-        let _ = sqlx::query(
-            "UPDATE users SET account_status = 'STEP_UP' WHERE user_id = $1 AND account_status = 'NORMAL'",
-        )
-        .bind(&ev.user_id)
-        .execute(db)
-        .await;
+    } else if decision == "STEP_UP" && !blocked_users.contains(&ev.user_id) {
+        step_up_users.insert(ev.user_id.clone());
     }
 
     if decision == "BLOCK" {
@@ -1811,9 +1852,7 @@ async fn query_sandbox_postgres_context(
     user: &UserProfile,
     ev: &SecurityEvent,
 ) -> PostgresContextTelemetry {
-    let ip_subnet = extract_safe_ip_subnet(&ev.ip_address);
-    let sep = if ev.ip_address.contains(':') { ":" } else { "." };
-    let subnet_like = format!("{ip_subnet}{sep}%");
+    let (_ip_subnet, subnet_like, mapped_v6_like) = subnet_sql_like_patterns(&ev.ip_address);
     let compromised_crx_like = if inspect_extension_integrity(ev).is_some() {
         ev.raw_payload
             .get("crx_sha256")
@@ -1830,8 +1869,22 @@ async fn query_sandbox_postgres_context(
         "SELECT
             COALESCE((SELECT account_status FROM live_sandbox_accounts WHERE user_id = $1), 'NORMAL'),
             (SELECT COUNT(*) FROM live_sandbox_events WHERE user_id = $1),
-            (SELECT COUNT(DISTINCT user_id) FROM live_sandbox_events WHERE ip_address LIKE $2) +
-                CASE WHEN EXISTS(SELECT 1 FROM live_sandbox_events WHERE user_id = $1 AND ip_address LIKE $2) THEN 0 ELSE 1 END,
+            CASE
+                WHEN $2 = '' THEN 1
+                ELSE (
+                    SELECT COUNT(DISTINCT user_id)
+                    FROM live_sandbox_events
+                    WHERE ip_address LIKE $2 OR ($5 <> '' AND LOWER(ip_address) LIKE $5)
+                ) + CASE
+                    WHEN EXISTS(
+                        SELECT 1
+                        FROM live_sandbox_events
+                        WHERE user_id = $1
+                          AND (ip_address LIKE $2 OR ($5 <> '' AND LOWER(ip_address) LIKE $5))
+                    ) THEN 0
+                    ELSE 1
+                END
+            END,
             CASE
                 WHEN $4 <> '' THEN
                     (SELECT COUNT(DISTINCT user_id) FROM live_sandbox_events WHERE reason LIKE $4 ESCAPE '\\') +
@@ -1846,6 +1899,7 @@ async fn query_sandbox_postgres_context(
     .bind(&subnet_like)
     .bind(&ev.wallet_extension)
     .bind(&compromised_crx_like)
+    .bind(&mapped_v6_like)
     .fetch_optional(db)
     .await
     .ok()
@@ -1976,14 +2030,14 @@ pub async fn evaluate_live_sandbox_event(
             payload_obj.insert("permissions".to_string(), json!(perms));
         }
     }
-    if let Some(ref perms) = req.permissions {
-        if !perms.is_empty() {
-            payload_obj.insert("permissions".to_string(), json!(perms));
-        }
-    }
     if let Some(ref ticket) = req.support_ticket_text {
         if !ticket.trim().is_empty() {
             payload_obj.insert("support_ticket_text".to_string(), json!(ticket.trim()));
+        }
+    }
+    if let Some(ref asn_val) = req.asn {
+        if !asn_val.trim().is_empty() {
+            payload_obj.insert("asn".to_string(), json!(asn_val.trim()));
         }
     }
 
@@ -2208,11 +2262,16 @@ pub async fn evaluate_live_sandbox_event(
         (None, None) => None,
     };
 
+    let asn_tag = ev
+        .raw_payload
+        .get("asn")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let evidence = collect_meko_evidence(&MekoEvidenceInput {
         run_id,
         ev: &ev,
         ip_subnet: &ip_subnet,
-        asn: "",
+        asn: asn_tag,
         persistent_learning: false,
         sig_res: sig_res_opt.as_ref().ok(),
         run_mem: merged_run_mem.as_ref(),
@@ -2317,7 +2376,13 @@ pub async fn evaluate_live_sandbox_event(
         .get("crx_sha256")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    if decision == "BLOCK" && ext_compromised && !pat_conv.is_empty() {
+    let already_promoted = deps.write_through_patterns.iter().any(|(_, txt)| {
+        contains_ip_subnet_token(txt, &ip_subnet)
+            && ((!crx_tag.is_empty() && contains_ignore_ascii_case(txt, crx_tag))
+                || (ev.wallet_extension.starts_with("ext_")
+                    && contains_token_ignore_ascii_case(txt, &ev.wallet_extension)))
+    });
+    if decision == "BLOCK" && ext_compromised && !pat_conv.is_empty() && !already_promoted {
         let pat_text = format!(
             "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {ip_subnet}.0/24 with extension {} {} \
             and destination {} flagged in live sandbox cross-channel ATO.",
@@ -2551,6 +2616,11 @@ pub async fn evaluate_rpc_preflight_dry_run(
             payload_obj.insert("permissions".to_string(), json!(perms));
         }
     }
+    if let Some(ref asn_val) = req.asn {
+        if !asn_val.trim().is_empty() {
+            payload_obj.insert("asn".to_string(), json!(asn_val.trim()));
+        }
+    }
 
     let eval_id = format!("dry_{}", &Uuid::new_v4().simple().to_string()[..10]);
     let mut ev = SecurityEvent {
@@ -2636,17 +2706,29 @@ pub async fn evaluate_rpc_preflight_dry_run(
             .collect();
         Some(json!({ "memories": arr }))
     };
+    let mut combined_patterns: Vec<(String, String)> =
+        Vec::with_capacity(SEEDED_BASELINE_PATTERNS.len() + write_through_patterns.len());
+    for &(sid, stxt) in SEEDED_BASELINE_PATTERNS {
+        combined_patterns.push((sid.to_string(), stxt.to_string()));
+    }
+    combined_patterns.extend_from_slice(write_through_patterns);
+
+    let asn_tag = ev
+        .raw_payload
+        .get("asn")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let evidence = collect_meko_evidence(&MekoEvidenceInput {
         run_id: sandbox_run_id,
         ev: &ev,
         ip_subnet: &ip_subnet,
-        asn: "",
+        asn: asn_tag,
         persistent_learning: false,
         sig_res: None,
         run_mem: local_sig_mem.as_ref(),
         pat_mem: None,
         kb_res: None,
-        write_through_patterns,
+        write_through_patterns: &combined_patterns,
     });
     let (final_score, decision) = if acct.account_status == "BLOCKED" {
         reasons.push("Account already locked in PostgreSQL".to_string());
@@ -3162,5 +3244,54 @@ mod tests {
             Some("0xdeadbeef0000000000000000000000000000d4a1")
         )
         .is_none());
+
+        // Regression: IPv4+port and IPv4-mapped IPv6 must use '.' SQL LIKE separator, not ':'
+        let (sub_port, like_port, mapped_port) = subnet_sql_like_patterns("194.26.135.42:8080");
+        assert_eq!(sub_port, "194.26.135");
+        assert_eq!(like_port, "194.26.135.%");
+        assert_eq!(mapped_port, "::ffff:194.26.135.%");
+
+        let (sub_v4map, like_v4map, _) = subnet_sql_like_patterns("::ffff:194.26.135.99");
+        assert_eq!(sub_v4map, "194.26.135");
+        assert_eq!(like_v4map, "194.26.135.%");
+
+        let (sub_v6, like_v6, mapped_v6) = subnet_sql_like_patterns("2001:db8:85a3::1");
+        assert_eq!(sub_v6, "2001:db8:85a3");
+        assert_eq!(like_v6, "2001:db8:85a3:%");
+        assert!(mapped_v6.is_empty());
+
+        let (_, like_local, _) = subnet_sql_like_patterns("::1");
+        assert!(like_local.is_empty());
+
+        // Regression: HITL-verified signals and raw calldata spender matching
+        let mut raw_ev = base_event("transaction");
+        raw_ev.raw_payload = json!({
+            "calldata": "0x095ea7b3000000000000000000000000cafebabe000000000000000000000000000099990000000000000000000000000000000000000000000000000000000005f5e100"
+        });
+        let hitl_pat = vec![(
+            "hitl_1".to_string(),
+            "CONFIRMED ATTACKER PATTERN [HITL-ANALYST-VERIFIED focus=global]: Block approvals to 0xcafebabe00000000000000000000000000009999".to_string(),
+        )];
+        let hitl_sig = json!({
+            "results": [{
+                "id": "hs1",
+                "memory": "RISK SIGNAL [HITL-ANALYST-VERIFIED focus=usr_001] user=usr_001 channel=support :: Analyst flagged social engineering",
+                "score": 0.99
+            }]
+        });
+        let ev_hitl = collect_meko_evidence(&MekoEvidenceInput {
+            run_id: "epoch_hitl",
+            ev: &raw_ev,
+            ip_subnet: "121.134.10",
+            asn: "",
+            persistent_learning: false,
+            sig_res: Some(&hitl_sig),
+            run_mem: None,
+            pat_mem: None,
+            kb_res: None,
+            write_through_patterns: &hitl_pat,
+        });
+        assert!(ev_hitl.pattern_hit);
+        assert!(ev_hitl.matched_prior_channels.contains("support"));
     }
 }

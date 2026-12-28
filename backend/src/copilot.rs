@@ -9,7 +9,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::agents::extract_retrievals;
+use crate::agents::{extract_retrievals, sanitize_signal_token};
 use crate::llm::{generate_completion_for_target, LlmMessage};
 use crate::meko::MemoryWriteRequest;
 use crate::models::{
@@ -741,7 +741,7 @@ pub async fn assistant_memorize(
         .unwrap_or(false);
 
     let (datapack_id, datapack_name, promote) = if use_signals {
-        (&state.meko.signal_datapack_id, "web3-risk-signals", false)
+        (&state.meko.signal_datapack_id, "web3-risk-signals", true)
     } else {
         (
             &state.meko.pattern_datapack_id,
@@ -773,10 +773,35 @@ pub async fn assistant_memorize(
     let entity_tag = req
         .focus_entity
         .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .unwrap_or("global_analyst_rule");
-    let formatted = format!(
-        "CONFIRMED ATTACKER PATTERN [HITL-ANALYST-VERIFIED focus={entity_tag}]: {clean_note}"
-    );
+    let combined_probe = format!("{entity_tag} {clean_note}");
+    let (_, extracted_uid, _, _) = extract_entities_from_text(&combined_probe);
+    let sandbox_uid = ["sandbox_01", "sandbox_02", "sandbox_03"]
+        .into_iter()
+        .find(|cand| combined_probe.to_ascii_lowercase().contains(cand))
+        .map(str::to_string);
+    let resolved_uid = extracted_uid.or(sandbox_uid).unwrap_or_else(|| {
+        if entity_tag.starts_with("usr_") || entity_tag.starts_with("sandbox_") {
+            sanitize_signal_token(entity_tag)
+        } else {
+            "global".to_string()
+        }
+    });
+
+    let formatted = if use_signals {
+        format!(
+            "RISK SIGNAL [HITL-ANALYST-VERIFIED focus={}] user={} channel=support :: {}",
+            sanitize_signal_token(entity_tag),
+            sanitize_signal_token(&resolved_uid),
+            clean_note
+        )
+    } else {
+        format!(
+            "CONFIRMED ATTACKER PATTERN [HITL-ANALYST-VERIFIED focus={entity_tag}]: {clean_note}"
+        )
+    };
 
     match state
         .meko
@@ -796,6 +821,24 @@ pub async fn assistant_memorize(
         .await
     {
         Ok(memory_ids) => {
+            if use_signals {
+                state
+                    .sandbox_write_through
+                    .write()
+                    .await
+                    .0
+                    .push(formatted.clone());
+            } else {
+                let pat_id = memory_ids
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| format!("hitl_pat_{}", chrono::Utc::now().timestamp_millis()));
+                state
+                    .hitl_patterns
+                    .write()
+                    .await
+                    .push((pat_id, formatted.clone()));
+            }
             let _ = state
                 .meko
                 .add_message(

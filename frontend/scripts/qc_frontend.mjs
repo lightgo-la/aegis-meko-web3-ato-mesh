@@ -19,10 +19,24 @@ vm.runInContext(transpiled, sandbox);
 const {
   isLockedAccountEcho,
   badgeClass,
+  describeCountermeasureCalldata,
   splitReasonAndAnalyst,
   parseRiskScoreBreakdown,
   parseMekoSnippet,
 } = sandbox.exports;
+
+if (
+  describeCountermeasureCalldata("0xcc53287f0000").actionTag !==
+    "BROADCAST_PERMIT2_LOCKDOWN" ||
+  describeCountermeasureCalldata("0x3ff9dcb10000").actionTag !==
+    "BROADCAST_PERMIT2_INVALIDATE_NONCES" ||
+  describeCountermeasureCalldata("0xa22cb4650000").actionTag !==
+    "BROADCAST_ERC721_REVOKE_OPERATOR" ||
+  describeCountermeasureCalldata("0x095ea7b30000").actionTag !==
+    "BROADCAST_ERC20_REVOKE_APPROVE_0"
+) {
+  throw new Error("describeCountermeasureCalldata failed selector classification");
+}
 
 const ruleT01 = parseMekoSnippet({
   source_datapack: "web3-confirmed-patterns",
@@ -61,6 +75,18 @@ const {
   buildAppearanceBackgroundStyle,
   cardSurfaceAlpha,
 } = appSandbox.exports;
+
+function countTopLevelCommas(css) {
+  let depth = 0;
+  let count = 1;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === "," && depth === 0) count++;
+  }
+  return count;
+}
 
 if (!Array.isArray(GRADIENT_PRESETS) || GRADIENT_PRESETS.length !== 20) {
   throw new Error(`Expected exactly 20 gradient presets, got ${GRADIENT_PRESETS?.length}`);
@@ -228,6 +254,13 @@ for (let i = 0; i < 10000; i++) {
     if (!bg.backgroundColor || !bg.backgroundImage) {
       throw new Error("Missing computed background styles");
     }
+    const imgLayers = countTopLevelCommas(bg.backgroundImage);
+    const sizeLayers = countTopLevelCommas(bg.backgroundSize);
+    if (imgLayers !== sizeLayers) {
+      throw new Error(
+        `CSS background layer/size mismatch (${imgLayers} images vs ${sizeLayers} sizes) for pattern=${pat}`
+      );
+    }
     if (bg.backgroundImage.includes("javascript:")) {
       throw new Error("Unsafe javascript: scheme leaked into backgroundImage");
     }
@@ -263,4 +296,156 @@ console.log(
     2
   )
 );
-process.exit(passed === 10000 ? 0 : 1);
+if (passed !== 10000) {
+  process.exit(1);
+}
+
+// End-to-end regression checks on demoApi.ts (failover recovery, 401 split-brain guard, u256 dry_run RPC firewall)
+const demoTsPath = path.resolve("src/lib/demoApi.ts");
+const demoTranspiled = ts.transpileModule(fs.readFileSync(demoTsPath, "utf8"), {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2020,
+  },
+}).outputText;
+
+const sessionStore = new Map();
+const mockWindow = {
+  sessionStorage: {
+    getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+    setItem: (k, v) => sessionStore.set(k, String(v)),
+    removeItem: (k) => sessionStore.delete(k),
+  },
+};
+
+let mockCloudHealthy = false;
+let liveStateFetchCalls = 0;
+const mockFetch = async (url, init) => {
+  const u = String(url);
+  if (u.endsWith("/api/health")) {
+    if (mockCloudHealthy) {
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    }
+    throw new TypeError("cloud sleeping");
+  }
+  if (u.includes("127.0.0.1:8080/api/live/evaluate")) {
+    const hdrs = init?.headers || {};
+    if (!hdrs["X-Admin-Key"]) {
+      return new Response(JSON.stringify({ error: "Admin key required" }), { status: 401 });
+    }
+    return new Response(
+      JSON.stringify({ evaluation: { eval_id: "server_1", user_id: "sandbox_01", decision: "ALLOW", risk_score: 0 } }),
+      { status: 200 }
+    );
+  }
+  if (u.includes("127.0.0.1:8080/api/live/state")) {
+    liveStateFetchCalls++;
+    return new Response(JSON.stringify({ accounts: [], events: [] }), { status: 200 });
+  }
+  throw new Error(`Unexpected fetch URL in QC test: ${u}`);
+};
+
+let mockNow = 1_000_000;
+class MockDate extends Date {
+  static now() {
+    return mockNow;
+  }
+}
+
+const typesModule = sandbox.exports;
+const demoSandbox = {
+  exports: {},
+  module: { exports: {} },
+  process: { env: {} },
+  window: mockWindow,
+  fetch: mockFetch,
+  Response,
+  Headers,
+  AbortController,
+  URLSearchParams,
+  setTimeout,
+  clearTimeout,
+  BigInt,
+  Date: MockDate,
+  require: (id) => {
+    if (id === "./types") return typesModule;
+    throw new Error(`Unexpected require: ${id}`);
+  },
+};
+// Make window global inside typesSandbox too so getStoredAdminKey sees sessionStore
+sandbox.window = mockWindow;
+
+vm.createContext(demoSandbox);
+vm.runInContext(demoTranspiled, demoSandbox);
+const { apiFetch, probeLiveCloudBackend } = demoSandbox.exports;
+
+(async () => {
+  // 1. Cloud probe must recover automatically after 30s offline cooldown expires
+  mockCloudHealthy = false;
+  const firstProbe = await probeLiveCloudBackend("https://cloud.aegis-test.example");
+  if (firstProbe !== false) throw new Error("Expected initial offline probe=false");
+  mockCloudHealthy = true;
+  mockNow += 31_000;
+  const recoveredProbe = await probeLiveCloudBackend("https://cloud.aegis-test.example");
+  if (recoveredProbe !== true) {
+    throw new Error("probeLiveCloudBackend failed to recover after 30s offline cooldown");
+  }
+
+  // 2. Anonymous 401 on POST /api/live/evaluate must NOT be wiped by subsequent GET /api/live/state
+  const evalRes = await apiFetch("http://127.0.0.1:8080", "/api/live/evaluate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      user_id: "sandbox_01",
+      channel: "login",
+      ip_address: "91.214.124.42",
+      geo_country: "RO",
+      is_tor_vpn: true,
+      failed_attempts: 5,
+    }),
+  });
+  if (!evalRes.ok) throw new Error("Anonymous sandbox fallback POST failed");
+  const stateBeforeKey = await (
+    await apiFetch("http://127.0.0.1:8080", "/api/live/state")
+  ).json();
+  if (!Array.isArray(stateBeforeKey.events) || stateBeforeKey.events.length !== 1) {
+    throw new Error(
+      `Split-brain bug: GET /api/live/state wiped anonymous sandbox events (got ${stateBeforeKey.events?.length})`
+    );
+  }
+
+  // 3. Unquoted 256-bit nonce/deadline + dry_run:true on /api/web3/intercept must preserve uint256 & not mutate state
+  const rawRpcJson =
+    '{"jsonrpc":"2.0","id":77,"dry_run":true,"method":"eth_signTypedData_v4","params":["0xAa1100000000000000000000000000000000aA11",{"domain":{"name":"Permit2","chainId":1},"primaryType":"PermitTransferFrom","message":{"permitted":{"token":"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48","amount":115792089237316195423570985008687907853269984665640564039457584007913129639935},"spender":"0xCafeBabe00000000000000000000000000009999","nonce":115792089237316195423570985008687907853269984665640564039457584007913129639935,"deadline":115792089237316195423570985008687907853269984665640564039457584007913129639935}}],"context":{"user_id":"sandbox_02"}}';
+  const rpcRes = await (
+    await apiFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: rawRpcJson,
+    })
+  ).json();
+  const expectedInvalidate = `0x3ff9dcb100${"f".repeat(62)}8${"0".repeat(63)}`;
+  if (rpcRes?.error?.data?.revoke_calldata !== expectedInvalidate) {
+    throw new Error(
+      `256-bit unquoted Permit2 nonce corrupted: got ${rpcRes?.error?.data?.revoke_calldata}`
+    );
+  }
+  const stateAfterDry = await (
+    await apiFetch("http://127.0.0.1:8080", "/api/live/state")
+  ).json();
+  const acct2 = stateAfterDry.accounts.find((a) => a.user_id === "sandbox_02");
+  if (acct2?.account_status !== "NORMAL" || stateAfterDry.events.length !== 1) {
+    throw new Error("dry_run=true mutated demoAccounts or demoEvents");
+  }
+
+  // 4. Supplying admin key exits local fallback back to live server
+  typesModule.setStoredAdminKey("secret-admin-key");
+  await apiFetch("http://127.0.0.1:8080", "/api/live/state");
+  if (liveStateFetchCalls !== 1) {
+    throw new Error("Expected live server GET /api/live/state once admin key is set");
+  }
+  process.exit(0);
+})().catch((err) => {
+  console.error("demoApi regression failure:", err);
+  process.exit(1);
+});

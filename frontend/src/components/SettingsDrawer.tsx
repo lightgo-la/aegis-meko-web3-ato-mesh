@@ -266,7 +266,7 @@ export function SettingsDrawer({
                 </span>
               </div>
               <p className="text-[11px] text-slate-600">
-                Claude · OpenCode · OpenAI APIs · 20 Gradients · Wallpapers
+                Claude · OpenCode · OpenAI · Gemini APIs · 20 Gradients · Wallpapers
               </p>
             </div>
           </div>
@@ -301,7 +301,7 @@ export function SettingsDrawer({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-bold text-slate-900">
                 <Bot className="h-4 w-4 text-indigo-600" />
-                <span>AI Engine &amp; API Integrations (Claude · OpenCode · OpenAI)</span>
+                <span>AI Engine &amp; API Integrations (Claude · OpenCode · OpenAI · Gemini)</span>
               </div>
               <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
                 Active: {llmStatus?.active_provider || "anthropic"}

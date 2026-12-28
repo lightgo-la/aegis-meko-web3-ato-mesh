@@ -570,6 +570,8 @@ export function AiAssistantDrawer({
                   { id: "anthropic", label: "Claude" },
                   { id: "opencode", label: "OpenCode" },
                   { id: "openai", label: "OpenAI" },
+                  { id: "gemini", label: "Gemini" },
+                  { id: "heuristic", label: "Heuristic" },
                 ].map((eng) => (
                   <button
                     key={eng.id || "auto"}

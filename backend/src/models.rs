@@ -140,6 +140,8 @@ pub struct LiveEvaluateRequest {
     pub crx_sha256: Option<String>,
     pub permissions: Option<Vec<String>>,
     pub support_ticket_text: Option<String>,
+    #[serde(default)]
+    pub asn: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -157,6 +159,8 @@ pub struct Web3RpcFirewallContext {
     pub permissions: Option<Vec<String>>,
     pub tx_amount_usd: Option<f64>,
     pub passkey_verified: Option<bool>,
+    #[serde(default)]
+    pub asn: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

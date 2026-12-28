@@ -246,17 +246,62 @@ impl MekoClient {
         conversation_id: &str,
         run_id: &str,
     ) -> Result<Value> {
-        self.call_tool(
-            "memory_get_all",
-            json!({
-                "datapack_id": datapack_id,
-                "conversation_id": conversation_id,
-                "run_id": run_id,
-                "page": 1,
-                "page_size": 50,
-            }),
-        )
-        .await
+        const PAGE_SIZE: usize = 100;
+        const MAX_PAGES: i32 = 5;
+
+        let first = self
+            .call_tool(
+                "memory_get_all",
+                json!({
+                    "datapack_id": datapack_id,
+                    "conversation_id": conversation_id,
+                    "run_id": run_id,
+                    "page": 1,
+                    "page_size": PAGE_SIZE,
+                }),
+            )
+            .await?;
+
+        let Some(first_arr) = first.get("memories").and_then(|m| m.as_array()) else {
+            return Ok(first);
+        };
+        if first_arr.len() < PAGE_SIZE {
+            return Ok(first);
+        }
+
+        let mut combined = first_arr.clone();
+        for page in 2..=MAX_PAGES {
+            let next = match self
+                .call_tool(
+                    "memory_get_all",
+                    json!({
+                        "datapack_id": datapack_id,
+                        "conversation_id": conversation_id,
+                        "run_id": run_id,
+                        "page": page,
+                        "page_size": PAGE_SIZE,
+                    }),
+                )
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => break,
+            };
+            let Some(arr) = next.get("memories").and_then(|m| m.as_array()) else {
+                break;
+            };
+            let count = arr.len();
+            combined.extend(arr.iter().cloned());
+            if count < PAGE_SIZE {
+                break;
+            }
+        }
+
+        let mut out = first;
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("memories".to_string(), Value::Array(combined));
+        }
+        Ok(out)
     }
 
     pub async fn context_search(

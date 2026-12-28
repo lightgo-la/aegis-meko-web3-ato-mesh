@@ -19,6 +19,7 @@ import {
   adminMutationHeaders,
   badgeClass,
   DecodedWeb3Intent,
+  describeCountermeasureCalldata,
   LiveSandboxAccount,
   LiveSandboxEvent,
   parseMekoSnippet,
@@ -1061,7 +1062,7 @@ export function LiveSandboxPanel({
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/50 p-2.5">
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-bold text-rose-900">
-                            ERC-20 Allowance Revoke Calldata (`approve(spender, 0)`)
+                            {describeCountermeasureCalldata(ev.revoke_calldata).title}
                           </div>
                           <div className="mt-0.5 truncate font-mono text-[11px] text-rose-800">
                             {ev.revoke_calldata}

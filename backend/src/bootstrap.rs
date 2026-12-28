@@ -145,6 +145,12 @@ CREATE TABLE IF NOT EXISTS live_sandbox_events (
 
 CREATE INDEX IF NOT EXISTS idx_sandbox_events_user ON live_sandbox_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_sandbox_events_seq ON live_sandbox_events(seq_no DESC);
+
+CREATE TABLE IF NOT EXISTS live_sandbox_meta (
+    meta_key TEXT PRIMARY KEY,
+    meta_val TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 "#;
 
 const SANDBOX_SEED_SQL: &str = r#"
@@ -186,4 +192,66 @@ pub async fn ensure_schema_ready(db: &PgPool) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+pub async fn load_or_init_sandbox_session(
+    db: &PgPool,
+    fallback_run_id: &str,
+) -> (String, Vec<String>, Vec<(String, String)>) {
+    let run_id: String = match sqlx::query_scalar::<_, String>(
+        "INSERT INTO live_sandbox_meta (meta_key, meta_val) VALUES ('sandbox_run_id', $1)
+         ON CONFLICT (meta_key) DO UPDATE SET meta_val = live_sandbox_meta.meta_val
+         RETURNING meta_val",
+    )
+    .bind(fallback_run_id)
+    .fetch_one(db)
+    .await
+    {
+        Ok(rid) if !rid.trim().is_empty() => rid,
+        _ => fallback_run_id.to_string(),
+    };
+
+    let rows: Vec<crate::models::LiveSandboxEvent> = sqlx::query_as(
+        "SELECT * FROM live_sandbox_events ORDER BY seq_no ASC LIMIT 100",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
+    let mut signals = Vec::new();
+    let mut patterns = Vec::new();
+    for ev in rows {
+        if ev.signal_saved || ev.risk_score >= 18 {
+            let sig = format!(
+                "RISK SIGNAL run={} user={} channel={} type={} ip={} device={} ext={} dest={} score={} decision={} :: {}",
+                crate::agents::sanitize_signal_token(&run_id),
+                crate::agents::sanitize_signal_token(&ev.user_id),
+                crate::agents::sanitize_signal_token(&ev.channel),
+                crate::agents::sanitize_signal_token(&ev.event_type),
+                crate::agents::sanitize_signal_token(&ev.ip_address),
+                crate::agents::sanitize_signal_token(&ev.device_hash),
+                crate::agents::sanitize_signal_token(&ev.wallet_extension),
+                ev.destination_address
+                    .as_deref()
+                    .map(crate::agents::sanitize_signal_token)
+                    .unwrap_or_else(|| "none".to_string()),
+                ev.risk_score,
+                ev.decision,
+                ev.reason
+            );
+            signals.push(sig);
+        }
+        if ev.auto_promoted {
+            let sub = crate::agents::extract_safe_ip_subnet(&ev.ip_address);
+            let pat = format!(
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {sub}.0/24 with extension {} and destination {} :: {}",
+                ev.wallet_extension,
+                ev.destination_address.as_deref().unwrap_or("unknown"),
+                ev.reason
+            );
+            patterns.push((format!("restored_pat_{}", ev.eval_id), pat));
+        }
+    }
+
+    (run_id, signals, patterns)
 }
