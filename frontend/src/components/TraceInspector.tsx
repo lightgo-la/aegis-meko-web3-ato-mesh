@@ -17,6 +17,7 @@ import {
   AgentDecision,
   badgeClass,
   formatProviderLabel,
+  isLockedAccountEcho,
   parseMekoSnippet,
   parseRiskScoreBreakdown,
   splitReasonAndAnalyst,
@@ -45,16 +46,14 @@ export function TraceInspector({
   const [showSiem, setShowSiem] = useState(false);
 
   const cleanDecisions = useMemo(() => {
-    const nonEcho = decisions.filter(
-      (d) => !d.reason.includes("Account locked") && !d.reason.includes("already blocked")
-    );
+    const nonEcho = decisions.filter((d) => !isLockedAccountEcho(d.reason));
     return nonEcho.length > 0 ? nonEcho : decisions;
   }, [decisions]);
 
   const filteredDecisions = useMemo(() => {
-    const base =
-      filter === "ALL" ? cleanDecisions : cleanDecisions.filter((d) => d.decision === filter);
-    return base.slice(0, 20);
+    return filter === "ALL"
+      ? cleanDecisions
+      : cleanDecisions.filter((d) => d.decision === filter);
   }, [cleanDecisions, filter]);
 
   const featuredBookmarks = useMemo(() => {
@@ -295,24 +294,35 @@ export function TraceInspector({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-2 w-2 rounded-sm bg-amber-400" />
-                    Single-Channel ({breakdown.baseChannelScore})
+                    Single-Channel ({breakdown.rawBaseScore} pts)
                   </span>
-                  {breakdown.mekoCrossChannelBoost > 0 && (
+                  {breakdown.rawCrossBoost > 0 && (
                     <span className="inline-flex items-center gap-1 text-indigo-700">
                       <span className="h-2 w-2 rounded-sm bg-indigo-600" />
-                      +Meko Signals (+{breakdown.mekoCrossChannelBoost})
+                      +Meko Signals (+{breakdown.rawCrossBoost} pts)
                     </span>
                   )}
-                  {breakdown.mekoPatternBoost > 0 && (
+                  {breakdown.rawPatternBoost > 0 && (
                     <span className="inline-flex items-center gap-1 text-violet-700">
                       <span className="h-2 w-2 rounded-sm bg-violet-600" />
-                      +Meko Pattern KB (+{breakdown.mekoPatternBoost})
+                      +Meko Pattern KB (+{breakdown.rawPatternBoost} pts)
                     </span>
                   )}
-                  {breakdown.postgresVelocityBoost > 0 && (
+                  {breakdown.rawPgBoost > 0 && (
                     <span className="inline-flex items-center gap-1 text-sky-700">
                       <span className="h-2 w-2 rounded-sm bg-sky-500" />
-                      +Postgres SQL (+{breakdown.postgresVelocityBoost})
+                      +Postgres SQL (+{breakdown.rawPgBoost} pts)
+                    </span>
+                  )}
+                  {breakdown.fpAttenuation > 0 && (
+                    <span className="inline-flex items-center gap-1 text-emerald-700">
+                      <span className="h-2 w-2 rounded-sm bg-emerald-500" />
+                      [FP-CLEARED] (-{breakdown.fpAttenuation} pts)
+                    </span>
+                  )}
+                  {breakdown.greyZoneDelta !== 0 && (
+                    <span className="inline-flex items-center gap-1 text-slate-700">
+                      Grey-Zone ({breakdown.greyZoneDelta > 0 ? `+${breakdown.greyZoneDelta}` : breakdown.greyZoneDelta} pts)
                     </span>
                   )}
                 </div>

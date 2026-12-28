@@ -35,7 +35,14 @@ import {
   cardSurfaceAlpha,
   DEFAULT_APPEARANCE,
 } from "@/lib/appearance";
-import { apiFetch, getActiveTransportMode, IS_STATIC_DEMO, TransportMode } from "@/lib/demoApi";
+import {
+  apiFetch,
+  getActiveTransportMode,
+  IS_STATIC_DEMO,
+  markLiveBackendOffline,
+  probeLiveCloudBackend,
+  TransportMode,
+} from "@/lib/demoApi";
 import {
   adminMutationHeaders,
   AgentDecision,
@@ -43,6 +50,7 @@ import {
   BenchmarkStreamProgress,
   CopilotTriggerRequest,
   formatProviderLabel,
+  isLockedAccountEcho,
   MekoTelemetryResponse,
   OverviewResponse,
   PublicLlmStatus,
@@ -88,6 +96,9 @@ export default function DashboardPage() {
   const [sandboxAutoPending, setSandboxAutoPending] = useState(false);
   const handleAutoDemoConsumed = useCallback(() => setSandboxAutoPending(false), []);
   const hasSelectedTraceRef = useRef(false);
+  const appearanceHydratedRef = useRef(false);
+  const traceReqSeqRef = useRef(0);
+  const benchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     try {
@@ -98,7 +109,15 @@ export default function DashboardPage() {
       }
     } catch {
       // Ignore malformed storage entries
+    } finally {
+      appearanceHydratedRef.current = true;
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      benchAbortRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -115,15 +134,28 @@ export default function DashboardPage() {
       "--aegis-card-alpha",
       cardSurfaceAlpha(appearance.cardSurface)
     );
-    try {
-      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearance));
-    } catch {
-      // Ignore storage quota errors
+    if (appearanceHydratedRef.current) {
+      try {
+        window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearance));
+      } catch {
+        // Ignore storage quota errors
+      }
     }
   }, [appearance]);
 
   const pushStatus = useCallback((msg: string | StatusNotice) => {
     setStatusNotice(toStatusNotice(msg));
+  }, []);
+
+  const refreshTelemetry = useCallback(async () => {
+    try {
+      const telRes = await apiFetch(API_BASE, "/api/meko/telemetry");
+      if (telRes.ok) {
+        setTelemetry(await telRes.json());
+      }
+    } catch {
+      // ignore transient telemetry refresh failure
+    }
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -199,12 +231,11 @@ export default function DashboardPage() {
     return () => clearInterval(timer);
   }, [runningBenchmark]);
 
-  const playableCount = useMemo(() => {
-    const clean = withDecisions.filter(
-      (d) => !d.reason.includes("Account locked") && !d.reason.includes("already blocked")
-    );
-    return clean.length > 0 ? clean.length : withDecisions.length;
+  const playableDecisions = useMemo(() => {
+    const clean = withDecisions.filter((d) => !isLockedAccountEcho(d.reason));
+    return clean.length > 0 ? clean : withDecisions;
   }, [withDecisions]);
+  const playableCount = playableDecisions.length;
 
   useEffect(() => {
     if (!isPlaying || playableCount === 0) return;
@@ -232,63 +263,86 @@ export default function DashboardPage() {
       });
 
       let completedViaStream = false;
-      if (getActiveTransportMode() === "live") {
-        const streamRes = await fetch(`${API_BASE}/api/runs/benchmark/stream`, {
-          method: "POST",
-          headers: adminMutationHeaders(),
-          body: payload,
-        });
-        if (!streamRes.ok && streamRes.status !== 404) {
-          throw new Error(await streamRes.text());
-        }
-        if (streamRes.ok && streamRes.body) {
-          const reader = streamRes.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-          const processLine = (ln: string) => {
-            const trimmed = ln.trim();
-            if (!trimmed.startsWith("data:")) return;
-            const rawJson = trimmed.slice(5).trim();
-            if (!rawJson) return;
-            let evt: {
-              type?: string;
-              error?: string;
-            } & Partial<BenchmarkStreamProgress>;
-            try {
-              evt = JSON.parse(rawJson);
-            } catch {
-              return;
-            }
-            if (evt.type === "progress" && evt.mode && evt.processed && evt.total) {
-              setBenchStream({
-                mode: evt.mode,
-                run_id: evt.run_id || "",
-                processed: evt.processed,
-                total: evt.total,
-                caught_early: evt.caught_early || 0,
-                total_attacks: evt.total_attacks || 12,
-                signals_saved: evt.signals_saved || 0,
-              });
-            } else if (evt.type === "error") {
-              throw new Error(evt.error || "Streaming benchmark error");
-            } else if (evt.type === "complete") {
-              completedViaStream = true;
-            }
-          };
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) {
-              buffer += decoder.decode();
-              if (buffer.trim()) {
-                for (const ln of buffer.split("\n")) processLine(ln);
+      const canUseLiveStream = IS_STATIC_DEMO
+        ? await probeLiveCloudBackend(API_BASE)
+        : getActiveTransportMode() === "live";
+
+      if (canUseLiveStream) {
+        benchAbortRef.current?.abort();
+        const abortCtrl = new AbortController();
+        benchAbortRef.current = abortCtrl;
+        try {
+          const streamRes = await fetch(`${API_BASE}/api/runs/benchmark/stream`, {
+            method: "POST",
+            headers: adminMutationHeaders(),
+            body: payload,
+            signal: abortCtrl.signal,
+          });
+          if (streamRes.status >= 502 && streamRes.status <= 504 && IS_STATIC_DEMO) {
+            markLiveBackendOffline();
+          } else if (!streamRes.ok && streamRes.status !== 404) {
+            throw new Error(await streamRes.text());
+          } else if (streamRes.ok && streamRes.body) {
+            const reader = streamRes.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            const processLine = (ln: string) => {
+              const trimmed = ln.trim();
+              if (!trimmed.startsWith("data:")) return;
+              const rawJson = trimmed.slice(5).trim();
+              if (!rawJson) return;
+              let evt: {
+                type?: string;
+                error?: string;
+              } & Partial<BenchmarkStreamProgress>;
+              try {
+                evt = JSON.parse(rawJson);
+              } catch {
+                return;
               }
-              break;
+              if (evt.type === "progress" && evt.mode && evt.processed && evt.total) {
+                setBenchStream({
+                  mode: evt.mode,
+                  run_id: evt.run_id || "",
+                  processed: evt.processed,
+                  total: evt.total,
+                  caught_early: evt.caught_early || 0,
+                  total_attacks: evt.total_attacks || 12,
+                  signals_saved: evt.signals_saved || 0,
+                });
+              } else if (evt.type === "error") {
+                throw new Error(evt.error || "Streaming benchmark error");
+              } else if (evt.type === "complete") {
+                completedViaStream = true;
+              }
+            };
+            try {
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) {
+                  buffer += decoder.decode();
+                  if (buffer.trim()) {
+                    for (const ln of buffer.split("\n")) processLine(ln);
+                  }
+                  break;
+                }
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop() || "";
+                for (const ln of lines) processLine(ln);
+              }
+            } finally {
+              reader.cancel().catch(() => {});
             }
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() || "";
-            for (const ln of lines) processLine(ln);
           }
+        } catch (streamErr) {
+          if (IS_STATIC_DEMO && streamErr instanceof TypeError) {
+            markLiveBackendOffline();
+          } else {
+            throw streamErr;
+          }
+        } finally {
+          benchAbortRef.current = null;
         }
       }
 
@@ -319,12 +373,34 @@ export default function DashboardPage() {
     }
   };
 
-  const openTraceForDecision = async (decisionId: string) => {
-    const res = await apiFetch(API_BASE, `/api/traces/${decisionId}`);
-    if (res.ok) {
-      hasSelectedTraceRef.current = true;
-      setSelectedTrace(await res.json());
+  const openTraceForDecision = async (decisionId: string, switchTab = true) => {
+    const reqSeq = ++traceReqSeqRef.current;
+    hasSelectedTraceRef.current = true;
+    if (switchTab) {
       setActiveTab("trace");
+    }
+    try {
+      const res = await apiFetch(API_BASE, `/api/traces/${decisionId}`);
+      if (!res.ok) {
+        if (reqSeq === traceReqSeqRef.current) {
+          pushStatus({
+            tone: "error",
+            text: `Failed loading trace ${decisionId} (HTTP ${res.status}).`,
+          });
+        }
+        return;
+      }
+      const detail: TraceDetail = await res.json();
+      if (reqSeq === traceReqSeqRef.current) {
+        setSelectedTrace(detail);
+      }
+    } catch (err) {
+      if (reqSeq === traceReqSeqRef.current) {
+        pushStatus({
+          tone: "error",
+          text: `Failed loading decision trace: ${String(err)}`,
+        });
+      }
     }
   };
 
@@ -334,7 +410,7 @@ export default function DashboardPage() {
         (d) =>
           d.user_id === userId &&
           d.decision === "BLOCK" &&
-          !d.reason.includes("Account locked")
+          !isLockedAccountEcho(d.reason)
       ) ||
       withDecisions.find((d) => d.user_id === userId && d.decision === "BLOCK") ||
       withDecisions.find((d) => d.user_id === userId);
@@ -344,10 +420,17 @@ export default function DashboardPage() {
   };
 
   const handleAskAiCase = (c: AttackCaseComparison) => {
+    const victimBlockDec = withDecisions.find(
+      (d) =>
+        d.user_id === c.victim_user_id &&
+        d.decision === "BLOCK" &&
+        !isLockedAccountEcho(d.reason)
+    );
     setAssistantOpen(true);
     setCopilotTrigger({
       id: Date.now(),
       prompt: `Explain agent by agent how case ${c.attack_case_id} (victim ${c.victim_handle}) bypassed isolated agents without Meko, yet was intercepted ${c.steps_earlier_with_meko} steps earlier with Meko shared memory + PostgreSQL to protect $${c.at_risk_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}.`,
+      focusDecisionId: victimBlockDec?.decision_id,
       focusCaseId: c.attack_case_id,
       focusUserId: c.victim_user_id,
     });
@@ -378,7 +461,7 @@ export default function DashboardPage() {
       }
     } else if (step === 2) {
       setActiveTab("replay");
-      const firstBlockIdx = withDecisions.findIndex((d) => d.decision === "BLOCK");
+      const firstBlockIdx = playableDecisions.findIndex((d) => d.decision === "BLOCK");
       if (firstBlockIdx >= 0) {
         setReplayIndex(Math.max(0, firstBlockIdx - 1));
       }
@@ -389,17 +472,19 @@ export default function DashboardPage() {
     } else if (step === 3) {
       setIsPlaying(false);
       const target =
-        withDecisions.find(
+        playableDecisions.find(
           (d) =>
             d.decision === "BLOCK" &&
-            (d.reason.includes("ring") || d.reason.includes("Auto-Promoted") || d.user_id.includes("ring"))
+            (d.reason.includes("Self-learning") ||
+              d.reason.includes("auto-promoted") ||
+              d.reason.includes("Cross-channel"))
         ) ||
-        withDecisions.find((d) => d.decision === "BLOCK") ||
-        withDecisions[0];
+        playableDecisions.find((d) => d.decision === "BLOCK") ||
+        playableDecisions[0];
       if (target) {
         await openTraceForDecision(target.decision_id);
         pushStatus(
-          `Step 3/5: Opened decision trace ${target.decision_id} with Meko retrieval ledger and ERC-20 revoke calldata.`
+          `Step 3/5: Opened decision trace ${target.decision_id} with Meko dual-datapack retrieval ledger and SIEM response bundle.`
         );
       } else {
         setActiveTab("trace");
@@ -759,7 +844,12 @@ export default function DashboardPage() {
                 aria-selected={active}
                 aria-controls={`panel-${t.id}`}
                 tabIndex={active ? 0 : -1}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => {
+                  setActiveTab(t.id);
+                  if (t.id === "telemetry") {
+                    refreshTelemetry();
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowRight") {
                     e.preventDefault();
@@ -858,7 +948,10 @@ export default function DashboardPage() {
               apiBase={API_BASE}
               autoDemoPending={sandboxAutoPending}
               onAutoDemoConsumed={handleAutoDemoConsumed}
-              onStatus={pushStatus}
+              onStatus={(msg) => {
+                pushStatus(msg);
+                refreshTelemetry();
+              }}
             />
           )}
         </div>
@@ -873,7 +966,10 @@ export default function DashboardPage() {
         externalTrigger={copilotTrigger}
         activeProvider={activeLlmProvider}
         activeModel={activeLlmModel}
-        onMemorized={(msg) => pushStatus({ tone: "success", text: msg })}
+        onMemorized={(msg) => {
+          pushStatus(msg);
+          refreshTelemetry();
+        }}
       />
 
       <SettingsDrawer

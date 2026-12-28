@@ -93,46 +93,41 @@ pub struct AuditExportBundle {
 }
 
 fn push_csv_cell(out: &mut String, raw: &str, neutralize_formula: bool) {
-    let first_non_line = raw.chars().next();
-    let needs_prefix = neutralize_formula
-        && matches!(
-            first_non_line,
-            Some('=' | '+' | '-' | '@' | '\t' | '\r' | '\n')
-        );
-    let needs_quotes = raw.contains([',', '"']);
+    let mut sanitized = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\r' | '\n' => sanitized.push(' '),
+            '\u{0000}'..='\u{0008}' | '\u{000B}' | '\u{000C}' | '\u{000E}'..='\u{001F}' => {}
+            other => sanitized.push(other),
+        }
+    }
 
-    if !needs_quotes && !raw.contains(['\r', '\n']) {
+    let first_sig = sanitized.trim_start_matches(' ').chars().next();
+    let needs_prefix =
+        neutralize_formula && matches!(first_sig, Some('=' | '+' | '-' | '@' | '\t'));
+    let needs_quotes = sanitized.contains([',', '"', '\t'])
+        || (needs_prefix && sanitized.starts_with(' '));
+
+    if !needs_quotes {
         if needs_prefix {
             out.push('\'');
         }
-        out.push_str(raw);
+        out.push_str(&sanitized);
         return;
     }
 
-    if needs_quotes {
-        out.push('"');
+    out.push('"');
+    if needs_prefix {
+        out.push('\'');
     }
-    let mut at_start = true;
-    for ch in raw.chars() {
-        let mapped = match ch {
-            '\r' | '\n' => ' ',
-            other => other,
-        };
-        if at_start {
-            at_start = false;
-            if neutralize_formula && matches!(mapped, '=' | '+' | '-' | '@' | '\t') {
-                out.push('\'');
-            }
-        }
-        if mapped == '"' {
+    for ch in sanitized.chars() {
+        if ch == '"' {
             out.push_str("\"\"");
         } else {
-            out.push(mapped);
+            out.push(ch);
         }
     }
-    if needs_quotes {
-        out.push('"');
-    }
+    out.push('"');
 }
 
 fn push_xml_escaped(out: &mut String, raw: &str) {
@@ -1038,6 +1033,10 @@ mod tests {
         let csv_cases = String::from_utf8(render_export(&b, ExportFormat::Csv, ExportScope::Cases)).unwrap();
         assert!(csv_cases.starts_with("attack_case_id,scenario_tag,"));
         assert!(csv_cases.contains("ATO-RING-01,ato_fraud_ring"));
+
+        let mut cell = String::new();
+        super::push_csv_cell(&mut cell, "\n=CMD('calc')", true);
+        assert_eq!(cell, "\"' =CMD('calc')\"");
     }
 
     #[test]

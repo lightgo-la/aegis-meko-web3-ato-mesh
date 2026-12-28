@@ -27,7 +27,12 @@ export async function downloadExportFile(
   const path = `/api/export?format=${format}&scope=${scope}`;
   const res = await apiFetch(apiBase, path);
   if (!res.ok) {
-    throw new Error(await res.text());
+    const errTxt = (await res.text()).trim();
+    const cleanMsg =
+      errTxt && !errTxt.startsWith("<")
+        ? errTxt.slice(0, 180)
+        : `Export download failed (HTTP ${res.status})`;
+    throw new Error(cleanMsg);
   }
   const rawBlob = await res.blob();
   const blob =
@@ -45,7 +50,7 @@ export async function downloadExportFile(
     a.click();
     a.remove();
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
   }
   return filename;
 }

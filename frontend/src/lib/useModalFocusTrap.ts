@@ -25,7 +25,9 @@ export function useModalFocusTrap(
     const focusInitial = () => {
       const root = containerRef.current;
       if (!root || root.contains(document.activeElement)) return;
-      const focusables = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ).filter((el) => el.offsetParent !== null);
       if (focusables.length > 0) {
         focusables[0].focus();
       } else {

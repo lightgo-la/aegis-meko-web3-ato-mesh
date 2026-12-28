@@ -85,6 +85,10 @@ export function SettingsDrawer({
   const [llmMsg, setLlmMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
+    setUrlDraft(settings.customWallpaperUrl || "");
+  }, [settings.customWallpaperUrl, isOpen]);
+
+  useEffect(() => {
     if (!llmStatus) return;
     setSelectedProv(llmStatus.active_provider);
     setModelDraft(llmStatus.active_model);

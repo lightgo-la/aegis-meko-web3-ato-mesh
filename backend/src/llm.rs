@@ -128,24 +128,44 @@ pub fn provider_short_name(provider: &str) -> &'static str {
 
 fn is_disallowed_ipv4(ip: std::net::Ipv4Addr) -> bool {
     let [a, b, _, _] = ip.octets();
-    ip.is_private()
+    (ip.is_loopback() && ip != std::net::Ipv4Addr::new(127, 0, 0, 1))
+        || ip.is_private()
         || ip.is_link_local()
         || ip.is_unspecified()
         || ip.is_multicast()
         || ip.is_broadcast()
+        || ip.is_documentation()
         || (a == 100 && (64..=127).contains(&b))
+        || (a == 198 && (18..=19).contains(&b))
+}
+
+fn is_disallowed_ipv6(ip6: std::net::Ipv6Addr) -> bool {
+    if ip6.is_loopback() || ip6.is_unspecified() || ip6.is_multicast() {
+        return true;
+    }
+    let seg0 = ip6.segments()[0];
+    if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 || seg0 == 0x2001 && ip6.segments()[1] == 0x0db8 {
+        return true;
+    }
+    if let Some(mapped) = ip6.to_ipv4_mapped() {
+        return mapped.is_loopback() || is_disallowed_ipv4(mapped);
+    }
+    false
 }
 
 fn is_private_or_metadata_host(host: &str) -> bool {
     let h = host
         .trim_start_matches('[')
         .trim_end_matches(']')
+        .trim_end_matches('.')
         .to_ascii_lowercase();
     if h.is_empty()
         || h.contains("169.254.")
         || h.contains("metadata.google.internal")
         || h.ends_with(".internal")
         || h.ends_with(".local")
+        || h.ends_with(".localhost")
+        || (h == "localhost" && host.ends_with('.'))
         || h == "::"
         || h == "::1"
         || h.starts_with("fe80:")
@@ -159,18 +179,52 @@ fn is_private_or_metadata_host(host: &str) -> bool {
         return is_disallowed_ipv4(ip4);
     }
     if let Ok(ip6) = h.parse::<std::net::Ipv6Addr>() {
-        if ip6.is_loopback() || ip6.is_unspecified() || ip6.is_multicast() {
-            return true;
-        }
-        let seg0 = ip6.segments()[0];
-        if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 {
-            return true;
-        }
-        if let Some(mapped) = ip6.to_ipv4_mapped() {
-            return mapped.is_loopback() || is_disallowed_ipv4(mapped);
-        }
+        return is_disallowed_ipv6(ip6);
     }
     false
+}
+
+pub fn default_base_url_for(provider: &str) -> &'static str {
+    match provider {
+        "anthropic" => "https://api.anthropic.com/v1",
+        "opencode" => "https://opencode.ai/zen/v1",
+        "openai" => "https://api.openai.com/v1",
+        "gemini" => "https://generativelanguage.googleapis.com/v1beta",
+        _ => "",
+    }
+}
+
+pub fn same_origin_host(url_a: &str, url_b: &str) -> bool {
+    let (Ok(a), Ok(b)) = (reqwest::Url::parse(url_a.trim()), reqwest::Url::parse(url_b.trim())) else {
+        return false;
+    };
+    a.scheme() == b.scheme()
+        && a.host_str() == b.host_str()
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
+pub fn validate_model_id(raw: &str) -> Result<String, &'static str> {
+    let clean = raw.trim();
+    if clean.is_empty() {
+        return Err("Model identifier cannot be empty");
+    }
+    if clean.len() > 128 {
+        return Err("Model identifier exceeds maximum length (128)");
+    }
+    if clean.contains("..")
+        || clean.starts_with('/')
+        || clean.ends_with('/')
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '/'))
+    {
+        return Err("Model identifier contains invalid or unsafe characters");
+    }
+    Ok(clean.to_string())
+}
+
+fn clamp_token_count(raw: Option<i64>, default_val: i32) -> i32 {
+    raw.unwrap_or(default_val as i64).clamp(0, 10_000_000) as i32
 }
 
 #[derive(Clone, Debug)]
@@ -198,35 +252,37 @@ pub fn validate_base_url_with_policy(raw: &str, allow_local: bool) -> Result<Str
     if trimmed.is_empty() {
         return Err("Base URL cannot be empty");
     }
-    let lower = trimmed.to_ascii_lowercase();
-    let rest = if let Some(r) = lower.strip_prefix("https://") {
-        r
-    } else if let Some(r) = lower.strip_prefix("http://") {
-        if !allow_local {
-            return Err("Only https:// endpoints are allowed when local endpoints are disabled");
-        }
-        r
-    } else {
-        return Err("Base URL must use https:// (or http://localhost when enabled)");
-    };
-
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host_only = if authority.starts_with('[') {
-        authority
-            .split(']')
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('[')
-    } else {
-        authority.split(':').next().unwrap_or("")
-    };
-
-    if is_private_or_metadata_host(host_only) {
-        return Err("Private network, link-local, or metadata endpoints are not allowed");
+    if trimmed.contains('\\') || trimmed.contains('@') {
+        return Err("Base URL must not contain userinfo credentials (@) or backslashes");
     }
 
-    let is_loopback = host_only == "127.0.0.1" || host_only == "localhost";
-    if lower.starts_with("http://") && !is_loopback {
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|_| "Malformed Base URL")?;
+
+    let scheme = parsed.scheme();
+    if scheme != "https" && scheme != "http" {
+        return Err("Base URL must use https:// (or http://localhost when enabled)");
+    }
+    if scheme == "http" && !allow_local {
+        return Err("Only https:// endpoints are allowed when local endpoints are disabled");
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Base URL must not include userinfo credentials");
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("Base URL must not include query parameters or fragments");
+    }
+
+    if parsed.host().is_none() {
+        return Err("Base URL is missing a valid host");
+    }
+    let host_str = parsed.host_str().unwrap_or("");
+    if is_private_or_metadata_host(host_str) {
+        return Err("Private network, link-local, or metadata endpoints are not allowed");
+    }
+    let is_loopback = host_str == "127.0.0.1" || host_str.eq_ignore_ascii_case("localhost");
+
+    if scheme == "http" && !is_loopback {
         return Err("Plain HTTP is permitted only for http://localhost or http://127.0.0.1");
     }
     if is_loopback && !allow_local {
@@ -235,9 +291,43 @@ pub fn validate_base_url_with_policy(raw: &str, allow_local: bool) -> Result<Str
     Ok(trimmed.to_string())
 }
 
+async fn ensure_endpoint_dns_safe(endpoint_url: &str) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(endpoint_url)
+        .map_err(|_| "Malformed LLM endpoint URL".to_string())?;
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "LLM endpoint missing host".to_string())?;
+    if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
+        return Ok(());
+    }
+    if is_private_or_metadata_host(host) {
+        return Err("Blocked private, loopback, or metadata LLM host".to_string());
+    }
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    if let Ok(addrs) = tokio::net::lookup_host((host, port)).await {
+        for sock in addrs {
+            match sock.ip() {
+                std::net::IpAddr::V4(ip4) if ip4.is_loopback() || is_disallowed_ipv4(ip4) => {
+                    return Err("LLM hostname resolved to a disallowed private or loopback IP".to_string());
+                }
+                std::net::IpAddr::V6(ip6) if is_disallowed_ipv6(ip6) => {
+                    return Err("LLM hostname resolved to a disallowed private or loopback IPv6".to_string());
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn is_local_endpoint(base_url: &str) -> bool {
-    let lower = base_url.to_ascii_lowercase();
-    lower.starts_with("http://127.0.0.1") || lower.starts_with("http://localhost")
+    let Ok(parsed) = reqwest::Url::parse(base_url.trim()) else {
+        return false;
+    };
+    parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("127.0.0.1") | Some("localhost"))
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
 }
 
 pub fn mask_api_key(key: &str) -> String {
@@ -246,13 +336,13 @@ pub fn mask_api_key(key: &str) -> String {
         return String::new();
     }
     if clean.is_ascii() {
-        if clean.len() <= 10 {
+        if clean.len() < 20 {
             return "••••••••".to_string();
         }
         return format!("{}••••{}", &clean[..6], &clean[clean.len() - 4..]);
     }
     let chars: Vec<char> = clean.chars().collect();
-    if chars.len() <= 10 {
+    if chars.len() < 20 {
         return "••••••••".to_string();
     }
     let prefix: String = chars.iter().take(6).collect();
@@ -456,11 +546,13 @@ async fn call_openai_compatible(
     http: &Client,
     p: &ProviderCallParams<'_>,
 ) -> Result<LlmCompletion, String> {
+    let clean_model = validate_model_id(p.model).map_err(str::to_string)?;
     if p.api_key.trim().is_empty() && !(p.provider == "opencode" && is_local_endpoint(p.base_url)) {
         return Err(format!("Missing API key for provider '{}'", p.provider));
     }
 
     let endpoint = format!("{}/chat/completions", p.base_url.trim_end_matches('/'));
+    ensure_endpoint_dns_safe(&endpoint).await?;
     let mut api_msgs: Vec<Value> = Vec::with_capacity(p.messages.len() + 1);
     if let Some(sys) = p.system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         api_msgs.push(json!({ "role": "system", "content": sys }));
@@ -470,7 +562,7 @@ async fn call_openai_compatible(
     }
 
     let mut req = http.post(&endpoint).json(&json!({
-        "model": p.model,
+        "model": clean_model,
         "messages": api_msgs,
         "max_tokens": p.max_tokens,
         "temperature": p.temperature,
@@ -499,15 +591,15 @@ async fn call_openai_compatible(
         .ok_or_else(|| format!("{} response missing choices[0].message.content", p.provider))?
         .to_string();
 
-    let in_tok = body["usage"]["prompt_tokens"].as_i64().unwrap_or(140) as i32;
-    let out_tok = body["usage"]["completion_tokens"].as_i64().unwrap_or(70) as i32;
+    let in_tok = clamp_token_count(body["usage"]["prompt_tokens"].as_i64(), 140);
+    let out_tok = clamp_token_count(body["usage"]["completion_tokens"].as_i64(), 70);
 
     Ok(LlmCompletion {
         text,
         input_tokens: in_tok,
         output_tokens: out_tok,
         provider: p.provider.to_string(),
-        model: p.model.to_string(),
+        model: clean_model,
     })
 }
 
@@ -515,10 +607,12 @@ async fn call_anthropic(
     http: &Client,
     p: &ProviderCallParams<'_>,
 ) -> Result<LlmCompletion, String> {
+    let clean_model = validate_model_id(p.model).map_err(str::to_string)?;
     if p.api_key.trim().is_empty() {
         return Err("Missing ANTHROPIC_API_KEY for Claude".to_string());
     }
     let endpoint = format!("{}/messages", p.base_url.trim_end_matches('/'));
+    ensure_endpoint_dns_safe(&endpoint).await?;
     let msg_json: Vec<Value> = p
         .messages
         .iter()
@@ -526,7 +620,7 @@ async fn call_anthropic(
         .collect();
 
     let mut payload = json!({
-        "model": p.model,
+        "model": clean_model,
         "max_tokens": p.max_tokens,
         "thinking": { "type": "disabled" },
         "messages": msg_json,
@@ -568,15 +662,15 @@ async fn call_anthropic(
         .ok_or_else(|| "Anthropic response missing text content".to_string())?
         .to_string();
 
-    let in_tok = body["usage"]["input_tokens"].as_i64().unwrap_or(140) as i32;
-    let out_tok = body["usage"]["output_tokens"].as_i64().unwrap_or(70) as i32;
+    let in_tok = clamp_token_count(body["usage"]["input_tokens"].as_i64(), 140);
+    let out_tok = clamp_token_count(body["usage"]["output_tokens"].as_i64(), 70);
 
     Ok(LlmCompletion {
         text,
         input_tokens: in_tok,
         output_tokens: out_tok,
         provider: "anthropic".to_string(),
-        model: p.model.to_string(),
+        model: clean_model,
     })
 }
 
@@ -584,15 +678,22 @@ async fn call_gemini(
     http: &Client,
     p: &ProviderCallParams<'_>,
 ) -> Result<LlmCompletion, String> {
+    let validated_model = validate_model_id(p.model).map_err(str::to_string)?;
+    let model_slug = validated_model
+        .strip_prefix("models/")
+        .unwrap_or(&validated_model);
+    if model_slug.is_empty() || model_slug.contains('/') {
+        return Err("Invalid Gemini model identifier".to_string());
+    }
     if p.api_key.trim().is_empty() {
         return Err("Missing GEMINI_API_KEY".to_string());
     }
     let endpoint = format!(
-        "{}/models/{}:generateContent?key={}",
+        "{}/models/{}:generateContent",
         p.base_url.trim_end_matches('/'),
-        p.model,
-        p.api_key.trim()
+        model_slug,
     );
+    ensure_endpoint_dns_safe(&endpoint).await?;
     let contents: Vec<Value> = p
         .messages
         .iter()
@@ -617,6 +718,7 @@ async fn call_gemini(
 
     let resp = http
         .post(&endpoint)
+        .header("x-goog-api-key", p.api_key.trim())
         .json(&payload)
         .send()
         .await
@@ -637,19 +739,15 @@ async fn call_gemini(
         .ok_or_else(|| "Gemini response missing candidate text".to_string())?
         .to_string();
 
-    let in_tok = body["usageMetadata"]["promptTokenCount"]
-        .as_i64()
-        .unwrap_or(140) as i32;
-    let out_tok = body["usageMetadata"]["candidatesTokenCount"]
-        .as_i64()
-        .unwrap_or(70) as i32;
+    let in_tok = clamp_token_count(body["usageMetadata"]["promptTokenCount"].as_i64(), 140);
+    let out_tok = clamp_token_count(body["usageMetadata"]["candidatesTokenCount"].as_i64(), 70);
 
     Ok(LlmCompletion {
         text,
         input_tokens: in_tok,
         output_tokens: out_tok,
         provider: "gemini".to_string(),
-        model: p.model.to_string(),
+        model: model_slug.to_string(),
     })
 }
 
@@ -737,5 +835,17 @@ mod tests {
         assert!(validate_base_url("http://evil.example.com").is_err());
         assert!(validate_base_url("file:///etc/passwd").is_err());
         assert!(validate_base_url_with_policy("http://127.0.0.1:4096", false).is_err());
+        assert!(validate_base_url("https://api.openai.com@169.254.169.254/v1").is_err());
+        assert!(validate_base_url("http://localhost@169.254.169.254/v1").is_err());
+        assert!(validate_base_url("https://192.168.1.1\\v1").is_err());
+        assert!(validate_base_url("http://127.0.0.2:4096/v1").is_err());
+        assert!(validate_base_url("https://127.0.0.2:4096/v1").is_err());
+        assert!(validate_model_id("gemini-2.5-flash").is_ok());
+        assert!(validate_model_id("opencode/gpt-5-5").is_ok());
+        assert!(validate_model_id("../v1beta/files?evil=1").is_err());
+        assert!(validate_model_id("gemini-2.5-flash?key=leak").is_err());
+        assert_eq!(mask_api_key("12345678901"), "••••••••");
+        assert!(same_origin_host("https://api.openai.com/v1", "https://api.openai.com/v2"));
+        assert!(!same_origin_host("https://api.openai.com/v1", "https://evil.example.com/v1"));
     }
 }

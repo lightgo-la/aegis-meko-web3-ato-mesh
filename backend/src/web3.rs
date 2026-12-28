@@ -78,7 +78,7 @@ pub fn build_permit2_lockdown_batch_calldata(
         }
     }
     if normalized_tokens.is_empty() {
-        normalized_tokens.push("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48".to_string());
+        return None;
     }
 
     let count_hex = format!("{:x}", normalized_tokens.len());
@@ -87,6 +87,32 @@ pub fn build_permit2_lockdown_batch_calldata(
         out.push_str(&format!("{:0>64}{:0>64}", &tok[2..], &sp[2..]));
     }
     Some(out)
+}
+
+pub fn build_permit2_invalidate_nonce_calldata(nonce_raw: Option<&str>) -> String {
+    let parsed_nonce = nonce_raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|s| {
+            if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+                u128::from_str_radix(hex.trim_start_matches('0'), 16).ok()
+            } else {
+                s.parse::<u128>().ok()
+            }
+        })
+        .unwrap_or(0);
+    let word_pos = parsed_nonce >> 8;
+    let bit_pos = (parsed_nonce & 0xff) as u32;
+    let mask_lo: u128 = if bit_pos < 128 { 1u128 << bit_pos } else { 0 };
+    let mask_hi: u128 = if bit_pos >= 128 {
+        1u128 << (bit_pos - 128)
+    } else {
+        0
+    };
+    format!(
+        "0x3ff9dcb1{:0>64x}{:0>32x}{:0>32x}",
+        word_pos, mask_hi, mask_lo
+    )
 }
 
 pub fn decode_evm_calldata(raw_hex: &str) -> Option<DecodedWeb3Intent> {
@@ -167,12 +193,12 @@ pub fn decode_evm_calldata(raw_hex: &str) -> Option<DecodedWeb3Intent> {
                 countermeasure_calldata: revoke,
             })
         }
-        "d505accf" if args.len() >= 256 => {
+        "d505accf" if args.len() >= 448 => {
             let spender = extract_word_address(&args[64..128]);
             let val_word = &args[128..192];
             let deadline_word = &args[192..256];
             let unlimited = word_is_unlimited_uint(val_word);
-            let deadline_far = word_is_unlimited_uint(deadline_word)
+            let deadline_far = deadline_word[..48].bytes().any(|b| b != b'0')
                 || u64::from_str_radix(&deadline_word[48..64], 16).unwrap_or(0) > 4_000_000_000;
             let revoke = build_erc20_revoke_calldata(spender.as_deref());
             Some(DecodedWeb3Intent {
@@ -262,6 +288,17 @@ fn value_looks_unlimited(raw: &str) -> bool {
             || (trimmed_zeros.len() == 24
                 && trimmed_zeros[..8].eq_ignore_ascii_case("ffffffff"));
     }
+    if let Some(e_pos) = clean.find(['e', 'E']) {
+        let (mantissa, exp_part) = (&clean[..e_pos], &clean[e_pos + 1..]);
+        let mantissa_ok = !mantissa.is_empty()
+            && !mantissa.starts_with('-')
+            && mantissa.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        let exp_str = exp_part.strip_prefix('+').unwrap_or(exp_part);
+        if mantissa_ok && !exp_str.is_empty() && exp_str.bytes().all(|b| b.is_ascii_digit()) {
+            return exp_str.parse::<u32>().unwrap_or(0) >= 28;
+        }
+        return false;
+    }
     if !clean.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
@@ -309,24 +346,89 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
     let primary = obj
         .get("primaryType")
         .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let message = obj.get("message")?;
+        .unwrap_or("")
+        .trim();
+    let message = obj.get("message").filter(|m| m.is_object())?;
+    let has_eip712_envelope =
+        !primary.is_empty() || obj.get("domain").is_some() || obj.get("types").is_some();
+    if !has_eip712_envelope {
+        return None;
+    }
     let domain_name = obj
         .get("domain")
         .and_then(|d| d.get("name"))
         .and_then(|v| v.as_str())
         .unwrap_or("EIP712");
 
+    let is_seaport = primary.eq_ignore_ascii_case("OrderComponents")
+        || domain_name.eq_ignore_ascii_case("Seaport");
+    if is_seaport {
+        let recipient = message
+            .get("consideration")
+            .and_then(|c| c.as_array())
+            .and_then(|arr| {
+                arr.iter().find_map(|item| {
+                    item.get("recipient")
+                        .and_then(|v| v.as_str())
+                        .and_then(normalize_evm_address)
+                })
+            })
+            .or_else(|| {
+                message
+                    .get("zone")
+                    .and_then(|v| v.as_str())
+                    .and_then(normalize_evm_address)
+            });
+        let offer_items = message
+            .get("offer")
+            .and_then(|o| o.as_array())
+            .map_or(0, Vec::len);
+        let consideration_items = message
+            .get("consideration")
+            .and_then(|c| c.as_array())
+            .map_or(0, Vec::len);
+        let zero_consideration_drain = offer_items > 0 && consideration_items == 0;
+        let end_time_str = message
+            .get("endTime")
+            .map(json_val_to_str)
+            .unwrap_or_default();
+        let unbounded_dl = deadline_looks_unbounded(&end_time_str);
+        return Some(DecodedWeb3Intent {
+            protocol: "EIP712_TYPED_DATA",
+            selector: format!("{domain_name}::OrderComponents"),
+            method: "SEAPORT_ORDER_SIGNATURE",
+            spender_or_target: recipient.clone(),
+            raw_amount_hex: None,
+            is_unlimited_approval: zero_consideration_drain,
+            is_gasless_permit: true,
+            deadline_unbounded: unbounded_dl,
+            risk_summary: format!(
+                "Decoded gasless Seaport order (offer_items={offer_items}, consideration_items={consideration_items}, recipient={})",
+                recipient.as_deref().unwrap_or("unspecified")
+            ),
+            countermeasure_kind: "SESSION_FREEZE",
+            countermeasure_calldata: None,
+        });
+    }
+
     let spender_raw = message
         .get("spender")
         .or_else(|| message.get("operator"))
-        .or_else(|| message.get("offerer"))
+        .or_else(|| message.get("to"))
         .and_then(|v| v.as_str());
     let spender = spender_raw.and_then(normalize_evm_address);
 
     let details = message.get("details");
-    let batch_items = details.and_then(|d| d.as_array());
-    let is_batch = primary.eq_ignore_ascii_case("PermitBatch") || batch_items.is_some();
+    let permitted = message.get("permitted");
+    let is_sig_transfer = primary.eq_ignore_ascii_case("PermitTransferFrom")
+        || primary.eq_ignore_ascii_case("PermitBatchTransferFrom")
+        || permitted.is_some();
+    let batch_items = details
+        .and_then(|d| d.as_array())
+        .or_else(|| permitted.and_then(|p| p.as_array()));
+    let is_batch = primary.eq_ignore_ascii_case("PermitBatch")
+        || primary.eq_ignore_ascii_case("PermitBatchTransferFrom")
+        || batch_items.is_some();
 
     let mut batch_tokens: Vec<String> = Vec::new();
     let mut any_batch_unlimited = false;
@@ -361,6 +463,7 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         }
     } else if let Some(tok) = details
         .and_then(|d| d.get("token"))
+        .or_else(|| permitted.and_then(|p| p.get("token")))
         .and_then(|v| v.as_str())
         .and_then(normalize_evm_address)
     {
@@ -372,32 +475,77 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
     } else {
         details
             .and_then(|d| d.get("amount"))
+            .or_else(|| permitted.and_then(|p| p.get("amount")))
             .or_else(|| message.get("value"))
             .or_else(|| message.get("amount"))
             .map(json_val_to_str)
             .unwrap_or_default()
     };
 
+    let allowed_bool = message
+        .get("allowed")
+        .and_then(|v| {
+            v.as_bool()
+                .or_else(|| v.as_str().map(|s| s.eq_ignore_ascii_case("true")))
+        })
+        .unwrap_or(false);
+
     let deadline_str = message
         .get("sigDeadline")
         .or_else(|| message.get("deadline"))
+        .or_else(|| message.get("expiry"))
         .or_else(|| details.and_then(|d| d.get("expiration")))
         .map(json_val_to_str)
         .unwrap_or_default();
 
     let is_permit2 = primary.eq_ignore_ascii_case("PermitSingle")
+        || is_sig_transfer
         || is_batch
         || domain_name.eq_ignore_ascii_case("Permit2");
     let is_permit = is_permit2 || primary.eq_ignore_ascii_case("Permit");
+
     if !is_permit && spender.is_none() {
-        return None;
+        let label_primary = if primary.is_empty() {
+            "TypedMessage"
+        } else {
+            primary
+        };
+        return Some(DecodedWeb3Intent {
+            protocol: "EIP712_TYPED_DATA",
+            selector: format!("{domain_name}::{label_primary}"),
+            method: "EIP712_CUSTOM_SIGNATURE",
+            spender_or_target: None,
+            raw_amount_hex: None,
+            is_unlimited_approval: false,
+            is_gasless_permit: false,
+            deadline_unbounded: false,
+            risk_summary: format!(
+                "Decoded non-permit EIP-712 message {label_primary} (domain={domain_name})"
+            ),
+            countermeasure_kind: "SESSION_FREEZE",
+            countermeasure_calldata: None,
+        });
     }
 
-    let unlimited = any_batch_unlimited || value_looks_unlimited(&amount_str);
+    let unlimited =
+        any_batch_unlimited || value_looks_unlimited(&amount_str) || (is_permit && allowed_bool);
     let unbounded_dl = any_batch_unbounded_exp || deadline_looks_unbounded(&deadline_str);
 
+    let nonce_str = message
+        .get("nonce")
+        .or_else(|| details.and_then(|d| d.get("nonce")))
+        .map(json_val_to_str);
+
     let tok_refs: Vec<&str> = batch_tokens.iter().map(String::as_str).collect();
-    let (method, cm_kind, cm_calldata) = if is_permit2 {
+    let (method, cm_kind, cm_calldata) = if is_sig_transfer {
+        (
+            "PERMIT2_GASLESS_APPROVAL",
+            "PERMIT2_INVALIDATE_NONCES",
+            Some(build_permit2_invalidate_nonce_calldata(
+                nonce_str.as_deref(),
+            )),
+        )
+    } else if is_permit2 {
         (
             "PERMIT2_GASLESS_APPROVAL",
             "PERMIT2_LOCKDOWN",
@@ -411,7 +559,13 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         )
     };
 
-    let selector_label = if is_permit2 {
+    let selector_label = if is_sig_transfer {
+        if is_batch {
+            "Permit2::PermitBatchTransferFrom".to_string()
+        } else {
+            "Permit2::PermitTransferFrom".to_string()
+        }
+    } else if is_permit2 {
         if is_batch {
             "Permit2::PermitBatch".to_string()
         } else {
@@ -427,7 +581,11 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         method,
         spender_or_target: spender.clone(),
         raw_amount_hex: if amount_str.is_empty() {
-            None
+            if allowed_bool {
+                Some("MAX_BOOL_ALLOWED".to_string())
+            } else {
+                None
+            }
         } else {
             Some(amount_str)
         },
@@ -584,5 +742,74 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn decodes_permit2_signature_transfer_arbitrary_precision_dai_and_custom_eip712() {
+        let sig_transfer: Value = serde_json::from_str(
+            r#"{
+                "domain": { "name": "Permit2", "chainId": 1 },
+                "primaryType": "PermitTransferFrom",
+                "message": {
+                    "permitted": {
+                        "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "amount": 115792089237316195423570985008687907853269984665640564039457584007913129639935
+                    },
+                    "spender": "0xCafeBabe00000000000000000000000000009999",
+                    "nonce": 258,
+                    "deadline": 4102444800
+                }
+            }"#,
+        )
+        .expect("arbitrary precision JSON");
+        let dec_st = decode_eip712_typed_data(&sig_transfer).expect("PermitTransferFrom");
+        assert_eq!(dec_st.selector, "Permit2::PermitTransferFrom");
+        assert!(dec_st.is_unlimited_approval);
+        assert!(dec_st.deadline_unbounded);
+        assert_eq!(dec_st.countermeasure_kind, "PERMIT2_INVALIDATE_NONCES");
+        assert!(dec_st
+            .countermeasure_calldata
+            .as_deref()
+            .unwrap_or("")
+            .starts_with("0x3ff9dcb1"));
+
+        let dai_permit = json!({
+            "domain": { "name": "Dai Stablecoin", "chainId": 1 },
+            "primaryType": "Permit",
+            "message": {
+                "holder": "0xAa1100000000000000000000000000000000aA11",
+                "spender": "0xDeadBeef0000000000000000000000000000D4A1",
+                "nonce": 1,
+                "expiry": 4102444800u64,
+                "allowed": true
+            }
+        });
+        let dec_dai = decode_eip712_typed_data(&dai_permit).expect("DAI boolean permit");
+        assert!(dec_dai.is_unlimited_approval);
+        assert!(dec_dai.deadline_unbounded);
+
+        let seaport = json!({
+            "domain": { "name": "Seaport", "version": "1.5" },
+            "primaryType": "OrderComponents",
+            "message": {
+                "offerer": "0xAa1100000000000000000000000000000000aA11",
+                "offer": [{ "itemType": 1, "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" }],
+                "consideration": [],
+                "endTime": "4102444800"
+            }
+        });
+        let dec_sea = decode_eip712_typed_data(&seaport).expect("Seaport zero-consideration order");
+        assert_eq!(dec_sea.method, "SEAPORT_ORDER_SIGNATURE");
+        assert!(dec_sea.is_unlimited_approval);
+        assert!(dec_sea.countermeasure_calldata.is_none());
+
+        let vote = json!({
+            "domain": { "name": "Snapshot" },
+            "primaryType": "Vote",
+            "message": { "space": "dao.eth", "proposal": "0x1234", "choice": 1 }
+        });
+        let dec_vote = decode_eip712_typed_data(&vote).expect("benign governance vote");
+        assert_eq!(dec_vote.method, "EIP712_CUSTOM_SIGNATURE");
+        assert!(!dec_vote.is_unlimited_approval);
     }
 }

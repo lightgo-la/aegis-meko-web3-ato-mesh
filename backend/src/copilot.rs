@@ -117,6 +117,11 @@ fn build_deterministic_fallback(
 ) -> String {
     let caught_w = with_run.map(|r| r.caught_before_takeover).unwrap_or(12);
     let total_atk = with_run.map(|r| r.total_attacks).unwrap_or(12);
+    let catch_pct = if total_atk > 0 {
+        (caught_w as f64 / total_atk as f64) * 100.0
+    } else {
+        0.0
+    };
     let steps_w = with_run.map(|r| r.avg_steps_early).unwrap_or(2.92);
     let fp_w = with_run.map(|r| r.false_positives).unwrap_or(0);
     let caught_wo = without_run.map(|r| r.caught_before_takeover).unwrap_or(0);
@@ -131,7 +136,7 @@ fn build_deterministic_fallback(
         lines.push(format!("- **Decision Rationale**: {}", dec.reason));
     }
     lines.push(format!(
-        "- **Meko Benchmark Impact**: Isolated baseline caught **{caught_wo}/{total_atk}** before drain vs. **{caught_w}/{total_atk} (100%)** with Meko (**{steps_w:.2} steps early**, **{fp_w} false positives**, **${total_saved_usd:.0}** saved)."
+        "- **Meko Benchmark Impact**: Isolated baseline caught **{caught_wo}/{total_atk}** before drain vs. **{caught_w}/{total_atk} ({catch_pct:.0}%)** with Meko (**{steps_w:.2} steps early**, **{fp_w} false positives**, **${total_saved_usd:.0}** saved)."
     ));
     lines.push(format!(
         "- **Meko Dual-Datapack Evidence**: Grounded with **{}** retrieved memory & playbook items.",
@@ -140,8 +145,30 @@ fn build_deterministic_fallback(
     lines.join("\n")
 }
 
+async fn ensure_copilot_pattern_conv(state: &AppState) -> Option<String> {
+    if let Some(ref existing) = *state.copilot_pat_conv.read().await {
+        return Some(existing.clone());
+    }
+    let created = state
+        .meko
+        .create_conversation(
+            &state.meko.pattern_datapack_id,
+            "analyst_copilot_agent",
+            "AEGIS Copilot KB Search",
+        )
+        .await
+        .ok()?;
+    let mut guard = state.copilot_pat_conv.write().await;
+    if let Some(ref race_existing) = *guard {
+        return Some(race_existing.clone());
+    }
+    *guard = Some(created.clone());
+    Some(created)
+}
+
 pub async fn assistant_chat(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<AssistantChatRequest>,
 ) -> impl IntoResponse {
     let t0 = Instant::now();
@@ -153,41 +180,56 @@ pub async fn assistant_chat(
         )
             .into_response();
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
+    let is_admin = require_admin_auth(&state.admin_api_key, &headers).is_none();
+    let limiter = if is_admin {
+        &state.admin_rate_limiter
+    } else {
+        &state.rate_limiter
+    };
+    if let Some(resp) = check_expensive_rate_limit(limiter, 60) {
         return resp;
     }
 
     let (msg_case, msg_user, msg_dec, msg_handle) = extract_entities_from_text(&user_msg);
+    let has_explicit_msg_entity =
+        msg_case.is_some() || msg_user.is_some() || msg_dec.is_some() || msg_handle.is_some();
+    let explicit_msg_dec = msg_dec.is_some();
 
-    let target_case = msg_case.or_else(|| {
+    let target_case = if has_explicit_msg_entity {
+        msg_case
+    } else {
         req.focus_case_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_ascii_uppercase())
-    });
-    let mut target_user = msg_user.or_else(|| {
+    };
+    let mut target_user = if has_explicit_msg_entity {
+        msg_user
+    } else {
         req.focus_user_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_ascii_lowercase())
-    });
-    let mut target_dec_id = msg_dec.or_else(|| {
+    };
+    let mut target_dec_id = if has_explicit_msg_entity {
+        msg_dec
+    } else {
         req.focus_decision_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
-    });
+    };
 
-    let (with_res, without_res, status_counts_res, at_risk_res) = tokio::join!(
+    let (with_res, without_res, status_counts_res) = tokio::join!(
         sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
         )
         .fetch_optional(&state.db),
         sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
         )
         .fetch_optional(&state.db),
         sqlx::query_as::<_, (i64, i64)>(
@@ -197,16 +239,34 @@ pub async fn assistant_chat(
             FROM users",
         )
         .fetch_one(&state.db),
-        sqlx::query_scalar::<_, f64>(
-            "SELECT COALESCE(SUM(tx_amount_usd), 0.0) FROM events WHERE is_attack_ground_truth = TRUE AND attack_step_index = attack_total_steps",
-        )
-        .fetch_one(&state.db)
     );
 
     let latest_with = with_res.ok().flatten();
     let latest_without = without_res.ok().flatten();
     let (blocked_users_count, step_up_users_count) = status_counts_res.unwrap_or((0, 0));
-    let total_at_risk_usd = at_risk_res.unwrap_or(0.0);
+    let total_protected_usd = if let Some(ref wr) = latest_with {
+        sqlx::query_scalar::<_, f64>(
+            "SELECT COALESCE(SUM(e.tx_amount_usd), 0.0)
+             FROM events e
+             WHERE e.is_attack_ground_truth = TRUE
+               AND e.attack_step_index = e.attack_total_steps
+               AND EXISTS (
+                   SELECT 1
+                   FROM agent_decisions d
+                   JOIN events e2 ON e2.event_id = d.event_id
+                   WHERE d.run_id = $1
+                     AND e2.attack_case_id = e.attack_case_id
+                     AND d.decision = 'BLOCK'
+                     AND e2.attack_step_index < e2.attack_total_steps
+               )",
+        )
+        .bind(&wr.run_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0.0)
+    } else {
+        0.0
+    };
 
     if target_user.is_none() {
         if let Some(ref h) = msg_handle {
@@ -231,45 +291,51 @@ pub async fn assistant_chat(
         .fetch_optional(&state.db)
         .await
         {
-            target_user = Some(uid);
-            if let Some(ref wr) = latest_with {
-                if let Ok(Some(did)) = sqlx::query_scalar::<_, String>(
-                    "SELECT decision_id FROM agent_decisions WHERE run_id = $1 AND user_id = $2 AND decision = 'BLOCK' AND reason NOT LIKE 'Account locked%' ORDER BY seq_no ASC LIMIT 1",
-                )
-                .bind(&wr.run_id)
-                .bind(target_user.as_deref().unwrap_or(""))
-                .fetch_optional(&state.db)
-                .await
-                {
-                    target_dec_id = Some(did);
+            if target_user.is_none() {
+                target_user = Some(uid);
+            }
+            if !explicit_msg_dec {
+                if let Some(ref wr) = latest_with {
+                    if let Ok(Some(did)) = sqlx::query_scalar::<_, String>(
+                        "SELECT decision_id FROM agent_decisions WHERE run_id = $1 AND user_id = $2 AND decision = 'BLOCK' AND reason NOT LIKE 'Account locked%' ORDER BY seq_no ASC LIMIT 1",
+                    )
+                    .bind(&wr.run_id)
+                    .bind(target_user.as_deref().unwrap_or(""))
+                    .fetch_optional(&state.db)
+                    .await
+                    {
+                        target_dec_id = Some(did);
+                    }
                 }
             }
         }
     }
 
-    if let (Some(ref uid), Some(ref wr)) = (&target_user, &latest_with) {
-        let should_lookup = target_dec_id.is_none()
-            || sqlx::query_scalar::<_, String>(
-                "SELECT user_id FROM agent_decisions WHERE decision_id = $1",
-            )
-            .bind(target_dec_id.as_deref().unwrap_or(""))
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten()
-            .as_deref()
-                != Some(uid.as_str());
+    if !explicit_msg_dec {
+        if let (Some(ref uid), Some(ref wr)) = (&target_user, &latest_with) {
+            let should_lookup = target_dec_id.is_none()
+                || sqlx::query_scalar::<_, String>(
+                    "SELECT user_id FROM agent_decisions WHERE decision_id = $1",
+                )
+                .bind(target_dec_id.as_deref().unwrap_or(""))
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten()
+                .as_deref()
+                    != Some(uid.as_str());
 
-        if should_lookup {
-            if let Ok(Some(did)) = sqlx::query_scalar::<_, String>(
-                "SELECT decision_id FROM agent_decisions WHERE run_id = $1 AND user_id = $2 AND reason NOT LIKE 'Account locked%' ORDER BY CASE WHEN decision = 'BLOCK' THEN 0 WHEN decision = 'STEP_UP' THEN 1 ELSE 2 END, risk_score DESC, seq_no ASC LIMIT 1",
-            )
-            .bind(&wr.run_id)
-            .bind(uid)
-            .fetch_optional(&state.db)
-            .await
-            {
-                target_dec_id = Some(did);
+            if should_lookup {
+                if let Ok(Some(did)) = sqlx::query_scalar::<_, String>(
+                    "SELECT decision_id FROM agent_decisions WHERE run_id = $1 AND user_id = $2 AND reason NOT LIKE 'Account locked%' ORDER BY CASE WHEN decision = 'BLOCK' THEN 0 WHEN decision = 'STEP_UP' THEN 1 ELSE 2 END, risk_score DESC, seq_no ASC LIMIT 1",
+                )
+                .bind(&wr.run_id)
+                .bind(uid)
+                .fetch_optional(&state.db)
+                .await
+                {
+                    target_dec_id = Some(did);
+                }
             }
         }
     }
@@ -348,17 +414,7 @@ pub async fn assistant_chat(
                     .ok(),
             }
         },
-        async {
-            state
-                .meko
-                .create_conversation(
-                    &state.meko.pattern_datapack_id,
-                    "analyst_copilot_agent",
-                    "AEGIS Copilot KB Search",
-                )
-                .await
-                .ok()
-        }
+        ensure_copilot_pattern_conv(&state)
     );
 
     if resolved_case_id.is_none() {
@@ -496,7 +552,7 @@ pub async fn assistant_chat(
         "avg_steps_early": latest_with.as_ref().map(|r| r.avg_steps_early),
         "false_positives": latest_with.as_ref().map(|r| r.false_positives),
         "signals_saved_to_meko": latest_with.as_ref().map(|r| r.signals_saved_to_meko),
-        "total_protected_usd": total_at_risk_usd,
+        "total_protected_usd": total_protected_usd,
         "postgres_blocked_accounts": blocked_users_count,
         "postgres_step_up_accounts": step_up_users_count,
         "focused_case_id": resolved_case_id,
@@ -559,11 +615,23 @@ RULES:\n\
     );
 
     let history = req.history.unwrap_or_default();
+    let allowed_provider = if is_admin {
+        req.provider.as_deref()
+    } else {
+        None
+    };
+    let allowed_model = if is_admin {
+        req.model
+            .as_deref()
+            .and_then(|m| crate::llm::validate_model_id(m).ok())
+    } else {
+        None
+    };
     let llm_target = state
         .llm
         .read()
         .await
-        .resolve_target(req.provider.as_deref(), req.model.as_deref());
+        .resolve_target(allowed_provider, allowed_model.as_deref());
     let llm_msgs = build_alternating_messages(&history, &grounded_prompt);
     let (answer, in_tok, out_tok, provider_used, model_used) = match generate_completion_for_target(
         &state.http,
@@ -584,7 +652,7 @@ RULES:\n\
                     focused_dec.as_ref(),
                     latest_with.as_ref(),
                     latest_without.as_ref(),
-                    total_at_risk_usd,
+                    total_protected_usd,
                     &sources,
                 ),
                 210,
@@ -639,7 +707,7 @@ RULES:\n\
         postgres_facts,
         provider: provider_used,
         model: model_used,
-        tokens_used: in_tok + out_tok,
+        tokens_used: in_tok.saturating_add(out_tok),
         latency_ms: t0.elapsed().as_millis().max(1) as i32,
         suggested_followups,
     })
@@ -662,7 +730,7 @@ pub async fn assistant_memorize(
         )
             .into_response();
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, 60) {
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, 60) {
         return resp;
     }
 

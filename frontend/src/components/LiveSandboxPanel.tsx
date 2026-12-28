@@ -195,7 +195,19 @@ export function LiveSandboxPanel({
   const [txAmountUsd, setTxAmountUsd] = useState("18500");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [passkeyVerified, setPasskeyVerified] = useState(false);
+  const [supportAction, setSupportAction] = useState("DISABLE_2FA");
+  const [supportTicketText, setSupportTicketText] = useState(
+    "Urgent emergency: lost phone, please disable 2FA and bypass whitelist cooldown immediately."
+  );
   const [expandedSiems, setExpandedSiems] = useState<Record<string, boolean>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lastRpcResult, setLastRpcResult] = useState<{
     method: string;
@@ -234,6 +246,7 @@ export function LiveSandboxPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Live evaluation failed");
+      if (!mountedRef.current) return data.evaluation as LiveSandboxEvent;
       const ev: LiveSandboxEvent = data.evaluation;
       onStatus(
         `${label || ev.agent_name}: ${ev.handle} scored ${ev.risk_score}/100 (${ev.decision})${
@@ -290,18 +303,23 @@ export function LiveSandboxPanel({
         setAutoDemoStep(0);
         await resetSandboxState();
         for (let i = 0; i < GUIDED_SCENARIOS.length; i++) {
+          if (!mountedRef.current) return;
           const scenario = GUIDED_SCENARIOS[i];
           setAutoDemoStep(i + 1);
           await evaluateSingle(scenario.payload, scenario.label);
-          if (i < GUIDED_SCENARIOS.length - 1) {
+          if (i < GUIDED_SCENARIOS.length - 1 && mountedRef.current) {
             await new Promise((resolve) => setTimeout(resolve, 260));
           }
         }
-        onStatus(
-          "Full 4-step cross-account demo finished: Victim A STEP_UP -> Auto-Promote BLOCK -> Victim B Step-1 Immunity -> Passkey ALLOW."
-        );
+        if (mountedRef.current) {
+          onStatus(
+            "Full 4-step cross-account demo finished: Victim A STEP_UP -> Auto-Promote BLOCK -> Victim B Step-1 Immunity -> Passkey ALLOW."
+          );
+        }
       } finally {
-        setAutoDemoStep(null);
+        if (mountedRef.current) {
+          setAutoDemoStep(null);
+        }
       }
     });
   }, [evaluateSingle, onStatus, resetSandboxState, runWithLock]);
@@ -315,13 +333,15 @@ export function LiveSandboxPanel({
 
   const handleStepUpResolve = (acct: LiveSandboxAccount, verified: boolean) =>
     runWithLock("Step-up error", async () => {
+      const latestForAcct = events.find((e) => e.user_id === acct.user_id);
       const res = await apiFetch(apiBase, "/api/live/stepup-resolve", {
         method: "POST",
         headers: adminMutationHeaders(),
         body: JSON.stringify({
           user_id: acct.user_id,
           verified,
-          device_hash: acct.baseline_device_hash,
+          device_hash: latestForAcct?.device_hash || acct.baseline_device_hash,
+          ip_address: latestForAcct?.ip_address,
         }),
       });
       const data = await res.json();
@@ -683,33 +703,76 @@ export function LiveSandboxPanel({
               <option value="transaction">transaction (On-Chain Tx Agent)</option>
             </select>
           </div>
-          <div>
-            <label htmlFor="sb-action" className="mb-1 block text-[11px] font-semibold text-slate-600">
-              Contract Action
-            </label>
-            <select
-              id="sb-action"
-              value={contractAction}
-              onChange={(e) => setContractAction(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800"
-            >
-              <option value="ERC20_APPROVE_MAX_UINT256">ERC20_APPROVE_MAX_UINT256</option>
-              <option value="BRIDGE_EXIT_TRANSFER">BRIDGE_EXIT_TRANSFER</option>
-              <option value="ERC20_TRANSFER">ERC20_TRANSFER</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="sb-usd" className="mb-1 block text-[11px] font-semibold text-slate-600">
-              Tx Amount (USD)
-            </label>
-            <input
-              id="sb-usd"
-              type="number"
-              value={txAmountUsd}
-              onChange={(e) => setTxAmountUsd(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-2.5 py-2 font-mono text-xs text-slate-800"
-            />
-          </div>
+          {channel === "support" ? (
+            <>
+              <div>
+                <label
+                  htmlFor="sb-support-action"
+                  className="mb-1 block text-[11px] font-semibold text-slate-600"
+                >
+                  Support Action
+                </label>
+                <select
+                  id="sb-support-action"
+                  value={supportAction}
+                  onChange={(e) => setSupportAction(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800"
+                >
+                  <option value="DISABLE_2FA">DISABLE_2FA</option>
+                  <option value="BYPASS_WHITELIST_COOLDOWN">
+                    BYPASS_WHITELIST_COOLDOWN
+                  </option>
+                  <option value="RESET_MFA_TOKEN">RESET_MFA_TOKEN</option>
+                  <option value="FEE_INQUIRY">FEE_INQUIRY (Benign)</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="sb-ticket-txt"
+                  className="mb-1 block text-[11px] font-semibold text-slate-600"
+                >
+                  Support Ticket Transcript
+                </label>
+                <input
+                  id="sb-ticket-txt"
+                  type="text"
+                  value={supportTicketText}
+                  onChange={(e) => setSupportTicketText(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="sb-action" className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Contract Action
+                </label>
+                <select
+                  id="sb-action"
+                  value={contractAction}
+                  onChange={(e) => setContractAction(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800"
+                >
+                  <option value="ERC20_APPROVE_MAX_UINT256">ERC20_APPROVE_MAX_UINT256</option>
+                  <option value="BRIDGE_EXIT_TRANSFER">BRIDGE_EXIT_TRANSFER</option>
+                  <option value="ERC20_TRANSFER">ERC20_TRANSFER</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="sb-usd" className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Tx Amount (USD)
+                </label>
+                <input
+                  id="sb-usd"
+                  type="number"
+                  value={txAmountUsd}
+                  onChange={(e) => setTxAmountUsd(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-2 font-mono text-xs text-slate-800"
+                />
+              </div>
+            </>
+          )}
           <div className="sm:col-span-2">
             <label htmlFor="sb-dest" className="mb-1 block text-[11px] font-semibold text-slate-600">
               Spender / Destination EVM Address
@@ -812,8 +875,10 @@ export function LiveSandboxPanel({
                 device_hash: deviceHash,
                 wallet_extension: walletExt,
                 destination_address: destAddr,
-                contract_action: contractAction,
-                tx_amount_usd: Number(txAmountUsd) || 0,
+                contract_action: channel === "transaction" ? contractAction : undefined,
+                tx_amount_usd: channel === "transaction" ? Number(txAmountUsd) || 0 : undefined,
+                support_action: channel === "support" ? supportAction : undefined,
+                support_ticket_text: channel === "support" ? supportTicketText : undefined,
                 failed_attempts: failedAttempts,
                 passkey_verified: passkeyVerified,
                 scenario_tag: "live_custom",

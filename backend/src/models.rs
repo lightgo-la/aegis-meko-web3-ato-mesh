@@ -153,18 +153,10 @@ pub struct Web3RpcFirewallContext {
     pub user_agent: Option<String>,
     pub wallet_extension: Option<String>,
     pub crx_sha256: Option<String>,
+    #[serde(default)]
+    pub permissions: Option<Vec<String>>,
     pub tx_amount_usd: Option<f64>,
     pub passkey_verified: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Web3RpcInterceptRequest {
-    pub jsonrpc: Option<String>,
-    pub id: Option<Value>,
-    pub method: String,
-    pub params: Option<Vec<Value>>,
-    pub context: Option<Web3RpcFirewallContext>,
-    pub dry_run: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -172,6 +164,8 @@ pub struct LiveStepUpResolveRequest {
     pub user_id: String,
     pub verified: bool,
     pub device_hash: Option<String>,
+    #[serde(default)]
+    pub ip_address: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

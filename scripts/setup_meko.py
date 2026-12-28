@@ -19,7 +19,10 @@ def load_env(env_path: pathlib.Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        clean_v = v.strip()
+        if len(clean_v) >= 2 and clean_v[0] == clean_v[-1] and clean_v[0] in ("'", '"'):
+            clean_v = clean_v[1:-1]
+        os.environ.setdefault(k.strip(), clean_v)
 
 
 def mcp_call(mcp_url: str, token: str, tool_name: str, arguments: dict, req_id: int = 1) -> dict:
@@ -34,14 +37,40 @@ def mcp_call(mcp_url: str, token: str, tool_name: str, arguments: dict, req_id: 
     req.add_header("Accept", "application/json, text/event-stream")
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=30) as resp:
+        content_type = (resp.headers.get("Content-Type") or "").lower()
         raw = resp.read().decode("utf-8", "replace")
-    for line in raw.splitlines():
-        if line.startswith("data: "):
-            parsed = json.loads(line[6:])
-            if "error" in parsed:
-                raise RuntimeError(f"MCP error in {tool_name}: {parsed['error']}")
-            return parsed.get("result", {})
-    raise RuntimeError(f"Unexpected MCP response for {tool_name}: {raw[:400]}")
+
+    sse_frames: list[str] = []
+    if "text/event-stream" in content_type or raw.lstrip().startswith(("event:", "data:")):
+        cur_data: list[str] = []
+        for line in raw.splitlines():
+            clean_line = line.rstrip("\r")
+            if not clean_line.strip():
+                if cur_data:
+                    sse_frames.append("\n".join(cur_data))
+                    cur_data.clear()
+                continue
+            if clean_line.startswith("data:"):
+                part = clean_line[5:]
+                if part.startswith(" "):
+                    part = part[1:]
+                if part:
+                    cur_data.append(part)
+        if cur_data:
+            sse_frames.append("\n".join(cur_data))
+
+    if sse_frames:
+        chosen = next(
+            (f for f in reversed(sse_frames) if '"result"' in f or '"error"' in f),
+            sse_frames[-1],
+        )
+        parsed = json.loads(chosen)
+    else:
+        parsed = json.loads(raw)
+
+    if "error" in parsed:
+        raise RuntimeError(f"MCP error in {tool_name}: {parsed['error']}")
+    return parsed.get("result", {})
 
 
 def parse_tool_text(result: dict) -> dict | str:
@@ -213,7 +242,23 @@ def main() -> None:
         },
     ]
 
-    existing_str = json.dumps(existing_mem)
+    existing_shared = parse_tool_text(
+        mcp_call(
+            mcp_url,
+            token,
+            "context_search",
+            {
+                "query": "CONFIRMED ATTACKER PATTERN PAT-DRAINER-01 PAT-RING-02",
+                "conversation_id": conv_id,
+                "datapack_id": pattern_dp,
+                "agent_id": "threat_intel_agent",
+                "limit": 10,
+            },
+            req_id=6,
+        )
+    )
+
+    existing_str = json.dumps(existing_mem) + " " + json.dumps(existing_shared)
     mem_ids: list[str] = []
     for idx, pat in enumerate(historical_patterns, start=1):
         if pat["id"] in existing_str:

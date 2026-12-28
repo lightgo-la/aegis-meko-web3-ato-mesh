@@ -41,7 +41,8 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
     lines = [
         "BEGIN;",
         "ALTER TABLE agent_decisions ADD COLUMN IF NOT EXISTS postgres_context JSONB NOT NULL DEFAULT '{}'::jsonb;",
-        "TRUNCATE TABLE agent_decisions, benchmark_runs, events, users RESTART IDENTITY CASCADE;",
+        "TRUNCATE TABLE live_sandbox_events, agent_decisions, benchmark_runs, events, users RESTART IDENTITY CASCADE;",
+        "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW();",
     ]
 
     if users:
@@ -94,7 +95,8 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
 
 
 def seed_local_docker(sql_path: pathlib.Path) -> subprocess.CompletedProcess[str]:
-    sql_text = sql_path.read_text(encoding="utf-8")
+    schema_text = SCHEMA_PATH.read_text(encoding="utf-8")
+    sql_text = f"{schema_text}\n{sql_path.read_text(encoding='utf-8')}"
     docker_cmd = [
         "docker",
         "exec",
@@ -110,7 +112,7 @@ def seed_local_docker(sql_path: pathlib.Path) -> subprocess.CompletedProcess[str
     ]
     if shutil.which("docker"):
         probe = subprocess.run(
-            ["docker", "ps", "-q", "-f", "name=hello-meko-pg"],
+            ["docker", "ps", "-q", "-f", "name=^hello-meko-pg$"],
             capture_output=True,
             text=True,
         )
@@ -123,13 +125,18 @@ def seed_local_docker(sql_path: pathlib.Path) -> subprocess.CompletedProcess[str
                 check=True,
             )
 
-    wsl_cmd = ["wsl", "-d", "Ubuntu", "--", *docker_cmd]
-    return subprocess.run(
-        wsl_cmd,
-        input=sql_text,
-        capture_output=True,
-        text=True,
-        check=True,
+    if os.name == "nt" and shutil.which("wsl"):
+        wsl_cmd = ["wsl", "-d", "Ubuntu", "--", *docker_cmd]
+        return subprocess.run(
+            wsl_cmd,
+            input=sql_text,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    raise RuntimeError(
+        "Local Docker container 'hello-meko-pg' is not running. Start it with 'docker compose up -d' or pass --database-url."
     )
 
 

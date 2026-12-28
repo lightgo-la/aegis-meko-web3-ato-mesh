@@ -9,7 +9,7 @@ mod models;
 mod routes;
 mod web3;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
@@ -27,16 +27,23 @@ use crate::meko::MekoClient;
 use crate::routes::{build_router, AppState};
 
 fn build_cors_layer(allowed_origins: &str) -> CorsLayer {
-    let origins: Vec<HeaderValue> = allowed_origins
+    let trimmed_cfg = allowed_origins.trim();
+    if trimmed_cfg.is_empty() {
+        tracing::info!("CORS configured in permissive mode (set ALLOWED_ORIGINS in production).");
+        return CorsLayer::permissive();
+    }
+
+    let origins: Vec<HeaderValue> = trimmed_cfg
         .split(',')
-        .map(str::trim)
+        .map(|s| s.trim().trim_end_matches('/'))
         .filter(|s| !s.is_empty())
         .filter_map(|s| HeaderValue::from_str(s).ok())
         .collect();
 
     if origins.is_empty() {
-        tracing::info!("CORS configured in permissive mode (set ALLOWED_ORIGINS in production).");
-        return CorsLayer::permissive();
+        tracing::error!("ALLOWED_ORIGINS contained no valid HeaderValue entries; failing closed on CORS.");
+        return CorsLayer::new()
+            .allow_methods([Method::GET, Method::POST, Method::OPTIONS]);
     }
 
     tracing::info!("CORS restricted to {} allowed origin(s).", origins.len());
@@ -68,6 +75,7 @@ async fn main() -> anyhow::Result<()> {
     bootstrap::ensure_schema_ready(&db).await?;
 
     let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .connect_timeout(Duration::from_secs(8))
         .pool_idle_timeout(Duration::from_secs(90))
@@ -86,14 +94,19 @@ async fn main() -> anyhow::Result<()> {
         allow_local_llm_endpoints: cfg.allow_local_llm_endpoints,
         benchmark_lock: Arc::new(Mutex::new(())),
         rate_limiter: StdMutex::new(VecDeque::new()),
+        admin_rate_limiter: StdMutex::new(VecDeque::new()),
         overview_meko_cache: RwLock::new(None),
+        deep_health_cache: RwLock::new(None),
+        trace_meko_cache: RwLock::new(HashMap::new()),
         telemetry_cache: RwLock::new(None),
         telemetry_convs: RwLock::new(None),
+        copilot_pat_conv: RwLock::new(None),
         sandbox_run_id: RwLock::new(format!(
             "sandbox_live_{}",
             &Uuid::new_v4().simple().to_string()[..8]
         )),
         sandbox_convs: RwLock::new(None),
+        sandbox_write_through: RwLock::new((Vec::new(), Vec::new())),
     });
 
     if state.admin_api_key.is_empty() {

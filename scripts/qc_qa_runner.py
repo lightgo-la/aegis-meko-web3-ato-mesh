@@ -4,6 +4,7 @@ Does NOT invoke paid external LLM/Meko benchmark POST endpoints in a loop; tests
 """
 import concurrent.futures
 import json
+import os
 import random
 import time
 import urllib.error
@@ -23,6 +24,9 @@ def http_request_bytes(
 ) -> tuple[int, bytes, dict]:
     raw_payload = None
     req_headers = {}
+    admin_key = os.environ.get("ADMIN_API_KEY", "").strip()
+    if admin_key:
+        req_headers["X-Admin-Key"] = admin_key
     if json_body is not None:
         raw_payload = json.dumps(json_body).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
@@ -32,6 +36,8 @@ def http_request_bytes(
             return r.status, r.read(), {k.lower(): v for k, v in r.headers.items()}
     except urllib.error.HTTPError as e:
         return e.code, e.read(), {k.lower(): v for k, v in e.headers.items()}
+    except Exception as exc:
+        return 599, str(exc).encode("utf-8"), {}
 
 
 def http_get_bytes(url: str, timeout: float = 8.0) -> tuple[int, bytes, dict]:

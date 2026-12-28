@@ -3,6 +3,7 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -18,9 +19,9 @@ use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
 
 use crate::agents::{
-    build_erc20_revoke_calldata, build_siem_alert_payload, evaluate_live_sandbox_event,
-    evaluate_rpc_preflight_dry_run, evaluate_with_meko, evaluate_without_meko,
-    extract_event_web3_intent, extract_safe_ip_subnet, init_agent_conversations,
+    build_siem_alert_payload, evaluate_live_sandbox_event, evaluate_rpc_preflight_dry_run,
+    evaluate_with_meko, evaluate_without_meko, extract_event_web3_intent, extract_safe_ip_subnet,
+    init_agent_conversations, resolve_countermeasure_calldata, sanitize_signal_token,
     AgentConversations, MekoEvalEnv, SandboxEvalDeps,
 };
 use crate::copilot::{assistant_chat, assistant_memorize};
@@ -28,14 +29,15 @@ use crate::export::{
     render_export, AuditExportBundle, ExportFormat, ExportScope, ExportSummary,
 };
 use crate::llm::{
-    default_model_for, normalize_provider_id, ping_provider, validate_base_url_with_policy,
+    default_base_url_for, default_model_for, is_local_endpoint, normalize_provider_id,
+    ping_provider, same_origin_host, validate_base_url_with_policy, validate_model_id,
     ResolvedLlmTarget, RuntimeLlmState,
 };
 use crate::meko::{MekoClient, MemoryWriteRequest};
 use crate::models::{
     AgentDecision, AttackCaseComparison, BenchmarkRun, LiveEvaluateRequest, LiveGuardrailRequest,
     LiveSandboxAccount, LiveSandboxEvent, LiveStepUpResolveRequest, RunBenchmarkRequest,
-    SecurityEvent, UserProfile, Web3RpcInterceptRequest,
+    SecurityEvent, UserProfile, Web3RpcFirewallContext,
 };
 use crate::web3::{decode_eip712_typed_data, decode_evm_calldata, DecodedWeb3Intent};
 
@@ -71,6 +73,7 @@ const MAX_EXPENSIVE_RPM: usize = 60;
 
 pub type CachedMekoMetricPair = (Option<Value>, Option<Value>);
 pub type OverviewMekoCache = RwLock<Option<(Instant, CachedMekoMetricPair)>>;
+pub type SandboxWriteThroughCache = RwLock<(Vec<String>, Vec<(String, String)>)>;
 
 pub struct AppState {
     pub db: PgPool,
@@ -81,11 +84,16 @@ pub struct AppState {
     pub allow_local_llm_endpoints: bool,
     pub benchmark_lock: Arc<Mutex<()>>,
     pub rate_limiter: StdMutex<VecDeque<Instant>>,
+    pub admin_rate_limiter: StdMutex<VecDeque<Instant>>,
     pub overview_meko_cache: OverviewMekoCache,
+    pub deep_health_cache: OverviewMekoCache,
+    pub trace_meko_cache: RwLock<HashMap<String, Option<Value>>>,
     pub telemetry_cache: RwLock<Option<(Instant, Value)>>,
     pub telemetry_convs: RwLock<Option<(String, String)>>,
+    pub copilot_pat_conv: RwLock<Option<String>>,
     pub sandbox_run_id: RwLock<String>,
     pub sandbox_convs: RwLock<Option<AgentConversations>>,
+    pub sandbox_write_through: SandboxWriteThroughCache,
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -247,21 +255,42 @@ async fn health(
     };
 
     if q.deep.unwrap_or(false) {
-        let sig_path = format!(
-            "/api/v1/datapacks/{}/status",
-            state.meko.signal_datapack_id
-        );
-        let pat_path = format!(
-            "/api/v1/datapacks/{}/status",
-            state.meko.pattern_datapack_id
-        );
-        let (meko_sig, meko_pat) =
-            tokio::join!(state.meko.rest_get(&sig_path), state.meko.rest_get(&pat_path));
+        let pair = {
+            let cached = state.deep_health_cache.read().await;
+            if let Some((ts, ref p)) = *cached {
+                if ts.elapsed() < MEKO_CACHE_TTL {
+                    Some(p.clone())
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+        let (meko_sig, meko_pat) = if let Some(p) = pair {
+            p
+        } else {
+            let sig_path = format!(
+                "/api/v1/datapacks/{}/status",
+                state.meko.signal_datapack_id
+            );
+            let pat_path = format!(
+                "/api/v1/datapacks/{}/status",
+                state.meko.pattern_datapack_id
+            );
+            let (ms, mp) = tokio::join!(
+                state.meko.rest_get(&sig_path),
+                state.meko.rest_get(&pat_path)
+            );
+            let fetched = (ms.ok(), mp.ok());
+            *state.deep_health_cache.write().await = Some((Instant::now(), fetched.clone()));
+            fetched
+        };
         return Json(json!({
             "status": "ok",
             "postgres_events_count": events_count,
-            "meko_signal_datapack": meko_sig.ok(),
-            "meko_pattern_datapack": meko_pat.ok(),
+            "meko_signal_datapack": meko_sig,
+            "meko_pattern_datapack": meko_pat,
         }))
         .into_response();
     }
@@ -285,12 +314,12 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     .fetch_one(&state.db);
 
     let latest_with_fut = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+        "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
     )
     .fetch_optional(&state.db);
 
     let latest_without_fut = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
     )
     .fetch_optional(&state.db);
 
@@ -298,7 +327,7 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "SELECT COUNT(*)
          FROM agent_decisions d
          JOIN events e ON e.event_id = d.event_id
-         WHERE d.run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1)
+         WHERE d.run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1)
            AND e.is_attack_ground_truth = FALSE
            AND d.decision = 'STEP_UP'",
     )
@@ -372,6 +401,23 @@ async fn update_llm_config(
             .into_response();
     };
 
+    if let Some(ref raw_m) = req.model {
+        let trimmed_m = raw_m.trim();
+        if !trimmed_m.is_empty() && validate_model_id(trimmed_m).is_err() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Invalid model identifier format" })),
+            )
+                .into_response();
+        }
+    }
+
+    let supplied_new_key = req
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+
     let mut guard = state.llm.write().await;
 
     if let Some(ref raw_url) = req.base_url {
@@ -379,7 +425,31 @@ async fn update_llm_config(
         if !trimmed.is_empty() && provider_id != "heuristic" {
             match validate_base_url_with_policy(trimmed, state.allow_local_llm_endpoints) {
                 Ok(clean) => {
+                    if provider_id == "gemini"
+                        && !same_origin_host(&clean, default_base_url_for("gemini"))
+                    {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "error": "Custom base_url overrides are not allowed for Gemini" })),
+                        )
+                            .into_response();
+                    }
                     if let Some(entry) = guard.providers.get_mut(provider_id) {
+                        let host_changed = !same_origin_host(&clean, &entry.base_url);
+                        if host_changed && !entry.api_key.trim().is_empty() && supplied_new_key.is_none()
+                        {
+                            if provider_id == "opencode" && is_local_endpoint(&clean) {
+                                entry.api_key.clear();
+                            } else {
+                                return (
+                                    StatusCode::BAD_REQUEST,
+                                    Json(json!({
+                                        "error": "Provide an explicit api_key when changing base_url to a different host"
+                                    })),
+                                )
+                                    .into_response();
+                            }
+                        }
                         entry.base_url = clean;
                     }
                 }
@@ -394,11 +464,10 @@ async fn update_llm_config(
         }
     }
 
-    if let Some(ref raw_key) = req.api_key {
-        let trimmed = raw_key.trim();
-        if !trimmed.is_empty() && provider_id != "heuristic" {
+    if let Some(trimmed_key) = supplied_new_key {
+        if provider_id != "heuristic" {
             if let Some(entry) = guard.providers.get_mut(provider_id) {
-                entry.api_key = trimmed.to_string();
+                entry.api_key = trimmed_key.to_string();
             }
         }
     }
@@ -444,16 +513,57 @@ async fn test_llm_connection(
         return resp;
     }
     let req = body.map(|b| b.0).unwrap_or_default();
+    if let Some(ref raw_m) = req.model {
+        let trimmed_m = raw_m.trim();
+        if !trimmed_m.is_empty() && validate_model_id(trimmed_m).is_err() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "Invalid model identifier format" })),
+            )
+                .into_response();
+        }
+    }
     let guard = state.llm.read().await;
     let (provider, mut model, mut api_key, mut base_url) = guard
         .resolved_target(req.provider.as_deref(), req.model.as_deref());
     drop(guard);
 
+    let supplied_key = req
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+
     if let Some(ref raw_url) = req.base_url {
         let trimmed = raw_url.trim();
         if !trimmed.is_empty() && provider != "heuristic" {
             match validate_base_url_with_policy(trimmed, state.allow_local_llm_endpoints) {
-                Ok(clean) => base_url = clean,
+                Ok(clean) => {
+                    if provider == "gemini"
+                        && !same_origin_host(&clean, default_base_url_for("gemini"))
+                    {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": "Custom base_url overrides are not allowed for Gemini" })),
+                        )
+                            .into_response();
+                    }
+                    if !same_origin_host(&clean, &base_url) && supplied_key.is_none() {
+                        if provider == "opencode" && is_local_endpoint(&clean) {
+                            api_key.clear();
+                        } else if !api_key.trim().is_empty() {
+                            return (
+                                StatusCode::BAD_REQUEST,
+                                Json(json!({
+                                    "ok": false,
+                                    "error": "Provide an explicit api_key when testing a custom base_url host"
+                                })),
+                            )
+                                .into_response();
+                        }
+                    }
+                    base_url = clean;
+                }
                 Err(msg) => {
                     return (
                         StatusCode::BAD_REQUEST,
@@ -464,14 +574,11 @@ async fn test_llm_connection(
             }
         }
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
-    if let Some(ref raw_key) = req.api_key {
-        let trimmed = raw_key.trim();
-        if !trimmed.is_empty() {
-            api_key = trimmed.to_string();
-        }
+    if let Some(trimmed) = supplied_key {
+        api_key = trimmed.to_string();
     }
     if model.trim().is_empty() {
         model = default_model_for(&provider).to_string();
@@ -606,9 +713,13 @@ struct VerifySelfLearningRequest {
 
 async fn verify_meko_selflearning(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     body: Option<Json<VerifySelfLearningRequest>>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
     let sig_conv = match state
@@ -838,23 +949,15 @@ async fn execute_single_mode(
 ) -> anyhow::Result<BenchmarkRun> {
     let run_id = format!("run_{}_{}", mode, &Uuid::new_v4().simple().to_string()[..8]);
 
-    if mode == "with_meko" {
-        let _ = sqlx::query("UPDATE users SET account_status = 'NORMAL'")
-            .execute(&state.db)
-            .await;
-    }
+    let _ = sqlx::query("UPDATE users SET account_status = 'NORMAL'")
+        .execute(&state.db)
+        .await;
 
     let convs = if mode == "with_meko" {
         Some(init_agent_conversations(&state.meko, &run_id).await?)
     } else {
         None
     };
-
-    sqlx::query("INSERT INTO benchmark_runs (run_id, mode) VALUES ($1, $2)")
-        .bind(&run_id)
-        .bind(mode)
-        .execute(&state.db)
-        .await?;
 
     let mut blocked_cases: HashMap<&str, i32> = HashMap::new();
     let mut case_total_steps: HashMap<&str, i32> = HashMap::new();
@@ -894,12 +997,24 @@ async fn execute_single_mode(
     });
 
     for (idx, ev) in events.iter().enumerate() {
+        if let Some(tx) = progress_tx {
+            if tx.is_closed() {
+                anyhow::bail!("Benchmark stream cancelled by client disconnect");
+            }
+        }
         if idx % 500 == 0 {
             tracing::info!("Run {run_id} ({mode}): processed {idx}/{} events", events.len());
         }
-        let Some(user) = users_map.get(&ev.user_id) else {
+        let Some(raw_user) = users_map.get(&ev.user_id) else {
             continue;
         };
+        let mut clean_user = raw_user.clone();
+        clean_user.account_status = if blocked_users.contains(&ev.user_id) {
+            "BLOCKED".to_string()
+        } else {
+            "NORMAL".to_string()
+        };
+        let user = &clean_user;
 
         let eval = if let Some(ref env) = eval_env {
             evaluate_with_meko(
@@ -1011,7 +1126,32 @@ async fn execute_single_mode(
     };
     let missed = total_attacks - caught_early_count;
 
+    let clamped_total_tokens = total_tokens.clamp(0, i32::MAX as i64) as i32;
+
     let mut tx = state.db.begin().await?;
+    let run = sqlx::query_as::<_, BenchmarkRun>(
+        "INSERT INTO benchmark_runs (
+            run_id, mode, total_events, total_attacks, caught_before_takeover,
+            missed_takeovers, false_positives, benign_evaluated, avg_steps_early,
+            total_tokens, avg_latency_ms, signals_saved_to_meko
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        RETURNING *",
+    )
+    .bind(&run_id)
+    .bind(mode)
+    .bind(events.len() as i32)
+    .bind(total_attacks)
+    .bind(caught_early_count)
+    .bind(missed)
+    .bind(false_positive_users.len() as i32)
+    .bind(benign_count)
+    .bind(avg_steps_early)
+    .bind(clamped_total_tokens)
+    .bind(avg_latency)
+    .bind(signals_saved)
+    .fetch_one(&mut *tx)
+    .await?;
+
     for chunk in pending_rows.chunks(200) {
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO agent_decisions (
@@ -1044,35 +1184,6 @@ async fn execute_single_mode(
         });
         qb.build().execute(&mut *tx).await?;
     }
-
-    let run = sqlx::query_as::<_, BenchmarkRun>(
-        "UPDATE benchmark_runs SET
-            total_events = $2,
-            total_attacks = $3,
-            caught_before_takeover = $4,
-            missed_takeovers = $5,
-            false_positives = $6,
-            benign_evaluated = $7,
-            avg_steps_early = $8,
-            total_tokens = $9,
-            avg_latency_ms = $10,
-            signals_saved_to_meko = $11
-        WHERE run_id = $1
-        RETURNING *",
-    )
-    .bind(&run_id)
-    .bind(events.len() as i32)
-    .bind(total_attacks)
-    .bind(caught_early_count)
-    .bind(missed)
-    .bind(false_positive_users.len() as i32)
-    .bind(benign_count)
-    .bind(avg_steps_early)
-    .bind(total_tokens as i32)
-    .bind(avg_latency)
-    .bind(signals_saved)
-    .fetch_one(&mut *tx)
-    .await?;
 
     tx.commit().await?;
 
@@ -1337,11 +1448,11 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
 
     let (with_res, without_res, cases_data, decisions_vec) = tokio::join!(
         sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
         )
         .fetch_optional(db),
         sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
         )
         .fetch_optional(db),
         async {
@@ -1355,11 +1466,11 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
                 .fetch_all(db),
                 sqlx::query_as::<_, UserProfile>("SELECT * FROM users").fetch_all(db),
                 sqlx::query_as::<_, AgentDecision>(
-                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
                 )
                 .fetch_all(db),
                 sqlx::query_as::<_, AgentDecision>(
-                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'without_meko' ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
+                    "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) ORDER BY seq_no ASC",
                 )
                 .fetch_all(db)
             );
@@ -1375,7 +1486,7 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
                 return Vec::new();
             }
             sqlx::query_as::<_, AgentDecision>(
-                "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' ORDER BY created_at DESC LIMIT 1) AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
+                "SELECT * FROM agent_decisions WHERE run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1) AND (decision != 'ALLOW' OR signal_saved = TRUE OR reason LIKE '%Travel%' OR reason LIKE '%hardware%') ORDER BY seq_no ASC LIMIT 500",
             )
             .fetch_all(db)
             .await
@@ -1388,6 +1499,16 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
     let cases_vec = if let Some((attack_events, users, with_decisions, without_decisions)) =
         cases_data
     {
+        let max_evaluated_seq = if latest_with
+            .as_ref()
+            .map(|r| r.total_events < 2000)
+            .unwrap_or(false)
+            && !with_decisions.is_empty()
+        {
+            with_decisions.iter().map(|d| d.seq_no).max().unwrap_or(i32::MAX)
+        } else {
+            i32::MAX
+        };
         let users_map: HashMap<&str, &str> = users
             .iter()
             .map(|u| (u.user_id.as_str(), u.handle.as_str()))
@@ -1403,6 +1524,9 @@ async fn build_audit_bundle(db: &PgPool, scope: ExportScope) -> AuditExportBundl
 
         let mut grouped: HashMap<String, Vec<SecurityEvent>> = HashMap::new();
         for ev in attack_events {
+            if ev.seq_no > max_evaluated_seq {
+                continue;
+            }
             if let Some(cid) = ev.attack_case_id.clone() {
                 grouped.entry(cid).or_default().push(ev);
             }
@@ -1549,14 +1673,24 @@ async fn get_trace_detail(
                 dec.meko_conversation_id.as_ref(),
                 dec.meko_message_id.as_ref(),
             ) {
-                state
+                let cache_key = format!("{cid}:{mid}");
+                if let Some(cached) = state.trace_meko_cache.read().await.get(&cache_key) {
+                    return cached.clone();
+                }
+                let fetched = state
                     .meko
                     .rest_get(&format!(
                         "/api/v1/datapacks/{}/conversations/{}/messages/{}/decision-trace",
                         state.meko.signal_datapack_id, cid, mid
                     ))
                     .await
-                    .ok()
+                    .ok();
+                let mut guard = state.trace_meko_cache.write().await;
+                if guard.len() >= 256 {
+                    guard.clear();
+                }
+                guard.insert(cache_key, fetched.clone());
+                fetched
             } else {
                 None
             }
@@ -1573,17 +1707,16 @@ async fn get_trace_detail(
     let timeline_decisions = timeline_res.unwrap_or_default();
 
     let revoke_calldata = if dec.decision == "BLOCK" {
-        event
-            .as_ref()
-            .and_then(extract_event_web3_intent)
-            .and_then(|i| i.countermeasure_calldata)
-            .or_else(|| {
-                build_erc20_revoke_calldata(
-                    event
-                        .as_ref()
-                        .and_then(|e| e.destination_address.as_deref()),
-                )
-            })
+        let decoded_ev = event.as_ref().and_then(extract_event_web3_intent);
+        resolve_countermeasure_calldata(
+            decoded_ev.as_ref(),
+            event
+                .as_ref()
+                .and_then(|e| e.contract_action.as_deref()),
+            event
+                .as_ref()
+                .and_then(|e| e.destination_address.as_deref()),
+        )
     } else {
         None
     };
@@ -1651,14 +1784,19 @@ async fn ensure_sandbox_conversations(
 
 async fn evaluate_live_event(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<LiveEvaluateRequest>,
 ) -> impl IntoResponse {
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
     let llm_target = state.llm.read().await.resolve_target(None, None);
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
+    let (wt_signals, wt_patterns) = state.sandbox_write_through.read().await.clone();
     let deps = SandboxEvalDeps {
         db: &state.db,
         llm: &llm_target,
@@ -1666,11 +1804,22 @@ async fn evaluate_live_event(
         http: &state.http,
         sandbox_run_id: &sandbox_run_id,
         session_convs: session_convs.as_ref(),
+        write_through_signals: &wt_signals,
+        write_through_patterns: &wt_patterns,
     };
     match evaluate_live_sandbox_event(&deps, req).await {
-        Ok(ev) => {
+        Ok(outcome) => {
+            if outcome.new_signal.is_some() || outcome.new_pattern.is_some() {
+                let mut wt = state.sandbox_write_through.write().await;
+                if let Some(sig) = outcome.new_signal {
+                    wt.0.push(sig);
+                }
+                if let Some(pat) = outcome.new_pattern {
+                    wt.1.push(pat);
+                }
+            }
             invalidate_meko_caches(&state).await;
-            Json(json!({ "evaluation": ev })).into_response()
+            Json(json!({ "evaluation": outcome.event })).into_response()
         }
         Err(e) => {
             tracing::error!("Live sandbox evaluation failed: {e}");
@@ -1766,13 +1915,25 @@ pub fn extract_rpc_firewall_intent(
                 inferred_value_usd,
             })
         }
-        "eth_signTypedData_v4" | "eth_signTypedData" => {
+        "eth_signTypedData_v4" | "eth_signTypedData_v3" | "eth_signTypedData" => {
+            let looks_like_td = |v: &Value| {
+                v.is_object()
+                    || v.as_str()
+                        .map(|s| s.trim_start().starts_with('{'))
+                        .unwrap_or(false)
+            };
             let td_val = if params.len() >= 2 {
-                &params[1]
+                if looks_like_td(&params[1]) {
+                    &params[1]
+                } else if looks_like_td(&params[0]) {
+                    &params[0]
+                } else {
+                    &params[1]
+                }
             } else if let Some(first) = params.first() {
                 first
             } else {
-                return Err("eth_signTypedData_v4 requires typed-data payload in params");
+                return Err("eth_signTypedData requires typed-data payload in params");
             };
             let decoded = decode_eip712_typed_data(td_val)
                 .ok_or("Invalid or unsupported EIP-712 typed-data payload")?;
@@ -1785,18 +1946,92 @@ pub fn extract_rpc_firewall_intent(
                 inferred_value_usd: None,
             })
         }
-        _ => Err("Unsupported RPC method. Supported: eth_sendTransaction, eth_signTransaction, eth_signTypedData_v4"),
+        _ => Err("Unsupported RPC method. Supported: eth_sendTransaction, eth_signTransaction, eth_signTypedData_v4, eth_signTypedData_v3, eth_signTypedData"),
     }
 }
 
 async fn intercept_web3_rpc(
     State(state): State<Arc<AppState>>,
-    Json(rpc): Json<Web3RpcInterceptRequest>,
+    headers: HeaderMap,
+    raw_body: Result<Json<Value>, JsonRejection>,
 ) -> impl IntoResponse {
-    let rpc_id = rpc.id.unwrap_or(json!(1));
-    let jsonrpc_ver = rpc.jsonrpc.unwrap_or_else(|| "2.0".to_string());
-    let params = rpc.params.unwrap_or_default();
-    let is_dry_run = rpc.dry_run.unwrap_or(false);
+    let Json(rpc_val) = match raw_body {
+        Ok(v) => v,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": "Invalid JSON-RPC payload" }
+                })),
+            )
+                .into_response();
+        }
+    };
+    let Some(rpc_obj) = rpc_val.as_object() else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "jsonrpc": "2.0",
+                "id": Value::Null,
+                "error": { "code": -32600, "message": "Invalid Request: expected JSON-RPC object" }
+            })),
+        )
+            .into_response();
+    };
+
+    let rpc_id = rpc_obj.get("id").cloned().unwrap_or(Value::Null);
+    let jsonrpc_ver = rpc_obj
+        .get("jsonrpc")
+        .and_then(|v| v.as_str())
+        .unwrap_or("2.0")
+        .to_string();
+    let Some(method_str) = rpc_obj.get("method").and_then(|v| v.as_str()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "jsonrpc": jsonrpc_ver,
+                "id": rpc_id,
+                "error": { "code": -32600, "message": "Missing string 'method' field" }
+            })),
+        )
+            .into_response();
+    };
+    let params: Vec<Value> = match rpc_obj.get("params") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(arr)) => arr.clone(),
+        Some(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "jsonrpc": jsonrpc_ver,
+                    "id": rpc_id,
+                    "error": { "code": -32602, "message": "JSON-RPC 'params' must be an array" }
+                })),
+            )
+                .into_response();
+        }
+    };
+    let is_dry_run = rpc_obj
+        .get("dry_run")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    if !is_dry_run && require_admin_auth(&state.admin_api_key, &headers).is_some() {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "jsonrpc": jsonrpc_ver,
+                "id": rpc_id,
+                "error": {
+                    "code": -32003,
+                    "message": "Admin API key required for non-dry-run RPC firewall mutations (provide X-Admin-Key header or set dry_run: true)."
+                }
+            })),
+        )
+            .into_response();
+    }
 
     let ExtractedRpcIntent {
         decoded: decoded_intent,
@@ -1804,7 +2039,7 @@ async fn intercept_web3_rpc(
         calldata,
         eip712_typed_data: eip712_val,
         inferred_value_usd,
-    } = match extract_rpc_firewall_intent(rpc.method.trim(), &params) {
+    } = match extract_rpc_firewall_intent(method_str.trim(), &params) {
         Ok(parsed) => parsed,
         Err(msg) => {
             return (
@@ -1820,29 +2055,35 @@ async fn intercept_web3_rpc(
     };
 
     if !is_dry_run {
-        if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+        if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM)
+        {
             return resp;
         }
     }
 
-    let ctx = rpc.context.unwrap_or(crate::models::Web3RpcFirewallContext {
-        user_id: None,
-        ip_address: None,
-        geo_city: None,
-        geo_country: None,
-        is_tor_vpn: None,
-        device_hash: None,
-        user_agent: None,
-        wallet_extension: None,
-        crx_sha256: None,
-        tx_amount_usd: None,
-        passkey_verified: None,
-    });
+    let ctx: Web3RpcFirewallContext = rpc_obj
+        .get("context")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or(Web3RpcFirewallContext {
+            user_id: None,
+            ip_address: None,
+            geo_city: None,
+            geo_country: None,
+            is_tor_vpn: None,
+            device_hash: None,
+            user_agent: None,
+            wallet_extension: None,
+            crx_sha256: None,
+            permissions: None,
+            tx_amount_usd: None,
+            passkey_verified: None,
+        });
 
     let eval_req = LiveEvaluateRequest {
         user_id: ctx.user_id,
         channel: Some("transaction".to_string()),
-        event_type: Some(format!("rpc_{}", rpc.method.trim())),
+        event_type: Some(format!("rpc_{}", method_str.trim())),
         ip_address: ctx.ip_address,
         geo_city: ctx.geo_city,
         geo_country: ctx.geo_country,
@@ -1869,15 +2110,24 @@ async fn intercept_web3_rpc(
         calldata,
         eip712_typed_data: eip712_val,
         crx_sha256: ctx.crx_sha256,
-        permissions: None,
+        permissions: ctx.permissions,
         support_ticket_text: None,
     };
 
-    let eval_res = if is_dry_run {
-        evaluate_rpc_preflight_dry_run(&state.db, eval_req).await
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    let (wt_signals, wt_patterns) = state.sandbox_write_through.read().await.clone();
+
+    let eval_res: anyhow::Result<LiveSandboxEvent> = if is_dry_run {
+        evaluate_rpc_preflight_dry_run(
+            &state.db,
+            &sandbox_run_id,
+            &wt_signals,
+            &wt_patterns,
+            eval_req,
+        )
+        .await
     } else {
         let llm_target = state.llm.read().await.resolve_target(None, None);
-        let sandbox_run_id = state.sandbox_run_id.read().await.clone();
         let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
         let deps = SandboxEvalDeps {
             db: &state.db,
@@ -1886,12 +2136,25 @@ async fn intercept_web3_rpc(
             http: &state.http,
             sandbox_run_id: &sandbox_run_id,
             session_convs: session_convs.as_ref(),
+            write_through_signals: &wt_signals,
+            write_through_patterns: &wt_patterns,
         };
-        let res = evaluate_live_sandbox_event(&deps, eval_req).await;
-        if res.is_ok() {
-            invalidate_meko_caches(&state).await;
+        match evaluate_live_sandbox_event(&deps, eval_req).await {
+            Ok(outcome) => {
+                if outcome.new_signal.is_some() || outcome.new_pattern.is_some() {
+                    let mut wt = state.sandbox_write_through.write().await;
+                    if let Some(sig) = outcome.new_signal {
+                        wt.0.push(sig);
+                    }
+                    if let Some(pat) = outcome.new_pattern {
+                        wt.1.push(pat);
+                    }
+                }
+                invalidate_meko_caches(&state).await;
+                Ok(outcome.event)
+            }
+            Err(e) => Err(e),
         }
-        res
     };
 
     match eval_res {
@@ -1969,45 +2232,128 @@ async fn intercept_web3_rpc(
 
 async fn resolve_live_stepup(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<LiveStepUpResolveRequest>,
 ) -> impl IntoResponse {
-    let clean_uid = req.user_id.trim();
-    if clean_uid.is_empty() {
+    let raw_uid = req.user_id.trim();
+    if raw_uid.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Missing user_id" })))
             .into_response();
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+    if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
+        return resp;
+    }
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
 
-    let dev = req
+    let clean_uid = sanitize_signal_token(raw_uid);
+    let Some((baseline_dev, baseline_ip_prefix, current_status)): Option<(String, String, String)> =
+        sqlx::query_as(
+            "SELECT baseline_device_hash, baseline_ip_prefix, account_status FROM live_sandbox_accounts WHERE user_id = $1",
+        )
+        .bind(&clean_uid)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("Unknown sandbox account '{clean_uid}'") })),
+        )
+            .into_response();
+    };
+
+    if current_status != "STEP_UP" {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": format!(
+                    "Account '{clean_uid}' is currently '{current_status}' (only STEP_UP accounts can resolve a passkey challenge)."
+                )
+            })),
+        )
+            .into_response();
+    }
+
+    let last_ev_ctx: Option<(String, String)> = sqlx::query_as(
+        "SELECT device_hash, ip_address FROM live_sandbox_events WHERE user_id = $1 ORDER BY seq_no DESC LIMIT 1",
+    )
+    .bind(&clean_uid)
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+
+    let dev_raw = req
         .device_hash
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && *s != baseline_dev)
+        .or_else(|| {
+            last_ev_ctx
+                .as_ref()
+                .map(|(d, _)| d.as_str())
+                .filter(|d| !d.is_empty())
+        })
+        .or_else(|| req.device_hash.as_deref().map(str::trim).filter(|s| !s.is_empty()))
         .unwrap_or("trusted_passkey_device");
+    let dev = sanitize_signal_token(dev_raw);
+
+    let subnet = req
+        .ip_address
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(extract_safe_ip_subnet)
+        .or_else(|| {
+            last_ev_ctx
+                .as_ref()
+                .map(|(_, ip)| extract_safe_ip_subnet(ip))
+        })
+        .unwrap_or_else(|| extract_safe_ip_subnet(&baseline_ip_prefix));
+
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
 
     if req.verified {
-        let _ = sqlx::query(
-            "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
+        let updated = sqlx::query(
+            "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1 AND account_status = 'STEP_UP'",
         )
-        .bind(clean_uid)
+        .bind(&clean_uid)
         .execute(&state.db)
-        .await;
-
-        if let Ok(conv_id) = state
-            .meko
-            .create_conversation(
-                &state.meko.signal_datapack_id,
-                "adaptive_stepup_agent",
-                "Passkey Step-Up Clearance",
+        .await
+        .map(|r| r.rows_affected())
+        .unwrap_or(0);
+        if updated == 0 {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": "Account status changed before step-up unlock" })),
             )
-            .await
+                .into_response();
+        }
+
+        let msg = format!(
+            "[PASSKEY-VERIFIED run={sandbox_run_id}] user={clean_uid} device={dev} subnet={subnet} :: Hardware passkey challenge passed cleanly; clearing STEP_UP lock."
+        );
+        state.sandbox_write_through.write().await.0.push(msg.clone());
+
+        let conv_opt = match session_convs
+            .as_ref()
+            .and_then(|c| c.signal_convs.get("login_agent").cloned())
         {
-            let msg = format!(
-                "[PASSKEY-VERIFIED run={sandbox_run_id}] user={clean_uid} device={dev} :: Hardware passkey challenge passed cleanly; clearing STEP_UP lock."
-            );
+            Some(c) => Some(c),
+            None => state
+                .meko
+                .create_conversation(
+                    &state.meko.signal_datapack_id,
+                    "adaptive_stepup_agent",
+                    "Passkey Step-Up Clearance",
+                )
+                .await
+                .ok(),
+        };
+        if let Some(conv_id) = conv_opt {
             let _ = state
                 .meko
                 .add_and_optionally_promote_memory(MemoryWriteRequest {
@@ -2030,44 +2376,66 @@ async fn resolve_live_stepup(
         }))
         .into_response()
     } else {
-        let _ = sqlx::query(
-            "UPDATE live_sandbox_accounts SET account_status = 'BLOCKED', updated_at = NOW() WHERE user_id = $1",
+        let updated = sqlx::query(
+            "UPDATE live_sandbox_accounts SET account_status = 'BLOCKED', updated_at = NOW() WHERE user_id = $1 AND account_status = 'STEP_UP'",
         )
-        .bind(clean_uid)
+        .bind(&clean_uid)
         .execute(&state.db)
-        .await;
-
-        if let Ok(conv_id) = state
-            .meko
-            .create_conversation(
-                &state.meko.pattern_datapack_id,
-                "adaptive_stepup_agent",
-                "Failed Step-Up Escalation",
+        .await
+        .map(|r| r.rows_affected())
+        .unwrap_or(0);
+        if updated == 0 {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": "Account status changed before step-up escalation" })),
             )
-            .await
-        {
+                .into_response();
+        }
+
+        if dev != baseline_dev && dev != "trusted_passkey_device" {
             let msg = format!(
                 "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
             );
-            let _ = state
-                .meko
-                .add_and_optionally_promote_memory(MemoryWriteRequest {
-                    datapack_id: &state.meko.pattern_datapack_id,
-                    conversation_id: &conv_id,
-                    agent_id: "adaptive_stepup_agent",
-                    run_id: Some(&sandbox_run_id),
-                    text: &msg,
-                    metadata: json!({"user_id": clean_uid, "verified": false}),
-                    promote_shared: true,
-                })
-                .await;
+            state
+                .sandbox_write_through
+                .write()
+                .await
+                .1
+                .push((format!("stepup_pat_{clean_uid}"), msg.clone()));
+
+            let conv_opt = match session_convs.as_ref().map(|c| c.pattern_conv_id.clone()) {
+                Some(c) if !c.is_empty() => Some(c),
+                _ => state
+                    .meko
+                    .create_conversation(
+                        &state.meko.pattern_datapack_id,
+                        "adaptive_stepup_agent",
+                        "Failed Step-Up Escalation",
+                    )
+                    .await
+                    .ok(),
+            };
+            if let Some(conv_id) = conv_opt {
+                let _ = state
+                    .meko
+                    .add_and_optionally_promote_memory(MemoryWriteRequest {
+                        datapack_id: &state.meko.pattern_datapack_id,
+                        conversation_id: &conv_id,
+                        agent_id: "adaptive_stepup_agent",
+                        run_id: Some(&sandbox_run_id),
+                        text: &msg,
+                        metadata: json!({"user_id": clean_uid, "verified": false}),
+                        promote_shared: true,
+                    })
+                    .await;
+            }
         }
         invalidate_meko_caches(&state).await;
         Json(json!({
             "resolved": true,
             "user_id": clean_uid,
             "new_status": "BLOCKED",
-            "message": format!("Step-Up challenge failed for {clean_uid}; escalated to BLOCKED & promoted pattern to Meko."),
+            "message": format!("Step-Up escalation complete for {clean_uid}; account locked to BLOCKED & attacker IOC recorded in Meko."),
         }))
         .into_response()
     }
@@ -2081,22 +2449,24 @@ async fn teach_live_guardrail(
     if let Some(resp) = require_admin_auth(&state.admin_api_key, &headers) {
         return resp;
     }
-    if let Some(resp) = check_expensive_rate_limit(&state.rate_limiter, MAX_EXPENSIVE_RPM) {
+    if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM) {
         return resp;
     }
 
-    let uid = req
-        .user_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("sandbox_01");
-    let dev = req
-        .device_hash
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("verified_hw");
+    let uid = sanitize_signal_token(
+        req.user_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("sandbox_01"),
+    );
+    let dev = sanitize_signal_token(
+        req.device_hash
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("verified_hw"),
+    );
     let subnet = req
         .ip_address
         .as_deref()
@@ -2107,37 +2477,45 @@ async fn teach_live_guardrail(
         .as_deref()
         .unwrap_or("Analyst verified benign false-positive context")
         .chars()
+        .filter(|c| !c.is_control())
         .take(300)
         .collect();
 
     let _ = sqlx::query(
         "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
     )
-    .bind(uid)
+    .bind(&uid)
     .execute(&state.db)
     .await;
 
-    let conv_id = match state
-        .meko
-        .create_conversation(
-            &state.meko.signal_datapack_id,
-            "memory_governance_agent",
-            "False-Positive Clearance Guardrail",
-        )
-        .await
+    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
+    let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
+    let conv_id = match session_convs
+        .as_ref()
+        .and_then(|c| c.signal_convs.get("login_agent").cloned())
     {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!("Failed creating guardrail conversation: {e}");
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": "Failed connecting to Meko Cloud" })),
+        Some(c) => c,
+        None => match state
+            .meko
+            .create_conversation(
+                &state.meko.signal_datapack_id,
+                "memory_governance_agent",
+                "False-Positive Clearance Guardrail",
             )
-                .into_response();
-        }
+            .await
+        {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!("Failed creating guardrail conversation: {e}");
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": "Failed connecting to Meko Cloud" })),
+                )
+                    .into_response();
+            }
+        },
     };
 
-    let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     let guard_text = format!(
         "[FP-CLEARED run={sandbox_run_id}] user={uid} device={dev} subnet={subnet} :: {reason}"
     );
@@ -2155,6 +2533,12 @@ async fn teach_live_guardrail(
         .await
     {
         Ok(ids) => {
+            state
+                .sandbox_write_through
+                .write()
+                .await
+                .0
+                .push(guard_text.clone());
             invalidate_meko_caches(&state).await;
             Json(json!({
                 "saved": true,
@@ -2198,6 +2582,7 @@ async fn reset_live_sandbox(
         &Uuid::new_v4().simple().to_string()[..8]
     );
     *state.sandbox_convs.write().await = None;
+    *state.sandbox_write_through.write().await = (Vec::new(), Vec::new());
     invalidate_meko_caches(&state).await;
     Json(json!({ "reset": true })).into_response()
 }
@@ -2379,6 +2764,18 @@ mod tests {
             out_p.decoded.expect("permit2 intent").method,
             "PERMIT2_GASLESS_APPROVAL"
         );
+
+        let legacy_params = vec![
+            json!("{\"domain\":{\"name\":\"Snapshot\"},\"primaryType\":\"Vote\",\"message\":{\"choice\":1}}"),
+            json!("0xaa1100000000000000000000000000000000aa11"),
+        ];
+        let out_legacy = extract_rpc_firewall_intent("eth_signTypedData", &legacy_params)
+            .expect("legacy eth_signTypedData order");
+        assert_eq!(
+            out_legacy.decoded.expect("custom vote").method,
+            "EIP712_CUSTOM_SIGNATURE"
+        );
+        assert!(extract_rpc_firewall_intent("eth_signTypedData_v3", &permit_params).is_ok());
     }
 
     #[test]

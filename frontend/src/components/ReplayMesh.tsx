@@ -17,6 +17,7 @@ import {
   badgeClass,
   channelToAgentId,
   formatProviderLabel,
+  isLockedAccountEcho,
   parseMekoSnippet,
   parseRiskScoreBreakdown,
   splitReasonAndAnalyst,
@@ -75,9 +76,7 @@ export function ReplayMesh({
   const [showRawSnippets, setShowRawSnippets] = useState(false);
 
   const playable = useMemo(() => {
-    const clean = decisions.filter(
-      (d) => !d.reason.includes("Account locked") && !d.reason.includes("already blocked")
-    );
+    const clean = decisions.filter((d) => !isLockedAccountEcho(d.reason));
     return clean.length > 0 ? clean : decisions;
   }, [decisions]);
 
@@ -368,28 +367,36 @@ export function ReplayMesh({
             {breakdown.priorChannels.length > 0 ? (
               <>
                 <span className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
-                  Prior: {breakdown.priorChannels.join(", ")} (+{breakdown.mekoCrossChannelBoost} pts)
+                  Prior: {breakdown.priorChannels.join(", ")} (+{breakdown.rawCrossBoost} pts)
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
               </>
             ) : null}
             <span className="rounded-md bg-indigo-600 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
-              {current.agent_name} (base {breakdown.baseChannelScore} pts)
+              {current.agent_name} (base {breakdown.rawBaseScore} pts)
             </span>
-            {breakdown.mekoPatternBoost > 0 && (
+            {breakdown.rawPatternBoost > 0 && (
               <>
                 <span className="text-slate-400">+</span>
                 <span className="rounded-md bg-violet-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-violet-800">
                   {breakdown.isSelfLearningHit ? "Self-Learned KB" : "Confirmed Pattern KB"} (+
-                  {breakdown.mekoPatternBoost} pts)
+                  {breakdown.rawPatternBoost} pts)
                 </span>
               </>
             )}
-            {breakdown.postgresVelocityBoost > 0 && (
+            {breakdown.rawPgBoost > 0 && (
               <>
                 <span className="text-slate-400">+</span>
                 <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-800">
-                  Postgres SQL Velocity (+{breakdown.postgresVelocityBoost} pts)
+                  Postgres SQL Velocity (+{breakdown.rawPgBoost} pts)
+                </span>
+              </>
+            )}
+            {breakdown.fpAttenuation > 0 && (
+              <>
+                <span className="text-slate-400">-</span>
+                <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                  [FP-CLEARED] (-{breakdown.fpAttenuation} pts)
                 </span>
               </>
             )}

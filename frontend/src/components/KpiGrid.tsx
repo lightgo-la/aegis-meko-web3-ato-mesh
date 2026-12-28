@@ -40,6 +40,12 @@ export function KpiGrid({
     );
   }
 
+  const falseBlockPctText =
+    w && w.benign_evaluated > 0
+      ? `${((w.false_positives / w.benign_evaluated) * 100).toFixed(
+          w.false_positives === 0 ? 0 : 2
+        )}% false blocks`
+      : "— false blocks";
   const catchRate =
     w && w.total_attacks > 0 ? Math.round((w.caught_before_takeover / w.total_attacks) * 100) : 0;
   const tokenReductionPct =
@@ -129,7 +135,7 @@ export function KpiGrid({
           </span>
         </div>
         <p className="mt-4 text-xs text-slate-600">
-          <span className="font-semibold text-emerald-700">0% false blocks</span> ·{" "}
+          <span className="font-semibold text-emerald-700">{falseBlockPctText}</span> ·{" "}
           {benignStepUpChallenges > 0 ? (
             <span>
               <strong className="text-slate-800">{benignStepUpChallenges}</strong> WebAuthn step-up
@@ -159,7 +165,9 @@ export function KpiGrid({
           </span>
           {tokenReductionPct !== null && (
             <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-600/15">
-              -{tokenReductionPct}% tokens
+              {tokenReductionPct >= 0
+                ? `-${tokenReductionPct}% tokens`
+                : `+${Math.abs(tokenReductionPct)}% tokens`}
             </span>
           )}
         </div>

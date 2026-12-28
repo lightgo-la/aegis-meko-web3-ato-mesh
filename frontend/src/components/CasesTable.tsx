@@ -16,6 +16,7 @@ import {
   AgentDecision,
   AttackCaseComparison,
   badgeClass,
+  isLockedAccountEcho,
   SCENARIO_STEPS,
   splitReasonAndAnalyst,
 } from "@/lib/types";
@@ -222,10 +223,7 @@ export function CasesTable({
       { list: AgentDecision[]; analystNote: string | null }
     >();
     for (const d of decisions) {
-      if (
-        d.reason.includes("Account locked") ||
-        d.reason.includes("already blocked")
-      ) {
+      if (isLockedAccountEcho(d.reason)) {
         continue;
       }
       let entry = map.get(d.user_id);

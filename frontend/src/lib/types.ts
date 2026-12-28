@@ -371,9 +371,17 @@ export interface StatusNotice {
   text: string;
 }
 
+export function isLockedAccountEcho(reason?: string | null): boolean {
+  const txt = String(reason ?? "");
+  return /account (?:already )?locked|already blocked/i.test(txt);
+}
+
 export function toStatusNotice(input: string | StatusNotice): StatusNotice {
   if (typeof input !== "string") return input;
   const lower = input.toLowerCase();
+  if (lower.includes("escalated to blocked") || lower.includes("escalation complete")) {
+    return { tone: "info", text: input };
+  }
   if (
     lower.includes("failed") ||
     lower.includes("error") ||
@@ -388,7 +396,8 @@ export function toStatusNotice(input: string | StatusNotice): StatusNotice {
     lower.includes("uploaded") ||
     lower.includes("promoted") ||
     lower.includes("saved") ||
-    lower.includes("switched")
+    lower.includes("switched") ||
+    lower.includes("verified")
   ) {
     return { tone: "success", text: input };
   }
@@ -458,6 +467,12 @@ export interface RiskScoreBreakdown {
   mekoCrossChannelBoost: number;
   mekoPatternBoost: number;
   postgresVelocityBoost: number;
+  rawBaseScore: number;
+  rawCrossBoost: number;
+  rawPatternBoost: number;
+  rawPgBoost: number;
+  fpAttenuation: number;
+  greyZoneDelta: number;
   barBasePct: number;
   barCrossPct: number;
   barPatternPct: number;
@@ -470,10 +485,12 @@ export interface RiskScoreBreakdown {
 
 const CROSS_BOOST_RE = /Cross-channel signals in Meko \(([^)]+)\) boosted risk \+(\d+)/;
 const PG_BOOST_RE = /Postgres SQL context:[^|]+\+(\d+)/;
+const FP_ATTEN_RE = /\[FP-CLEARED\][^|]*\(-(\d+)\)/;
+const GREY_DELTA_RE = /grey-zone adjudication \(([+-]?\d+)\)/i;
 const CHANNEL_KV_RE = /channel=(login|device|support|transaction)/;
 const BRACKET_TAG_RE = /\[([^\]]+)\]/;
 const PATTERN_PREFIX_RE = /^CONFIRMED ATTACKER PATTERN\s*(\[[^\]]+\])?:?\s*/;
-const RULE_HEADING_RE = /Rule [A-Z]-\d+:[^>\n]+/;
+const RULE_HEADING_RE = /Rule [A-Z]-\d+:[^\n]+/;
 
 export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
   const reason = String(d?.reason ?? "");
@@ -502,6 +519,12 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
     ? d.postgres_context.sql_velocity_boost
     : 0;
 
+  const fpMatch = reason.match(FP_ATTEN_RE);
+  const fpAttenuation = fpMatch ? parseInt(fpMatch[1], 10) || 0 : 0;
+
+  const greyMatch = reason.match(GREY_DELTA_RE);
+  const greyZoneDelta = greyMatch ? parseInt(greyMatch[1], 10) || 0 : 0;
+
   if (priorChannels.length === 0 && Array.isArray(d?.meko_retrievals)) {
     const chSet = new Set<string>();
     for (const r of d.meko_retrievals) {
@@ -513,15 +536,16 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
   }
 
   const rawBoosts = rawCrossBoost + rawPatternBoost + rawPgBoost;
-  const isLockedEcho =
-    reason.includes("Account locked") || reason.includes("already blocked");
+  const isLockedEcho = isLockedAccountEcho(reason);
 
   let rawBase = isLockedEcho
     ? clampedTotal
     : clampedTotal < 100
-    ? Math.max(0, clampedTotal - rawBoosts)
-    : Math.max(25, 100 - rawBoosts);
-  if (clampedTotal === 0) rawBase = 0;
+    ? Math.max(0, clampedTotal - rawBoosts - greyZoneDelta + fpAttenuation)
+    : Math.max(25, 100 - rawBoosts - Math.max(0, greyZoneDelta) + fpAttenuation);
+  if (clampedTotal === 0 && fpAttenuation === 0 && greyZoneDelta >= 0) {
+    rawBase = 0;
+  }
 
   const rawSum = rawBase + rawCrossBoost + rawPatternBoost + rawPgBoost;
   const scale = rawSum > 0 ? clampedTotal / rawSum : 0;
@@ -556,6 +580,12 @@ export function parseRiskScoreBreakdown(d: AgentDecision): RiskScoreBreakdown {
     mekoCrossChannelBoost: barCrossPct,
     mekoPatternBoost: barPatternPct,
     postgresVelocityBoost: barPgPct,
+    rawBaseScore: rawBase,
+    rawCrossBoost,
+    rawPatternBoost,
+    rawPgBoost,
+    fpAttenuation,
+    greyZoneDelta,
     barBasePct,
     barCrossPct,
     barPatternPct,
@@ -633,10 +663,26 @@ export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
     };
   }
 
+  if (txt.startsWith("[FP-CLEARED") || txt.startsWith("[PASSKEY-VERIFIED")) {
+    const isPasskey = txt.startsWith("[PASSKEY-VERIFIED");
+    const sepIdx = txt.indexOf(" :: ");
+    const detail = sepIdx !== -1 ? txt.slice(sepIdx + 4).trim() : txt;
+    return {
+      kind: "risk_signal",
+      title: isPasskey
+        ? "Memory Governance · Passkey Verified"
+        : "Memory Governance · [FP-CLEARED] Guardrail",
+      badge: isPasskey ? "Passkey Cleared" : "FP Guardrail",
+      meta: [{ label: "Datapack", value: dp }],
+      summary: detail || txt,
+      raw: txt,
+    };
+  }
+
   if (txt.startsWith("CONFIRMED ATTACKER PATTERN")) {
     const bracketMatch = txt.match(BRACKET_TAG_RE);
     const tag = bracketMatch ? bracketMatch[1] : "CONFIRMED PATTERN";
-    const isAuto = tag.includes("AUTO-LEARNED");
+    const isAuto = tag.includes("AUTO-LEARNED") || tag.includes("LIVE-LEARNED");
     const body = txt.replace(PATTERN_PREFIX_RE, "");
     return {
       kind: "pattern",
@@ -651,12 +697,15 @@ export function parseMekoSnippet(r: RetrievalItem): ParsedMekoCard {
 
   const lines = txt.split("\n").map((l) => l.trim()).filter(Boolean);
   const sectionLine = lines.find((l) => l.startsWith("Section:")) || "";
-  const ruleMatch = sectionLine.match(RULE_HEADING_RE);
+  const rawRuleMatch = sectionLine.match(RULE_HEADING_RE) || txt.match(RULE_HEADING_RE);
+  const ruleTitle = rawRuleMatch
+    ? rawRuleMatch[0].split(" > ")[0].replace(/^#+\s*/, "").trim()
+    : "Web3 Fraud Playbook Rule";
   const body = lines.filter((l) => !l.startsWith("Section:")).join(" ") || txt;
 
   return {
     kind: "playbook",
-    title: ruleMatch ? ruleMatch[0].trim() : "Web3 Fraud Playbook Rule",
+    title: ruleTitle,
     badge: "Playbook KB",
     meta: [{ label: "Source", value: "web3_ato_playbook.md" }],
     summary: body.slice(0, 220) + (body.length > 220 ? "..." : ""),

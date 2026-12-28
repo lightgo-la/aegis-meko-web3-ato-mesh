@@ -17,11 +17,33 @@ vm.createContext(sandbox);
 vm.runInContext(transpiled, sandbox);
 
 const {
+  isLockedAccountEcho,
   badgeClass,
   splitReasonAndAnalyst,
   parseRiskScoreBreakdown,
   parseMekoSnippet,
 } = sandbox.exports;
+
+const ruleT01 = parseMekoSnippet({
+  source_datapack: "web3-confirmed-patterns",
+  retrieval_type: "knowledge_base",
+  snippet:
+    "Section: 2. Channel Risk Rules > Rule T-01: Dust Probe -> Unlimited Approve -> Drainer Exit (On-Chain Transaction Agent)\nClassic Web3 ATO drain sequence",
+});
+if (!ruleT01.title.includes("Unlimited Approve -> Drainer Exit")) {
+  throw new Error(`Rule T-01 heading truncated at arrow: ${ruleT01.title}`);
+}
+const fpCard = parseMekoSnippet({
+  source_datapack: "web3-risk-signals",
+  retrieval_type: "collective_memory",
+  snippet: "[FP-CLEARED run=r1] user=sandbox_01 device=dev_1 subnet=1.2.3 :: Cleared",
+});
+if (fpCard.kind !== "risk_signal" || fpCard.badge !== "FP Guardrail") {
+  throw new Error(`FP guardrail misclassified: ${JSON.stringify(fpCard)}`);
+}
+if (!isLockedAccountEcho("Sandbox account locked (PostgreSQL)") || !isLockedAccountEcho("Account already locked in PostgreSQL")) {
+  throw new Error("isLockedAccountEcho missed sandbox/preflight lock reason");
+}
 
 const appTsPath = path.resolve("src/lib/appearance.ts");
 const appTranspiled = ts.transpileModule(fs.readFileSync(appTsPath, "utf8"), {

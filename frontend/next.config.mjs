@@ -1,10 +1,18 @@
 /** @type {import('next').NextConfig} */
-const isStaticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+const isStaticExport =
+  process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" ||
+  process.env.NEXT_PUBLIC_STATIC_DEMO === "1";
+const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
 
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  env: {
+    NEXT_PUBLIC_STATIC_DEMO: isStaticExport
+      ? "1"
+      : process.env.NEXT_PUBLIC_STATIC_DEMO || "",
+    NEXT_PUBLIC_BASE_PATH: basePath,
+  },
   ...(isStaticExport
     ? {
         output: "export",

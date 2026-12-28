@@ -190,8 +190,16 @@ export function AiAssistantDrawer({
   const lastTriggerIdRef = useRef<number | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const chatEpochRef = useRef(0);
   const messagesRef = useRef<ChatEntry[]>(messages);
   messagesRef.current = messages;
+
+  useEffect(() => {
+    return () => {
+      chatAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -240,10 +248,18 @@ export function AiAssistantDrawer({
         overrideFocus?.focusUserId ??
         (useTraceFocus ? selectedTrace?.decision.user_id : undefined);
 
+      const reqEpoch = ++chatEpochRef.current;
+      chatAbortRef.current?.abort();
+      const abortCtrl = new AbortController();
+      chatAbortRef.current = abortCtrl;
+
       try {
         const res = await apiFetch(apiBase, "/api/assistant/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: providerOverride
+            ? adminMutationHeaders()
+            : { "Content-Type": "application/json" },
+          signal: abortCtrl.signal,
           body: JSON.stringify({
             message: trimmed,
             conversation_id: mekoConvId,
@@ -260,6 +276,7 @@ export function AiAssistantDrawer({
         }
 
         const data: AssistantChatResponse = await res.json();
+        if (reqEpoch !== chatEpochRef.current) return;
         if (data.meko_conversation_id) {
           setMekoConvId(data.meko_conversation_id);
         }
@@ -282,6 +299,7 @@ export function AiAssistantDrawer({
         };
         setMessages((prev) => [...prev, assistantEntry]);
       } catch (err) {
+        if (reqEpoch !== chatEpochRef.current) return;
         setMessages((prev) => [
           ...prev,
           {
@@ -291,7 +309,9 @@ export function AiAssistantDrawer({
           },
         ]);
       } finally {
-        setLoading(false);
+        if (reqEpoch === chatEpochRef.current) {
+          setLoading(false);
+        }
       }
     },
     [apiBase, loading, mekoConvId, providerOverride, selectedTrace, useTraceFocus]
@@ -406,6 +426,10 @@ export function AiAssistantDrawer({
   };
 
   const handleResetChat = () => {
+    chatEpochRef.current += 1;
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    setLoading(false);
     setMekoConvId(null);
     setExpandedSourcesId(null);
     setMessages((prev) => [prev[0]]);
@@ -423,26 +447,30 @@ export function AiAssistantDrawer({
 
   return (
     <>
-      {!isOpen && (
-        <button
-          onClick={onOpen}
-          aria-label="Open AI Security Copilot Drawer"
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full border border-indigo-200 bg-white px-4 py-3 text-xs font-bold text-slate-900 shadow-elevated ring-1 ring-indigo-600/10 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/40"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
-            <Bot className="h-4 w-4" />
-          </span>
-          <div className="text-left">
-            <div className="flex items-center gap-1.5">
-              <span>AI Security Copilot</span>
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            </div>
-            <div className="text-[10px] font-normal text-slate-600">
-              Meko + Postgres + LLM
-            </div>
+      <button
+        onClick={onOpen}
+        aria-label="Open AI Security Copilot Drawer"
+        aria-hidden={isOpen}
+        tabIndex={isOpen ? -1 : 0}
+        className={
+          isOpen
+            ? "sr-only pointer-events-none"
+            : "fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full border border-indigo-200 bg-white px-4 py-3 text-xs font-bold text-slate-900 shadow-elevated ring-1 ring-indigo-600/10 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/40"
+        }
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
+          <Bot className="h-4 w-4" />
+        </span>
+        <div className="text-left">
+          <div className="flex items-center gap-1.5">
+            <span>AI Security Copilot</span>
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
           </div>
-        </button>
-      )}
+          <div className="text-[10px] font-normal text-slate-600">
+            Meko + Postgres + LLM
+          </div>
+        </div>
+      </button>
 
       {isOpen && (
         <div
@@ -475,7 +503,11 @@ export function AiAssistantDrawer({
                   </div>
                   <p className="text-[11px] text-slate-600">
                     <code>analyst_copilot_agent</code> ·{" "}
-                    {activeModel ? activeModel : "Meko 2 Datapacks + SQL"}
+                    {providerOverride && providerOverride !== activeProvider
+                      ? `${formatProviderLabel(providerOverride)} Default`
+                      : activeModel
+                      ? activeModel
+                      : "Meko 2 Datapacks + SQL"}
                   </p>
                 </div>
               </div>

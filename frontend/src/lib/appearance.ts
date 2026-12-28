@@ -362,7 +362,10 @@ export function buildAppearanceBackgroundStyle(
 
   const safeCustomUrl = sanitizeImageUrl(settings.customWallpaperUrl);
   if (safeCustomUrl) {
-    const wash = Math.max(0.1, Math.min(0.92, 1 - settings.wallpaperOpacity / 100));
+    const rawOpacity = Number.isFinite(settings.wallpaperOpacity)
+      ? settings.wallpaperOpacity
+      : 28;
+    const wash = Math.max(0.1, Math.min(0.92, 1 - rawOpacity / 100));
     layers.push(
       `linear-gradient(rgba(255, 255, 255, ${wash.toFixed(2)}), rgba(248, 250, 252, ${wash.toFixed(2)}))`
     );

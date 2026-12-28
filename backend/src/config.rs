@@ -29,17 +29,30 @@ impl AppConfig {
         let _ = dotenvy::dotenv();
         let _ = dotenvy::from_filename("../.env");
 
-        let explicit_key = env::var("LLM_API_KEY").unwrap_or_default();
-        let anthropic_env = env::var("ANTHROPIC_API_KEY").unwrap_or_default();
-        let openai_env = env::var("OPENAI_API_KEY").unwrap_or_default();
+        let explicit_key = env::var("LLM_API_KEY")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let anthropic_env = env::var("ANTHROPIC_API_KEY")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let openai_env = env::var("OPENAI_API_KEY")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         let opencode_env = env::var("OPENCODE_API_KEY")
             .or_else(|_| env::var("OPENCODE_ZEN_API_KEY"))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         let gemini_env = env::var("GEMINI_API_KEY")
             .or_else(|_| env::var("GOOGLE_API_KEY"))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .trim()
+            .to_string();
 
-        let llm_provider = env::var("LLM_PROVIDER").unwrap_or_else(|_| {
+        let raw_llm_provider = env::var("LLM_PROVIDER").unwrap_or_else(|_| {
             if !anthropic_env.is_empty() {
                 "anthropic".to_string()
             } else if !opencode_env.is_empty() {
@@ -52,6 +65,9 @@ impl AppConfig {
                 "heuristic".to_string()
             }
         });
+        let llm_provider = crate::llm::normalize_provider_id(&raw_llm_provider)
+            .unwrap_or("heuristic")
+            .to_string();
 
         let anthropic_api_key = if !anthropic_env.is_empty() {
             anthropic_env

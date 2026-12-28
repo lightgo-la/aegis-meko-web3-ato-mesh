@@ -11,16 +11,28 @@ import {
   TraceDetail,
 } from "./types";
 
-export const IS_STATIC_DEMO = process.env.NEXT_PUBLIC_STATIC_DEMO === "1";
-export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
+export const IS_STATIC_DEMO =
+  process.env.NEXT_PUBLIC_STATIC_DEMO === "1" ||
+  process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
+export const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(
+  /\/+$/,
+  ""
+);
 
 export type TransportMode = "live" | "snapshot";
 
 let resolvedTransport: TransportMode = IS_STATIC_DEMO ? "snapshot" : "live";
 let liveBackendProbePromise: Promise<boolean> | null = null;
+let liveBackendOfflineUntil = 0;
 
 export function getActiveTransportMode(): TransportMode {
   return resolvedTransport;
+}
+
+export function markLiveBackendOffline(): void {
+  resolvedTransport = "snapshot";
+  liveBackendOfflineUntil = Date.now() + 30_000;
+  liveBackendProbePromise = Promise.resolve(false);
 }
 
 function isRemoteCloudApiBase(apiBase: string): boolean {
@@ -32,8 +44,12 @@ function isRemoteCloudApiBase(apiBase: string): boolean {
   );
 }
 
-async function probeLiveCloudBackend(apiBase: string): Promise<boolean> {
+export async function probeLiveCloudBackend(apiBase: string): Promise<boolean> {
   if (!isRemoteCloudApiBase(apiBase)) return false;
+  if (Date.now() < liveBackendOfflineUntil) {
+    resolvedTransport = "snapshot";
+    return false;
+  }
   if (liveBackendProbePromise) return liveBackendProbePromise;
 
   liveBackendProbePromise = (async () => {
@@ -53,7 +69,7 @@ async function probeLiveCloudBackend(apiBase: string): Promise<boolean> {
     } finally {
       clearTimeout(timer);
     }
-    resolvedTransport = "snapshot";
+    markLiveBackendOffline();
     return false;
   })();
 
@@ -91,6 +107,7 @@ interface LiveSandboxRequestPayload {
   eip712_typed_data?: unknown;
   crx_sha256?: string;
   permissions?: string[];
+  support_action?: string;
   support_ticket_text?: string;
 }
 
@@ -105,10 +122,7 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "211.45.12",
     avg_tx_usd: 420,
     account_balance_usd: 28500,
-    whitelisted_addresses: [
-      "0xColdVaultAlpha000000000000000000000001",
-      "0xC01d000000000000000000000000000000000001",
-    ],
+    whitelisted_addresses: ["0xC01d000000000000000000000000000000000001"],
     account_status: "NORMAL",
   },
   {
@@ -121,10 +135,7 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "76.19.88",
     avg_tx_usd: 650,
     account_balance_usd: 54000,
-    whitelisted_addresses: [
-      "0xColdVaultBeta0000000000000000000000002",
-      "0xC01d000000000000000000000000000000000002",
-    ],
+    whitelisted_addresses: ["0xC01d000000000000000000000000000000000002"],
     account_status: "NORMAL",
   },
   {
@@ -137,10 +148,7 @@ const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
     baseline_ip_prefix: "118.200.14",
     avg_tx_usd: 1100,
     account_balance_usd: 92000,
-    whitelisted_addresses: [
-      "0xDaoTreasurySafe000000000000000000000003",
-      "0xDa00000000000000000000000000000000000003",
-    ],
+    whitelisted_addresses: ["0xDa00000000000000000000000000000000000003"],
     account_status: "NORMAL",
   },
 ];
@@ -194,16 +202,61 @@ function buildRevokeHex(spender?: string | null): string | null {
   return `0x095ea7b3${body.toLowerCase().padStart(64, "0")}${"0".repeat(64)}`;
 }
 
-function buildPermit2LockdownHex(token?: string | null, spender?: string | null): string | null {
+function buildPermit2LockdownBatchHex(
+  tokens: string[],
+  spender?: string | null
+): string | null {
   const spRaw = (spender || "").trim();
   const spBody = spRaw.startsWith("0x") || spRaw.startsWith("0X") ? spRaw.slice(2) : "";
   if (spBody.length !== 40 || !/^[0-9a-fA-F]{40}$/.test(spBody)) return null;
-  const tokRaw = (token || "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48").trim();
-  const tokBody =
-    (tokRaw.startsWith("0x") || tokRaw.startsWith("0X") ? tokRaw.slice(2) : "").length === 40
-      ? tokRaw.slice(2).toLowerCase()
-      : "a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
-  return `0xcc53287f${"20".padStart(64, "0")}${"1".padStart(64, "0")}${tokBody.padStart(64, "0")}${spBody.toLowerCase().padStart(64, "0")}`;
+  const cleanTokens: string[] = [];
+  for (const raw of tokens) {
+    const t = (raw || "").trim();
+    const tb = t.startsWith("0x") || t.startsWith("0X") ? t.slice(2) : "";
+    if (tb.length === 40 && /^[0-9a-fA-F]{40}$/.test(tb)) {
+      const lower = tb.toLowerCase();
+      if (!cleanTokens.includes(lower)) cleanTokens.push(lower);
+    }
+  }
+  if (cleanTokens.length === 0) return null;
+  const countHex = cleanTokens.length.toString(16);
+  let out = `0xcc53287f${"20".padStart(64, "0")}${countHex.padStart(64, "0")}`;
+  for (const tb of cleanTokens) {
+    out += `${tb.padStart(64, "0")}${spBody.toLowerCase().padStart(64, "0")}`;
+  }
+  return out;
+}
+
+function buildPermit2InvalidateNonceHex(nonceRaw?: string | number | null): string {
+  let nonce = BigInt(0);
+  try {
+    const s = String(nonceRaw ?? "0").trim();
+    if (s) nonce = BigInt(s);
+  } catch {
+    nonce = BigInt(0);
+  }
+  const wordPos = (nonce >> BigInt(8)) & ((BigInt(1) << BigInt(248)) - BigInt(1));
+  const bitPos = nonce & BigInt(0xff);
+  const mask = BigInt(1) << bitPos;
+  return `0x3ff9dcb1${wordPos.toString(16).padStart(64, "0")}${mask.toString(16).padStart(64, "0")}`;
+}
+
+function parseWeiHexToUsd(rawVal?: unknown): number | undefined {
+  if (typeof rawVal !== "string") return undefined;
+  const trimmed = rawVal.trim();
+  const hex =
+    trimmed.startsWith("0x") || trimmed.startsWith("0X") ? trimmed.slice(2) : "";
+  if (!hex || !/^[0-9a-fA-F]+$/.test(hex)) return undefined;
+  const nz = hex.replace(/^0+/, "");
+  if (!nz) return 0;
+  if (nz.length > 30) return 1_000_000_000;
+  try {
+    const wei = BigInt(`0x${nz}`);
+    const eth = Number(wei) / 1e18;
+    return Math.round(eth * 3200 * 100) / 100;
+  } catch {
+    return undefined;
+  }
 }
 
 function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null {
@@ -256,6 +309,28 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
       countermeasure_calldata: approved && opBody ? `0xa22cb465${opBody.padStart(64, "0")}${"0".repeat(64)}` : null,
     };
   }
+  if (sel === "d505accf" && args.length >= 448) {
+    const spender = wordAddr(args.slice(64, 128));
+    const valWord = args.slice(128, 192);
+    const dlWord = args.slice(192, 256);
+    const unlim = wordUnlimited(valWord);
+    const dlFar =
+      !/^0+$/.test(dlWord.slice(0, 48)) ||
+      parseInt(dlWord.slice(48, 64), 16) > 4_000_000_000;
+    return {
+      protocol: "EVM_CALLDATA",
+      selector: `0x${sel}`,
+      method: "EIP2612_PERMIT",
+      spender_or_target: spender,
+      raw_amount_hex: `0x${valWord.toLowerCase()}`,
+      is_unlimited_approval: unlim,
+      is_gasless_permit: true,
+      deadline_unbounded: dlFar,
+      risk_summary: `Decoded EIP-2612 permit(spender=${spender || "unknown"}, unlimited=${unlim})`,
+      countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
+      countermeasure_calldata: buildRevokeHex(spender),
+    };
+  }
   if (sel === "a9059cbb" && args.length >= 128) {
     const to = wordAddr(args.slice(0, 64));
     return {
@@ -268,6 +343,22 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
       is_gasless_permit: false,
       deadline_unbounded: false,
       risk_summary: `Decoded ERC-20 transfer(to=${to || "unknown"})`,
+      countermeasure_kind: "SESSION_FREEZE",
+      countermeasure_calldata: null,
+    };
+  }
+  if (sel === "23b872dd" && args.length >= 192) {
+    const to = wordAddr(args.slice(64, 128));
+    return {
+      protocol: "EVM_CALLDATA",
+      selector: `0x${sel}`,
+      method: "ERC20_TRANSFER_FROM",
+      spender_or_target: to,
+      raw_amount_hex: `0x${args.slice(128, 192).toLowerCase()}`,
+      is_unlimited_approval: false,
+      is_gasless_permit: false,
+      deadline_unbounded: false,
+      risk_summary: `Decoded ERC-20 transferFrom(to=${to || "unknown"})`,
       countermeasure_kind: "SESSION_FREEZE",
       countermeasure_calldata: null,
     };
@@ -295,24 +386,62 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
     } catch {
       return null;
     }
-  } else if (raw && typeof raw === "object") {
+  } else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     obj = raw as Record<string, unknown>;
   }
-  if (!obj) return null;
+  if (!obj || !obj.message || typeof obj.message !== "object" || Array.isArray(obj.message)) {
+    return null;
+  }
 
-  const primary = String(obj.primaryType || "");
+  const primary = String(obj.primaryType || "").trim();
+  const hasEnvelope = Boolean(primary || obj.domain || obj.types);
+  if (!hasEnvelope) return null;
+
   const domain = (obj.domain as Record<string, unknown>) || {};
   const domainName = String(domain.name || "EIP712");
-  const msg = (obj.message as Record<string, unknown>) || {};
+  const msg = obj.message as Record<string, unknown>;
+
+  if (primary.toLowerCase() === "ordercomponents" || domainName.toLowerCase() === "seaport") {
+    const offerArr = Array.isArray(msg.offer) ? msg.offer : [];
+    const consArr = Array.isArray(msg.consideration)
+      ? (msg.consideration as Record<string, unknown>[])
+      : [];
+    const recRaw = String(consArr[0]?.recipient || msg.zone || "").trim();
+    const rec = /^0x[0-9a-fA-F]{40}$/.test(recRaw) ? recRaw.toLowerCase() : null;
+    const zeroCons = offerArr.length > 0 && consArr.length === 0;
+    return {
+      protocol: "EIP712_TYPED_DATA",
+      selector: `${domainName}::OrderComponents`,
+      method: "SEAPORT_ORDER_SIGNATURE",
+      spender_or_target: rec,
+      raw_amount_hex: null,
+      is_unlimited_approval: zeroCons,
+      is_gasless_permit: true,
+      deadline_unbounded: Number(msg.endTime ?? 0) > 4_000_000_000,
+      risk_summary: `Decoded gasless Seaport order (offer_items=${offerArr.length}, consideration_items=${consArr.length})`,
+      countermeasure_kind: "SESSION_FREEZE",
+      countermeasure_calldata: null,
+    };
+  }
+
   const rawDetails = msg.details;
+  const rawPermitted = msg.permitted;
+  const isSigTransfer =
+    primary.toLowerCase() === "permittransferfrom" ||
+    primary.toLowerCase() === "permitbatchtransferfrom" ||
+    Boolean(rawPermitted);
   const batchArr = Array.isArray(rawDetails)
     ? (rawDetails as Record<string, unknown>[])
+    : Array.isArray(rawPermitted)
+    ? (rawPermitted as Record<string, unknown>[])
     : null;
   const details =
     !batchArr && rawDetails && typeof rawDetails === "object"
       ? (rawDetails as Record<string, unknown>)
+      : !batchArr && rawPermitted && typeof rawPermitted === "object"
+      ? (rawPermitted as Record<string, unknown>)
       : {};
-  const spenderRaw = String(msg.spender || msg.operator || "").trim();
+  const spenderRaw = String(msg.spender || msg.operator || msg.to || "").trim();
   const spender =
     /^0x[0-9a-fA-F]{40}$/.test(spenderRaw) ? spenderRaw.toLowerCase() : null;
 
@@ -325,11 +454,13 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
       const nz = hex.replace(/^0+/, "");
       return nz.length >= 25 || (nz.length === 24 && /^f{8}/i.test(nz));
     }
+    const sci = clean.match(/^\d+(?:\.\d+)?[eE]\+?(\d+)$/);
+    if (sci) return Number(sci[1]) >= 28;
     if (!/^\d+$/.test(clean)) return false;
     return clean.replace(/^0+/, "").length >= 29;
   };
 
-  let token: string | null = null;
+  const tokens: string[] = [];
   let amtStr = String(details.amount ?? msg.value ?? msg.amount ?? "");
   let anyBatchUnlim = false;
   let anyBatchDl = false;
@@ -337,7 +468,10 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   if (batchArr) {
     for (const item of batchArr) {
       const tRaw = String(item?.token || "").trim();
-      if (!token && /^0x[0-9a-fA-F]{40}$/.test(tRaw)) token = tRaw.toLowerCase();
+      if (/^0x[0-9a-fA-F]{40}$/.test(tRaw)) {
+        const lower = tRaw.toLowerCase();
+        if (!tokens.includes(lower)) tokens.push(lower);
+      }
       const iAmt = String(item?.amount ?? "");
       if (looksUnlimVal(iAmt)) {
         anyBatchUnlim = true;
@@ -349,38 +483,78 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
     }
   } else {
     const tokenRaw = String(details.token || "").trim();
-    token = /^0x[0-9a-fA-F]{40}$/.test(tokenRaw) ? tokenRaw.toLowerCase() : null;
+    if (/^0x[0-9a-fA-F]{40}$/.test(tokenRaw)) tokens.push(tokenRaw.toLowerCase());
   }
 
-  const dlStr = String(msg.sigDeadline ?? msg.deadline ?? details.expiration ?? "");
-  const isBatch = primary.toLowerCase() === "permitbatch" || Boolean(batchArr);
+  const allowedBool =
+    msg.allowed === true || String(msg.allowed || "").toLowerCase() === "true";
+  const dlStr = String(
+    msg.sigDeadline ?? msg.deadline ?? msg.expiry ?? details.expiration ?? ""
+  );
+  const isBatch =
+    primary.toLowerCase() === "permitbatch" ||
+    primary.toLowerCase() === "permitbatchtransferfrom" ||
+    Boolean(batchArr);
   const isPermit2 =
     primary.toLowerCase() === "permitsingle" ||
+    isSigTransfer ||
     isBatch ||
     domainName.toLowerCase() === "permit2";
-  if (!isPermit2 && primary.toLowerCase() !== "permit" && !spender) return null;
+  const isPermit = isPermit2 || primary.toLowerCase() === "permit";
 
-  const unlimited = anyBatchUnlim || looksUnlimVal(amtStr);
+  if (!isPermit && !spender) {
+    const lbl = primary || "TypedMessage";
+    return {
+      protocol: "EIP712_TYPED_DATA",
+      selector: `${domainName}::${lbl}`,
+      method: "EIP712_CUSTOM_SIGNATURE",
+      spender_or_target: null,
+      raw_amount_hex: null,
+      is_unlimited_approval: false,
+      is_gasless_permit: false,
+      deadline_unbounded: false,
+      risk_summary: `Decoded non-permit EIP-712 message ${lbl} (domain=${domainName})`,
+      countermeasure_kind: "SESSION_FREEZE",
+      countermeasure_calldata: null,
+    };
+  }
+
+  const unlimited =
+    anyBatchUnlim || looksUnlimVal(amtStr) || (isPermit && allowedBool);
   const unboundedDl = anyBatchDl || Number(dlStr) > 4_000_000_000;
+  const nonceVal = (msg.nonce ?? details.nonce ?? 0) as string | number;
+
+  const cmKind = isSigTransfer
+    ? "PERMIT2_INVALIDATE_NONCES"
+    : isPermit2
+    ? "PERMIT2_LOCKDOWN"
+    : "ERC20_REVOKE_APPROVE_0";
+  const cmCalldata = isSigTransfer
+    ? buildPermit2InvalidateNonceHex(nonceVal)
+    : isPermit2
+    ? buildPermit2LockdownBatchHex(tokens, spender)
+    : buildRevokeHex(spender);
 
   return {
     protocol: "EIP712_TYPED_DATA",
-    selector: isPermit2
+    selector: isSigTransfer
+      ? isBatch
+        ? "Permit2::PermitBatchTransferFrom"
+        : "Permit2::PermitTransferFrom"
+      : isPermit2
       ? isBatch
         ? "Permit2::PermitBatch"
         : "Permit2::PermitSingle"
       : `${domainName}::${primary}`,
     method: isPermit2 ? "PERMIT2_GASLESS_APPROVAL" : "EIP2612_GASLESS_PERMIT",
     spender_or_target: spender,
-    raw_amount_hex: amtStr || null,
+    raw_amount_hex: amtStr || (allowedBool ? "MAX_BOOL_ALLOWED" : null),
     is_unlimited_approval: unlimited,
     is_gasless_permit: true,
     deadline_unbounded: unboundedDl,
     risk_summary: `Decoded gasless EIP-712 ${primary} (domain=${domainName}, spender=${spender || "unknown"}, unlimited=${unlimited})`,
-    countermeasure_kind: isPermit2 ? "PERMIT2_LOCKDOWN" : "ERC20_REVOKE_APPROVE_0",
-    countermeasure_calldata: isPermit2
-      ? buildPermit2LockdownHex(token, spender)
-      : buildRevokeHex(spender),
+    countermeasure_kind: cmKind,
+    countermeasure_calldata: cmCalldata,
   };
 }
 
@@ -485,8 +659,10 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
     Boolean(decodedIntent?.is_unlimited_approval) ||
     ua.includes("headless") ||
     ua.includes("playwright") ||
-    (action || "").includes("MAX_UINT256") ||
-    (action || "").includes("PERMIT2");
+    (failed >= 5 && isTor) ||
+    (action || "").toUpperCase().includes("MAX_UINT256") ||
+    (action || "").toUpperCase().includes("PERMIT2") ||
+    (action || "").toUpperCase().includes("BRIDGE_EXIT");
 
   if (channel === "login") {
     if (failed >= 3) { score += 20; reasons.push(`${failed} failed credential attempts in 15m`); }
@@ -500,17 +676,74 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
     if (dev !== acct.baseline_device_hash) { score += 14; reasons.push(`Unrecognized device ${dev}`); }
     if (decodedIntent?.is_unlimited_approval) { score += 12; reasons.push(decodedIntent.risk_summary); }
     score = Math.min(score, 56);
+  } else if (channel === "support") {
+    const supAct = (body.support_action || "").toUpperCase();
+    const ticket = (body.support_ticket_text || "").toLowerCase();
+    let downgradeFlagged = false;
+    if (
+      supAct.includes("DISABLE_2FA") ||
+      supAct.includes("RESET_MFA") ||
+      supAct.includes("BYPASS_WHITELIST") ||
+      supAct.includes("OTP")
+    ) {
+      score += 34;
+      downgradeFlagged = true;
+      reasons.push(`Security downgrade requested (${body.support_action})`);
+    }
+    const urgent =
+      /urgent|immediately|bypass|skip cooldown|emergency/.test(ticket);
+    const authTarget =
+      /2fa|authenticator|whitelist|passkey|lost phone/.test(ticket);
+    if (urgent && authTarget) {
+      score += downgradeFlagged ? 8 : 34;
+      reasons.push("Social-engineering urgency detected in support transcript");
+    }
+    if (isTor) {
+      score += 12;
+      reasons.push("Support ticket from Tor/VPN");
+    }
+    score = Math.min(score, 48);
   } else if (channel === "transaction") {
     const whitelisted = Boolean(dest && acct.whitelisted_addresses.some((w) => w.toLowerCase() === dest.toLowerCase()));
-    if (!whitelisted && decodedIntent?.is_unlimited_approval) {
-      score += decodedIntent.is_gasless_permit ? 86 : 82;
-      reasons.push(decodedIntent.risk_summary);
-    } else if (!whitelisted && ((action || "").toUpperCase() === "ERC20_APPROVE_MAX_UINT256" || (action || "").toUpperCase() === "PERMIT2_GASLESS_APPROVAL")) {
-      score += 82; reasons.push("Unlimited ERC-20 MAX_UINT256 approve to unverified spender");
-    } else if (!whitelisted && (txUsd || 0) >= 5000) {
-      score += 80; reasons.push(`High-value exit ($${txUsd?.toFixed(2)}) to unverified address`);
+    const amt = txUsd && Number.isFinite(txUsd) && txUsd > 0 ? txUsd : 0;
+    const pctBal = acct.account_balance_usd > 0 ? amt / acct.account_balance_usd : 0;
+    const avgSpike = acct.avg_tx_usd > 0 && amt >= acct.avg_tx_usd * 6;
+    const upperAct = (action || "").toUpperCase();
+
+    if (!whitelisted) {
+      if (upperAct.includes("PROBE") || (amt > 0 && amt <= 5)) {
+        score += 26;
+        reasons.push(`Micro dust probe ($${amt.toFixed(2)}) to unverified address`);
+      }
+      if (decodedIntent?.is_unlimited_approval) {
+        score += decodedIntent.is_gasless_permit ? 86 : 82;
+        reasons.push(decodedIntent.risk_summary);
+      } else if (upperAct === "ERC20_APPROVE_MAX_UINT256" || upperAct === "PERMIT2_GASLESS_APPROVAL") {
+        score += 82;
+        reasons.push("Unlimited ERC-20 MAX_UINT256 approve to unverified spender");
+      } else if (
+        upperAct === "BRIDGE_EXIT_TRANSFER" ||
+        pctBal >= 0.6 ||
+        (avgSpike && amt >= 10000) ||
+        amt >= 5000
+      ) {
+        score += 80;
+        reasons.push(`High-value exit ($${amt.toFixed(2)}) to unverified address`);
+      } else if (pctBal >= 0.15 || avgSpike || amt >= 1000) {
+        score += 24;
+        reasons.push(`Unwhitelisted value transfer ($${amt.toFixed(2)}) above baseline`);
+      } else if (amt > 5) {
+        score += 18;
+        reasons.push(`Transfer ($${amt.toFixed(2)}) to unwhitelisted destination`);
+      }
+      if (isTor) {
+        score += 10;
+        reasons.push("Transaction initiated over Tor/VPN");
+      }
+    } else if (geoChanged || dev !== acct.baseline_device_hash) {
+      score += 8;
+      reasons.push("Whitelisted transfer from new geo/device");
     }
-    if (isTor && !whitelisted) { score += 10; reasons.push("Transaction initiated over Tor/VPN"); }
   }
 
   const priorSignals = demoEvents.filter((e) => e.user_id === acct.user_id && e.channel !== channel && e.signal_saved);
@@ -523,9 +756,21 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
   }));
 
   const distinctSubnetUsers = new Set([...demoEvents.filter((e) => subnetOf(e.ip_address) === subnet).map((e) => e.user_id), acct.user_id]).size;
-  const distinctExtUsers = ext.startsWith("ext_")
-    ? new Set([...demoEvents.filter((e) => e.wallet_extension === ext).map((e) => e.user_id), acct.user_id]).size
-    : 0;
+  const crxLower = (body.crx_sha256 || "").trim().toLowerCase();
+  const distinctExtUsers =
+    crxFinding && crxLower
+      ? new Set([
+          ...demoEvents
+            .filter((e) => e.reason.toLowerCase().includes(crxLower))
+            .map((e) => e.user_id),
+          acct.user_id,
+        ]).size
+      : ext.startsWith("ext_")
+      ? new Set([
+          ...demoEvents.filter((e) => e.wallet_extension === ext).map((e) => e.user_id),
+          acct.user_id,
+        ]).size
+      : 0;
   const sqlBoost = (distinctSubnetUsers >= 2 && isTor) || distinctExtUsers >= 2 ? 12 : 0;
 
   if (sqlBoost > 0 && score >= 14) {
@@ -568,7 +813,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
   else if (passkeyOk) acct.account_status = "NORMAL";
 
   let autoPromoted = false;
-  if (decision === "BLOCK" && (Boolean(crxFinding) || isTor)) {
+  if (decision === "BLOCK" && Boolean(crxFinding)) {
     demoPromotedExts.add(patternKey);
     if (ext.startsWith("ext_")) demoPromotedExts.add(ext.toLowerCase());
     demoPromotedSubnets.add(subnet);
@@ -578,9 +823,16 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload): Response {
 
   if (reasons.length === 0) reasons.push("Clean baseline activity (Tier 1 Fast Gate)");
 
+  const isApprovalAction =
+    (action || "").toUpperCase().includes("APPROVE") ||
+    (action || "").toUpperCase().includes("PERMIT");
   const revokeCalldata =
-    decision === "BLOCK" || (((action || "").toUpperCase().includes("APPROVE") || (action || "").toUpperCase().includes("PERMIT")) && decision !== "ALLOW")
-      ? decodedIntent?.countermeasure_calldata || buildRevokeHex(dest)
+    decision === "BLOCK" || (isApprovalAction && decision !== "ALLOW")
+      ? decodedIntent
+        ? decodedIntent.countermeasure_calldata
+        : isApprovalAction
+        ? buildRevokeHex(dest)
+        : null
       : null;
 
   const ev: LiveSandboxEvent = {
@@ -646,6 +898,7 @@ async function handleAssistantChat(body: {
   focus_decision_id?: string | null;
   focus_case_id?: string | null;
   focus_user_id?: string | null;
+  provider?: string | null;
 }): Promise<Response> {
   const q = (body.message || "").trim();
   if (!q) return jsonResp({ error: "Message must not be empty" }, 400);
@@ -656,16 +909,50 @@ async function handleAssistantChat(body: {
     loadSnapshotJson<Record<string, TraceDetail>>("traces.json"),
   ]);
 
+  const msgCase = q.match(/\bATO-[A-Z0-9-]+\b/i)?.[0]?.toUpperCase() || null;
+  const msgUser = q.match(/\busr_\d+\b/i)?.[0]?.toLowerCase() || null;
+  const msgDec = q.match(/\bdec_[0-9a-f]+\b/i)?.[0]?.toLowerCase() || null;
+  const msgHandle = q.match(/\b[a-z0-9_]+\.eth\b/i)?.[0]?.toLowerCase() || null;
+  const hasMsgEntity = Boolean(msgCase || msgUser || msgDec || msgHandle);
+
+  const effCaseId = hasMsgEntity ? msgCase : body.focus_case_id || null;
+  const effDecId = hasMsgEntity ? msgDec : body.focus_decision_id || null;
+  let effUserId = hasMsgEntity ? msgUser : body.focus_user_id || null;
+
+  if (!effUserId && msgHandle) {
+    const byHandle = casesData.cases.find(
+      (c) => c.victim_handle.toLowerCase() === msgHandle
+    );
+    if (byHandle) effUserId = byHandle.victim_user_id;
+  }
+  if (!effUserId && effCaseId) {
+    const byCase = casesData.cases.find(
+      (c) => c.attack_case_id.toUpperCase() === effCaseId.toUpperCase()
+    );
+    if (byCase) effUserId = byCase.victim_user_id;
+  }
+
   const allTraces = Object.values(tracesMap);
   const targetTrace =
-    (body.focus_decision_id && tracesMap[body.focus_decision_id]) ||
-    allTraces.find((t) => body.focus_user_id && t.decision.user_id === body.focus_user_id) ||
-    allTraces.find((t) => t.decision.decision === "BLOCK" && t.decision.reason.includes("Self-learning")) ||
+    (effDecId && tracesMap[effDecId]) ||
+    allTraces.find(
+      (t) =>
+        effUserId &&
+        t.decision.user_id === effUserId &&
+        t.decision.decision === "BLOCK"
+    ) ||
+    allTraces.find((t) => effUserId && t.decision.user_id === effUserId) ||
+    allTraces.find(
+      (t) =>
+        t.decision.decision === "BLOCK" &&
+        t.decision.reason.includes("Self-learning")
+    ) ||
     allTraces[0];
 
   const focusedCase = casesData.cases.find(
     (c) =>
-      (body.focus_case_id && c.attack_case_id === body.focus_case_id) ||
+      (effCaseId &&
+        c.attack_case_id.toUpperCase() === effCaseId.toUpperCase()) ||
       (targetTrace && c.victim_user_id === targetTrace.decision.user_id)
   );
 
@@ -716,7 +1003,11 @@ async function handleAssistantChat(body: {
       : "Full Benchmark Overview",
     sources,
     postgres_facts: {},
-    provider: demoLlmOverride?.active_provider || ov.llm_provider || "anthropic",
+    provider:
+      (body.provider && body.provider.trim()) ||
+      demoLlmOverride?.active_provider ||
+      ov.llm_provider ||
+      "anthropic",
     model: demoLlmOverride?.active_model || ov.llm_model || "claude-haiku-5-5",
     tokens_used: 245,
     latency_ms: 38,
@@ -729,26 +1020,51 @@ async function handleAssistantChat(body: {
   return jsonResp(resp);
 }
 
+function hasSuppliedAdminHeader(init?: RequestInit): boolean {
+  if (!init?.headers) return false;
+  if (init.headers instanceof Headers) {
+    return Boolean(init.headers.get("X-Admin-Key") || init.headers.get("x-admin-key"));
+  }
+  if (Array.isArray(init.headers)) {
+    return init.headers.some(([k, v]) => k.toLowerCase() === "x-admin-key" && Boolean(v));
+  }
+  const rec = init.headers as Record<string, string>;
+  return Boolean(rec["X-Admin-Key"] || rec["x-admin-key"]);
+}
+
 export async function apiFetch(
   apiBase: string,
   pathWithQuery: string,
   init?: RequestInit
 ): Promise<Response> {
+  const [rawPath, queryStr = ""] = pathWithQuery.split("?");
+  const isSandboxRoute =
+    rawPath.startsWith("/api/live/") || rawPath === "/api/web3/intercept";
+
   if (!IS_STATIC_DEMO) {
     resolvedTransport = "live";
-    return fetch(`${apiBase}${pathWithQuery}`, init);
-  }
-
-  if (await probeLiveCloudBackend(apiBase)) {
+    const res = await fetch(`${apiBase}${pathWithQuery}`, init);
+    if (res.status === 401 && isSandboxRoute && !hasSuppliedAdminHeader(init)) {
+      // Allow anonymous demo visitors to run interactive sandbox locally when server enforces ADMIN_API_KEY
+    } else {
+      return res;
+    }
+  } else if (await probeLiveCloudBackend(apiBase)) {
     try {
-      return await fetch(`${apiBase}${pathWithQuery}`, init);
+      const res = await fetch(`${apiBase}${pathWithQuery}`, init);
+      if (res.status >= 502 && res.status <= 504) {
+        markLiveBackendOffline();
+      } else if (res.status === 401 && isSandboxRoute && !hasSuppliedAdminHeader(init)) {
+        // Fall through to local interactive sandbox simulation
+      } else {
+        return res;
+      }
     } catch {
-      resolvedTransport = "snapshot";
+      markLiveBackendOffline();
     }
   }
 
   const method = (init?.method || "GET").toUpperCase();
-  const [rawPath, queryStr = ""] = pathWithQuery.split("?");
   const params = new URLSearchParams(queryStr);
   const bodyObj =
     typeof init?.body === "string" && init.body.trim().startsWith("{")
@@ -756,11 +1072,15 @@ export async function apiFetch(
       : {};
 
   if (rawPath === "/api/overview") {
-    const ov = await loadSnapshotJson<OverviewResponse>("overview.json");
-    if (demoLlmOverride) {
-      ov.llm_provider = demoLlmOverride.active_provider;
-      ov.llm_model = demoLlmOverride.active_model;
-    }
+    const rawOv = await loadSnapshotJson<OverviewResponse>("overview.json");
+    const ov: OverviewResponse = demoLlmOverride
+      ? {
+          ...rawOv,
+          llm_provider: demoLlmOverride.active_provider,
+          llm_model: demoLlmOverride.active_model,
+          llm_enabled: demoLlmOverride.llm_enabled,
+        }
+      : rawOv;
     return jsonResp(ov);
   }
   if (rawPath === "/api/cases") {
@@ -788,6 +1108,7 @@ export async function apiFetch(
       ...demoLlmOverride,
       active_provider: prov,
       active_model: mdl,
+      llm_enabled: prov !== "heuristic",
     };
     return jsonResp(demoLlmOverride);
   }
@@ -816,9 +1137,55 @@ export async function apiFetch(
   if (rawPath.startsWith("/api/traces/")) {
     const decId = rawPath.slice("/api/traces/".length);
     const map = await loadSnapshotJson<Record<string, TraceDetail>>("traces.json");
-    const found = map[decId] || Object.values(map)[0];
-    if (!found) return jsonResp({ error: "Decision not found" }, 404);
-    return jsonResp(found);
+    if (map[decId]) {
+      return jsonResp(map[decId]);
+    }
+    for (const parent of Object.values(map)) {
+      const step = parent.user_timeline?.find((s) => s.decision_id === decId);
+      if (step) {
+        const synthesized: TraceDetail = {
+          decision: step,
+          event:
+            parent.event && parent.event.event_id === step.event_id
+              ? parent.event
+              : null,
+          user: parent.user,
+          user_timeline: parent.user_timeline,
+          meko_live_decision_trace: null,
+          revoke_calldata: step.decision === "BLOCK" ? parent.revoke_calldata : null,
+          siem_payload:
+            step.decision === "BLOCK"
+              ? {
+                  event: "aegis_meko.ato_interception",
+                  severity: "CRITICAL",
+                  account_id: step.user_id,
+                  blocking_agent: step.agent_name,
+                  risk_score: step.risk_score,
+                  summary: step.reason,
+                }
+              : null,
+        };
+        return jsonResp(synthesized);
+      }
+    }
+    const decBundle = await loadSnapshotJson<{ decisions: AgentDecision[] }>(
+      "decisions.json"
+    );
+    const fallbackDec = decBundle.decisions?.find((d) => d.decision_id === decId);
+    if (fallbackDec) {
+      return jsonResp({
+        decision: fallbackDec,
+        event: null,
+        user: null,
+        user_timeline: decBundle.decisions.filter(
+          (d) => d.user_id === fallbackDec.user_id
+        ),
+        meko_live_decision_trace: null,
+        revoke_calldata: null,
+        siem_payload: null,
+      });
+    }
+    return jsonResp({ error: "Decision not found" }, 404);
   }
   if (rawPath === "/api/export") {
     const fmt = params.get("format") || "json";
@@ -834,7 +1201,15 @@ export async function apiFetch(
     });
   }
   if (rawPath === "/api/assistant/chat") {
-    return handleAssistantChat(bodyObj as { message?: string; focus_decision_id?: string | null; focus_case_id?: string | null; focus_user_id?: string | null });
+    return handleAssistantChat(
+      bodyObj as {
+        message?: string;
+        focus_decision_id?: string | null;
+        focus_case_id?: string | null;
+        focus_user_id?: string | null;
+        provider?: string | null;
+      }
+    );
   }
   if (rawPath === "/api/assistant/memorize") {
     const note = String(bodyObj.note || "").trim();
@@ -855,32 +1230,77 @@ export async function apiFetch(
     return handleSandboxEvaluate(bodyObj as LiveSandboxRequestPayload);
   }
   if (rawPath === "/api/web3/intercept") {
-    const methodName = String(bodyObj.method || "");
+    const rpcId = "id" in bodyObj ? bodyObj.id : null;
+    const methodName = String(bodyObj.method || "").trim();
+    if (!Array.isArray(bodyObj.params) && bodyObj.params !== undefined && bodyObj.params !== null) {
+      return jsonResp(
+        { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "JSON-RPC 'params' must be an array" } },
+        400
+      );
+    }
     const rpcParams = Array.isArray(bodyObj.params) ? bodyObj.params : [];
     const ctx = (bodyObj.context as Record<string, unknown>) || {};
     let decoded: DecodedWeb3Intent | null = null;
     let calldata: string | undefined;
     let eip712: unknown;
     let dest: string | undefined;
+    let inferredUsd: number | undefined;
 
     if (methodName === "eth_sendTransaction" || methodName === "eth_signTransaction") {
-      const tx = (rpcParams[0] as Record<string, unknown>) || {};
-      calldata = String(tx.data || tx.input || "");
-      decoded = decodeCalldataClient(calldata);
-      dest = decoded?.spender_or_target || (typeof tx.to === "string" ? tx.to : undefined);
-    } else if (methodName === "eth_signTypedData_v4" || methodName === "eth_signTypedData") {
-      eip712 = rpcParams.length >= 2 ? rpcParams[1] : rpcParams[0];
+      const tx = rpcParams[0];
+      if (!tx || typeof tx !== "object" || Array.isArray(tx)) {
+        return jsonResp(
+          { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "eth_sendTransaction requires transaction object in params[0]" } },
+          400
+        );
+      }
+      const txObj = tx as Record<string, unknown>;
+      const rawData = String(txObj.data || txObj.input || "").trim();
+      if (rawData && rawData !== "0x" && rawData !== "0X") {
+        decoded = decodeCalldataClient(rawData);
+        if (!decoded) {
+          return jsonResp(
+            { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "Invalid hex calldata in transaction data field" } },
+            400
+          );
+        }
+        calldata = rawData;
+      }
+      inferredUsd = parseWeiHexToUsd(txObj.value);
+      dest = decoded?.spender_or_target || (typeof txObj.to === "string" ? txObj.to : undefined);
+    } else if (
+      methodName === "eth_signTypedData_v4" ||
+      methodName === "eth_signTypedData_v3" ||
+      methodName === "eth_signTypedData"
+    ) {
+      if (rpcParams.length === 0) {
+        return jsonResp(
+          { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "eth_signTypedData requires typed-data payload in params" } },
+          400
+        );
+      }
+      const looksTd = (v: unknown) =>
+        (Boolean(v) && typeof v === "object" && !Array.isArray(v)) ||
+        (typeof v === "string" && v.trim().startsWith("{"));
+      eip712 =
+        rpcParams.length >= 2
+          ? looksTd(rpcParams[1])
+            ? rpcParams[1]
+            : looksTd(rpcParams[0])
+            ? rpcParams[0]
+            : rpcParams[1]
+          : rpcParams[0];
       decoded = decodeEip712Client(eip712);
       if (!decoded) {
         return jsonResp(
-          { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Invalid EIP-712 payload" } },
+          { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "Invalid EIP-712 payload" } },
           400
         );
       }
       dest = decoded.spender_or_target || undefined;
     } else {
       return jsonResp(
-        { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Unsupported RPC method" } },
+        { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "Unsupported RPC method" } },
         400
       );
     }
@@ -889,20 +1309,24 @@ export async function apiFetch(
       ...(ctx as LiveSandboxRequestPayload),
       channel: "transaction",
       event_type: `rpc_${methodName}`,
+      tx_amount_usd:
+        typeof ctx.tx_amount_usd === "number" ? ctx.tx_amount_usd : inferredUsd,
       destination_address: dest,
-      contract_action: decoded?.method,
+      contract_action:
+        decoded?.method ||
+        (inferredUsd && inferredUsd > 0 ? "NATIVE_ETH_TRANSFER" : undefined),
       calldata,
       eip712_typed_data: eip712,
     });
     const evalJson = (await evalResp.json()) as { evaluation?: LiveSandboxEvent; error?: string };
     if (!evalJson.evaluation) {
-      return jsonResp({ jsonrpc: "2.0", id: 1, error: { code: -32603, message: evalJson.error || "Failed" } }, 400);
+      return jsonResp({ jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: evalJson.error || "Failed" } }, 400);
     }
     const ev = evalJson.evaluation;
     if (ev.decision === "BLOCK") {
       return jsonResp({
         jsonrpc: "2.0",
-        id: (bodyObj.id as number) || 1,
+        id: rpcId,
         intercepted: true,
         error: {
           code: -32000,
@@ -920,7 +1344,7 @@ export async function apiFetch(
     if (ev.decision === "STEP_UP") {
       return jsonResp({
         jsonrpc: "2.0",
-        id: (bodyObj.id as number) || 1,
+        id: rpcId,
         intercepted: true,
         error: {
           code: -32001,
@@ -936,7 +1360,7 @@ export async function apiFetch(
     }
     return jsonResp({
       jsonrpc: "2.0",
-      id: (bodyObj.id as number) || 1,
+      id: rpcId,
       intercepted: false,
       result: {
         status: "ALLOW",
@@ -951,9 +1375,26 @@ export async function apiFetch(
     const verified = Boolean(bodyObj.verified);
     const acct = demoAccounts.find((a) => a.user_id === uid);
     if (!acct) return jsonResp({ error: "Unknown user_id" }, 400);
+    if (acct.account_status !== "STEP_UP") {
+      return jsonResp(
+        { error: `Account '${uid}' is currently '${acct.account_status}'` },
+        409
+      );
+    }
+    const lastEv = demoEvents.find((e) => e.user_id === uid);
+    const suppliedDev = String(bodyObj.device_hash || "").trim();
+    const effDev =
+      suppliedDev && suppliedDev !== acct.baseline_device_hash
+        ? suppliedDev
+        : lastEv?.device_hash || suppliedDev || acct.baseline_device_hash;
+    const effSubnet = bodyObj.ip_address
+      ? subnetOf(String(bodyObj.ip_address))
+      : lastEv
+      ? subnetOf(lastEv.ip_address)
+      : acct.baseline_ip_prefix;
     acct.account_status = verified ? "NORMAL" : "BLOCKED";
     if (verified) {
-      demoGuardrails.push({ user_id: uid, device_hash: acct.baseline_device_hash, subnet: acct.baseline_ip_prefix });
+      demoGuardrails.push({ user_id: uid, device_hash: effDev, subnet: effSubnet });
     }
     return jsonResp({
       resolved: true,
@@ -961,7 +1402,7 @@ export async function apiFetch(
       new_status: acct.account_status,
       message: verified
         ? `WebAuthn Passkey verified for ${uid}; account unlocked.`
-        : `Step-Up failed for ${uid}; escalated to BLOCKED.`,
+        : `Step-Up escalation complete for ${uid}; account locked to BLOCKED.`,
     });
   }
   if (rawPath === "/api/live/guardrail") {

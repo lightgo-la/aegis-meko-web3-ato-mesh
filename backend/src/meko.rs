@@ -70,24 +70,47 @@ impl MekoClient {
             .with_context(|| format!("Meko MCP HTTP error calling {tool_name}"))?;
 
         let status = resp.status();
+        let is_sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| ct.to_ascii_lowercase().contains("text/event-stream"))
+            .unwrap_or(false);
         let body = resp.text().await?;
         if !status.is_success() {
             return Err(anyhow!("Meko MCP {tool_name} returned {status}: {body}"));
         }
 
-        let sse_frames: Vec<&str> = body
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("data:").map(str::trim))
-            .filter(|s| !s.is_empty())
-            .collect();
+        let mut sse_frames: Vec<String> = Vec::new();
+        if is_sse || body.trim_start().starts_with("event:") || body.trim_start().starts_with("data:") {
+            let mut current_data: Vec<&str> = Vec::new();
+            for line in body.lines() {
+                let trimmed_cr = line.trim_end_matches('\r');
+                if trimmed_cr.trim().is_empty() {
+                    if !current_data.is_empty() {
+                        sse_frames.push(current_data.join("\n"));
+                        current_data.clear();
+                    }
+                    continue;
+                }
+                if let Some(rest) = trimmed_cr.strip_prefix("data:") {
+                    let payload_part = rest.strip_prefix(' ').unwrap_or(rest);
+                    if !payload_part.is_empty() {
+                        current_data.push(payload_part);
+                    }
+                }
+            }
+            if !current_data.is_empty() {
+                sse_frames.push(current_data.join("\n"));
+            }
+        }
 
         let mut parsed: Value = if !sse_frames.is_empty() {
             let chosen = sse_frames
                 .iter()
                 .rev()
-                .copied()
                 .find(|f| f.contains("\"result\"") || f.contains("\"error\""))
-                .unwrap_or(sse_frames[sse_frames.len() - 1]);
+                .unwrap_or(&sse_frames[sse_frames.len() - 1]);
             serde_json::from_str(chosen)
                 .with_context(|| format!("Failed to parse SSE JSON for {tool_name}: {chosen}"))?
         } else {
@@ -201,17 +224,17 @@ impl MekoClient {
         }
 
         if req.promote_shared && !ids.is_empty() {
-            let _ = self
-                .call_tool(
-                    "memory_promote",
-                    json!({
-                        "datapack_id": req.datapack_id,
-                        "conversation_id": req.conversation_id,
-                        "agent_id": req.agent_id,
-                        "memory_ids": ids,
-                    }),
-                )
-                .await;
+            self.call_tool(
+                "memory_promote",
+                json!({
+                    "datapack_id": req.datapack_id,
+                    "conversation_id": req.conversation_id,
+                    "agent_id": req.agent_id,
+                    "memory_ids": ids,
+                }),
+            )
+            .await
+            .context("Meko memory_promote failed")?;
         }
 
         Ok(ids)
@@ -294,7 +317,7 @@ impl MekoClient {
                 "name": agent_name,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
-                "total_tokens": input_tokens + output_tokens,
+                "total_tokens": input_tokens.saturating_add(output_tokens),
                 "model": model,
             }),
         )
