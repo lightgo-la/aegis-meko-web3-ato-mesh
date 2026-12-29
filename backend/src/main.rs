@@ -85,7 +85,11 @@ async fn main() -> anyhow::Result<()> {
     );
     let (initial_sandbox_run_id, initial_wt_signals, initial_wt_patterns) =
         bootstrap::load_or_init_sandbox_session(&db, &fallback_sandbox_id).await;
-    let initial_sandbox_convs = bootstrap::load_sandbox_convs_meta(&db).await;
+    let (initial_sandbox_convs, initial_hitl_patterns, initial_hitl_signals) = tokio::join!(
+        bootstrap::load_sandbox_convs_meta(&db),
+        bootstrap::load_hitl_patterns_meta(&db),
+        bootstrap::load_hitl_signals_meta(&db),
+    );
 
     let http = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -115,7 +119,8 @@ async fn main() -> anyhow::Result<()> {
         audit_bundle_cache: RwLock::new(HashMap::new()),
         telemetry_convs: RwLock::new(None),
         copilot_pat_conv: RwLock::new(None),
-        hitl_patterns: RwLock::new(Vec::new()),
+        hitl_patterns: RwLock::new(initial_hitl_patterns),
+        hitl_signals: RwLock::new(initial_hitl_signals),
         sandbox_run_id: RwLock::new(initial_sandbox_run_id),
         sandbox_convs: RwLock::new(initial_sandbox_convs),
         sandbox_write_through: RwLock::new((initial_wt_signals, initial_wt_patterns)),

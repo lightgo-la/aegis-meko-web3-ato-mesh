@@ -550,6 +550,143 @@ const { apiFetch, probeLiveCloudBackend } = demoSandbox.exports;
     throw new Error(`HITL rule failed to enforce BLOCK in sandbox: ${JSON.stringify(hitlEval)}`);
   }
 
+  // 4b. Bounded gasless PermitSingle, Seaport Dutch-auction endAmount=0, EIP-3009, fail-closed RPC context, & export 400 validation
+  const boundedPermitRes = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 81,
+        dry_run: true,
+        method: "eth_signTypedData_v4",
+        params: [
+          "0xAa1100000000000000000000000000000000aA11",
+          {
+            domain: { name: "Permit2", chainId: 1 },
+            primaryType: "PermitSingle",
+            message: {
+              details: {
+                token: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                amount: "50000000000",
+                expiration: "1750000000",
+              },
+              spender: "0x8888000000000000000000000000000000008888",
+              sigDeadline: "4102444800",
+            },
+          },
+        ],
+        context: { user_id: "sandbox_02" },
+      }),
+    })
+  ).json();
+  if (boundedPermitRes?.error?.data?.decision !== "STEP_UP") {
+    throw new Error(
+      `Bounded gasless PermitSingle without tx_amount_usd bypassed STEP_UP: ${JSON.stringify(boundedPermitRes)}`
+    );
+  }
+
+  const dutchZeroRes = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 82,
+        dry_run: true,
+        method: "eth_signTypedData_v4",
+        params: [
+          "0xBb2200000000000000000000000000000000bB22",
+          {
+            domain: { name: "Seaport", version: "1.5" },
+            primaryType: "OrderComponents",
+            message: {
+              offerer: "0xBb2200000000000000000000000000000000bB22",
+              offer: [{ itemType: 2, token: "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D", identifierOrCriteria: "1" }],
+              consideration: [
+                {
+                  itemType: 0,
+                  startAmount: "1000000000000000000",
+                  endAmount: "0",
+                  recipient: "0xBb2200000000000000000000000000000000bB22",
+                },
+              ],
+              endTime: "4102444800",
+            },
+          },
+        ],
+        context: { user_id: "sandbox_02" },
+      }),
+    })
+  ).json();
+  if (dutchZeroRes?.error?.data?.decision !== "BLOCK") {
+    throw new Error(`Seaport Dutch-auction endAmount=0 drain was not blocked: ${JSON.stringify(dutchZeroRes)}`);
+  }
+
+  const eip3009Res = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 83,
+        dry_run: true,
+        method: "eth_signTypedData_v4",
+        params: [
+          "0xBb2200000000000000000000000000000000bB22",
+          {
+            domain: { name: "USD Coin", version: "2", chainId: 1 },
+            primaryType: "TransferWithAuthorization",
+            message: {
+              from: "0xBb2200000000000000000000000000000000bB22",
+              to: "0x8888000000000000000000000000000000008888",
+              value: "25000000000",
+              validAfter: 0,
+              validBefore: 4102444800,
+              nonce: "0x1234",
+            },
+          },
+        ],
+        context: { user_id: "sandbox_02" },
+      }),
+    })
+  ).json();
+  if (
+    eip3009Res?.error?.data?.decision !== "STEP_UP" ||
+    eip3009Res?.error?.data?.decoded_intent?.method !== "EIP3009_GASLESS_TRANSFER"
+  ) {
+    throw new Error(`EIP-3009 TransferWithAuthorization misclassified: ${JSON.stringify(eip3009Res)}`);
+  }
+
+  const badCtxResp = await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 84,
+      dry_run: true,
+      method: "eth_sendTransaction",
+      params: [{ to: "0x1111111111111111111111111111111111112222", data: "0x" }],
+      context: { user_id: "sandbox_02", tx_amount_usd: "not_a_number" },
+    }),
+  });
+  if (badCtxResp.status !== 400) {
+    throw new Error(`Malformed RPC context failed open with status ${badCtxResp.status}`);
+  }
+
+  const badExportResp = await staticFetch("http://127.0.0.1:8080", "/api/export?format=../../secret&scope=full");
+  if (badExportResp.status !== 400) {
+    throw new Error(`Expected 400 on invalid /api/export format, got ${badExportResp.status}`);
+  }
+  const badGuardResp = await staticFetch("http://127.0.0.1:8080", "/api/live/guardrail", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: "nonexistent_sandbox" }),
+  });
+  if (badGuardResp.status !== 404) {
+    throw new Error(`Expected 404 on unknown guardrail account, got ${badGuardResp.status}`);
+  }
+
   // 5. Supplying admin key exits local fallback back to live server
   typesModule.setStoredAdminKey("secret-admin-key");
   await apiFetch("http://127.0.0.1:8080", "/api/live/state");

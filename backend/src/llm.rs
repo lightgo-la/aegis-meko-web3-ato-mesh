@@ -151,7 +151,7 @@ fn is_disallowed_ipv6(ip6: std::net::Ipv6Addr) -> bool {
     if (seg0 & 0xfe00) == 0xfc00
         || (seg0 & 0xffc0) == 0xfe80
         || (seg0 & 0xffc0) == 0xfec0
-        || (seg0 == 0x2001 && segs[1] == 0x0db8)
+        || (seg0 == 0x2001 && matches!(segs[1], 0x0000 | 0x0002 | 0x0db8))
     {
         return true;
     }
@@ -1008,6 +1008,8 @@ mod tests {
         assert!(validate_base_url("https://0.42.42.42/v1").is_err());
         assert!(validate_base_url("https://240.0.0.1/v1").is_err());
         assert!(validate_base_url("https://[fec0::1]/v1").is_err());
+        assert!(validate_base_url("https://[2001:0000:4136:e378:8000:63bf:3fff:fdd2]/v1").is_err());
+        assert!(validate_base_url("https://[2001:2::1]/v1").is_err());
     }
 
     #[test]

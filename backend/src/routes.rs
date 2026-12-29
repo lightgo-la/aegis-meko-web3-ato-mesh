@@ -93,6 +93,7 @@ pub struct AppState {
     pub telemetry_convs: RwLock<Option<(String, String)>>,
     pub copilot_pat_conv: RwLock<Option<String>>,
     pub hitl_patterns: RwLock<Vec<(String, String)>>,
+    pub hitl_signals: RwLock<Vec<String>>,
     pub sandbox_run_id: RwLock<String>,
     pub sandbox_convs: RwLock<Option<AgentConversations>>,
     pub sandbox_write_through: SandboxWriteThroughCache,
@@ -173,6 +174,7 @@ pub fn check_expensive_rate_limit(
 
 pub async fn invalidate_meko_caches(state: &AppState) {
     *state.overview_meko_cache.write().await = None;
+    *state.deep_health_cache.write().await = None;
     *state.telemetry_cache.write().await = None;
     state.audit_bundle_cache.write().await.clear();
     state.trace_meko_cache.write().await.clear();
@@ -1971,7 +1973,8 @@ async fn evaluate_live_event(
     let llm_target = state.llm.read().await.resolve_target(None, None);
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
-    let (wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    let (mut wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    wt_signals.extend(state.hitl_signals.read().await.iter().cloned());
     wt_patterns.extend(state.hitl_patterns.read().await.iter().cloned());
     let deps = SandboxEvalDeps {
         db: &state.db,
@@ -2230,18 +2233,23 @@ async fn intercept_web3_rpc(
         }
     };
 
-    if !is_dry_run {
-        if let Some(resp) = check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM)
-        {
-            return resp;
-        }
+    if !is_dry_run && check_expensive_rate_limit(&state.admin_rate_limiter, MAX_EXPENSIVE_RPM).is_some() {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "jsonrpc": jsonrpc_ver,
+                "id": rpc_id,
+                "error": {
+                    "code": -32005,
+                    "message": "Rate limit exceeded for live LLM/Meko calls. Please retry in a few seconds."
+                }
+            })),
+        )
+            .into_response();
     }
 
-    let ctx: Web3RpcFirewallContext = rpc_obj
-        .get("context")
-        .cloned()
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or(Web3RpcFirewallContext {
+    let ctx: Web3RpcFirewallContext = match rpc_obj.get("context") {
+        None | Some(Value::Null) => Web3RpcFirewallContext {
             user_id: None,
             ip_address: None,
             geo_city: None,
@@ -2255,7 +2263,25 @@ async fn intercept_web3_rpc(
             tx_amount_usd: None,
             passkey_verified: None,
             asn: None,
-        });
+        },
+        Some(raw_ctx) => match serde_json::from_value(raw_ctx.clone()) {
+            Ok(parsed_ctx) => parsed_ctx,
+            Err(_) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "jsonrpc": jsonrpc_ver,
+                        "id": rpc_id,
+                        "error": {
+                            "code": -32602,
+                            "message": "Invalid 'context' object in RPC firewall request"
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        },
+    };
 
     let eval_req = LiveEvaluateRequest {
         user_id: ctx.user_id,
@@ -2293,7 +2319,8 @@ async fn intercept_web3_rpc(
     };
 
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
-    let (wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    let (mut wt_signals, mut wt_patterns) = state.sandbox_write_through.read().await.clone();
+    wt_signals.extend(state.hitl_signals.read().await.iter().cloned());
     wt_patterns.extend(state.hitl_patterns.read().await.iter().cloned());
 
     let eval_res: anyhow::Result<LiveSandboxEvent> = if is_dry_run {
@@ -2583,22 +2610,32 @@ async fn resolve_live_stepup(
                 .into_response();
         }
 
-        let cidr = format_subnet_cidr(&subnet);
-        let msg = if dev != baseline_dev && dev != "trusted_passkey_device" {
-            format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {cidr} user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
-            )
+        let baseline_subnet = extract_safe_ip_subnet(&baseline_ip_prefix);
+        let non_baseline_subnet = subnet != baseline_subnet
+            && subnet != "invalid-ip"
+            && subnet != "ipv6-local";
+        let non_baseline_dev = dev != baseline_dev && dev != "trusted_passkey_device";
+        let subnet_clause = if non_baseline_subnet {
+            format!("Subnet {} ", format_subnet_cidr(&subnet))
         } else {
-            format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {cidr} user={clean_uid} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
-            )
+            String::new()
         };
+        let dev_clause = if non_baseline_dev {
+            format!(" device={dev}")
+        } else {
+            String::new()
+        };
+        let msg = format!(
+            "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: {subnet_clause}user={clean_uid}{dev_clause} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+        );
+        let pat_id = format!("stepup_pat_{clean_uid}");
         state
             .sandbox_write_through
             .write()
             .await
             .1
-            .push((format!("stepup_pat_{clean_uid}"), msg.clone()));
+            .push((pat_id.clone(), msg.clone()));
+        crate::bootstrap::append_sandbox_pattern_meta(&state.db, &pat_id, &msg).await;
 
         let conv_opt = match session_convs.as_ref().map(|c| c.pattern_conv_id.clone()) {
             Some(c) if !c.is_empty() => Some(c),
@@ -2805,7 +2842,7 @@ async fn reset_live_sandbox(
         .execute(&mut *tx)
         .await;
         let _ = sqlx::query(
-            "DELETE FROM live_sandbox_meta WHERE meta_key IN ('sandbox_convs', 'sandbox_guardrails')",
+            "DELETE FROM live_sandbox_meta WHERE meta_key IN ('sandbox_convs', 'sandbox_guardrails', 'sandbox_patterns')",
         )
         .execute(&mut *tx)
         .await;

@@ -455,6 +455,38 @@ fn json_val_to_str(v: &Value) -> String {
     }
 }
 
+pub fn amount_str_is_positive(raw: &str) -> bool {
+    let clean = raw.trim();
+    if clean.is_empty() || clean.starts_with('-') {
+        return false;
+    }
+    if clean == "MAX_BOOL_ALLOWED" {
+        return true;
+    }
+    if let Some(hex) = clean.strip_prefix("0x").or_else(|| clean.strip_prefix("0X")) {
+        return !hex.is_empty()
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && hex.bytes().any(|b| b != b'0');
+    }
+    if let Some(e_pos) = clean.find(['e', 'E']) {
+        let (mantissa, exp_part) = (&clean[..e_pos], &clean[e_pos + 1..]);
+        let dot_count = mantissa.bytes().filter(|&b| b == b'.').count();
+        let exp_digits = exp_part.strip_prefix(['+', '-']).unwrap_or(exp_part);
+        return !mantissa.is_empty()
+            && dot_count <= 1
+            && mantissa
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b == b'.' || b == b'+')
+            && mantissa.bytes().any(|b| b.is_ascii_digit() && b != b'0')
+            && !exp_digits.is_empty()
+            && exp_digits.bytes().all(|b| b.is_ascii_digit());
+    }
+    let body = clean.strip_prefix('+').unwrap_or(clean);
+    !body.is_empty()
+        && body.bytes().all(|b| b.is_ascii_digit())
+        && body.bytes().any(|b| b != b'0')
+}
+
 pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent> {
     let parsed_owned: Value;
     let obj = if let Some(s) = typed_data.as_str() {
@@ -522,27 +554,32 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
             .map_or(0, Vec::len);
         let consideration_items = cons_arr.map_or(0, Vec::len);
         let offerer_receives_nonzero = match (offerer.as_ref(), cons_arr) {
-            (Some(off), Some(arr)) if !arr.is_empty() => arr.iter().any(|item| {
+            (_, Some(arr)) if arr.is_empty() => false,
+            (None, Some(_)) => false,
+            (Some(off), Some(arr)) => arr.iter().any(|item| {
                 let rec_matches = item
                     .get("recipient")
                     .and_then(|v| v.as_str())
                     .and_then(normalize_evm_address)
                     .as_ref()
                     == Some(off);
-                let amt_str = item
-                    .get("startAmount")
-                    .or_else(|| item.get("endAmount"))
-                    .map(json_val_to_str)
-                    .unwrap_or_default();
-                let nonzero_amt = amt_str.bytes().any(|b| b.is_ascii_digit() && b != b'0')
-                    || amt_str
-                        .strip_prefix("0x")
-                        .or_else(|| amt_str.strip_prefix("0X"))
-                        .map(|h| h.bytes().any(|b| b.is_ascii_hexdigit() && b != b'0'))
-                        .unwrap_or(false);
-                rec_matches && nonzero_amt
+                if !rec_matches {
+                    return false;
+                }
+                let start_opt = item.get("startAmount").map(json_val_to_str);
+                let end_opt = item.get("endAmount").map(json_val_to_str);
+                let has_any = start_opt.is_some() || end_opt.is_some();
+                let start_ok = start_opt
+                    .as_deref()
+                    .map(amount_str_is_positive)
+                    .unwrap_or(true);
+                let end_ok = end_opt
+                    .as_deref()
+                    .map(amount_str_is_positive)
+                    .unwrap_or(true);
+                has_any && start_ok && end_ok
             }),
-            _ => true,
+            (_, None) => offer_items == 0,
         };
         let zero_consideration_drain =
             offer_items > 0 && (consideration_items == 0 || !offerer_receives_nonzero);
@@ -578,14 +615,19 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
 
     let details = message.get("details");
     let permitted = message.get("permitted");
+    let is_eip3009 = primary.eq_ignore_ascii_case("TransferWithAuthorization")
+        || primary.eq_ignore_ascii_case("ReceiveWithAuthorization");
     let is_sig_transfer = primary.eq_ignore_ascii_case("PermitTransferFrom")
         || primary.eq_ignore_ascii_case("PermitBatchTransferFrom")
+        || primary.eq_ignore_ascii_case("PermitWitnessTransferFrom")
+        || primary.eq_ignore_ascii_case("PermitBatchWitnessTransferFrom")
         || permitted.is_some();
     let batch_items = details
         .and_then(|d| d.as_array())
         .or_else(|| permitted.and_then(|p| p.as_array()));
     let is_batch = primary.eq_ignore_ascii_case("PermitBatch")
         || primary.eq_ignore_ascii_case("PermitBatchTransferFrom")
+        || primary.eq_ignore_ascii_case("PermitBatchWitnessTransferFrom")
         || batch_items.is_some();
 
     let mut batch_tokens: Vec<String> = Vec::new();
@@ -652,6 +694,7 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         .get("sigDeadline")
         .or_else(|| message.get("deadline"))
         .or_else(|| message.get("expiry"))
+        .or_else(|| message.get("validBefore"))
         .or_else(|| details.and_then(|d| d.get("expiration")))
         .map(json_val_to_str)
         .unwrap_or_default();
@@ -660,7 +703,7 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         || is_sig_transfer
         || is_batch
         || domain_name.eq_ignore_ascii_case("Permit2");
-    let is_permit = is_permit2 || primary.eq_ignore_ascii_case("Permit");
+    let is_permit = is_permit2 || primary.eq_ignore_ascii_case("Permit") || is_eip3009;
 
     if !is_permit && spender.is_none() {
         let label_primary = if primary.is_empty() {
@@ -695,7 +738,9 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
         .map(json_val_to_str);
 
     let tok_refs: Vec<&str> = batch_tokens.iter().map(String::as_str).collect();
-    let (method, cm_kind, cm_calldata) = if is_sig_transfer {
+    let (method, cm_kind, cm_calldata) = if is_eip3009 {
+        ("EIP3009_GASLESS_TRANSFER", "SESSION_FREEZE", None)
+    } else if is_sig_transfer {
         (
             "PERMIT2_GASLESS_APPROVAL",
             "PERMIT2_INVALIDATE_NONCES",
@@ -1058,5 +1103,42 @@ mod tests {
             dec_sea.spender_or_target.as_deref(),
             Some("0xcafebabe00000000000000000000000000009999")
         );
+
+        let seaport_dutch_zero = json!({
+            "domain": { "name": "Seaport", "version": "1.5" },
+            "primaryType": "OrderComponents",
+            "message": {
+                "offerer": "0xAa1100000000000000000000000000000000aA11",
+                "offer": [{ "itemType": 2, "token": "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D", "identifierOrCriteria": "1" }],
+                "consideration": [{
+                    "itemType": 0,
+                    "startAmount": "1000000000000000000",
+                    "endAmount": "0",
+                    "recipient": "0xAa1100000000000000000000000000000000aA11"
+                }],
+                "endTime": "4102444800"
+            }
+        });
+        let dec_dutch = decode_eip712_typed_data(&seaport_dutch_zero).expect("Seaport Dutch-auction-to-zero drain");
+        assert!(dec_dutch.is_unlimited_approval);
+
+        let eip3009 = json!({
+            "domain": { "name": "USD Coin", "version": "2", "chainId": 1 },
+            "primaryType": "TransferWithAuthorization",
+            "message": {
+                "from": "0xAa1100000000000000000000000000000000aA11",
+                "to": "0xCafeBabe00000000000000000000000000009999",
+                "value": "25000000000",
+                "validAfter": 0,
+                "validBefore": 4102444800u64,
+                "nonce": "0x1234"
+            }
+        });
+        let dec_3009 = decode_eip712_typed_data(&eip3009).expect("EIP-3009 TransferWithAuthorization");
+        assert_eq!(dec_3009.method, "EIP3009_GASLESS_TRANSFER");
+        assert!(dec_3009.is_gasless_permit);
+        assert!(dec_3009.deadline_unbounded);
+        assert_eq!(dec_3009.countermeasure_kind, "SESSION_FREEZE");
+        assert!(dec_3009.countermeasure_calldata.is_none());
     }
 }

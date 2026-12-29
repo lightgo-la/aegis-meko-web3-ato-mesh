@@ -3,7 +3,12 @@
 import React, { useState } from "react";
 import { ArrowRight, Brain, CheckCircle2, Database, Layers, RefreshCw, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { apiFetch } from "@/lib/demoApi";
-import { adminMutationHeaders, MekoTelemetryResponse, SelfLearningVerifyItem } from "@/lib/types";
+import {
+  adminMutationHeaders,
+  extractErrorFromText,
+  MekoTelemetryResponse,
+  SelfLearningVerifyItem,
+} from "@/lib/types";
 
 interface MekoTelemetryPanelProps {
   apiBase: string;
@@ -44,7 +49,14 @@ export function MekoTelemetryPanel({
         headers: adminMutationHeaders(),
         body: JSON.stringify({}),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        throw new Error(
+          extractErrorFromText(
+            await res.text(),
+            `Verification failed (HTTP ${res.status})`
+          )
+        );
+      }
       const data = await res.json();
       setVerifyResults(data.verifications || []);
       await onVerified?.();
@@ -353,7 +365,9 @@ export function MekoTelemetryPanel({
           <div className="mt-4 space-y-2.5">
             {todos.length === 0 ? (
               <p className="py-6 text-center text-slate-400">
-                Fetching Meko Cloud self-learning status...
+                {telemetry
+                  ? "No pending self-learning shortfalls detected."
+                  : "Fetching Meko Cloud self-learning status..."}
               </p>
             ) : (
               todos.map((td) => (

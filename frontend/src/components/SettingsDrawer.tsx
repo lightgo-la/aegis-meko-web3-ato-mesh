@@ -31,6 +31,7 @@ import {
 import { apiFetch } from "@/lib/demoApi";
 import {
   adminMutationHeaders,
+  extractErrorFromText,
   getStoredAdminKey,
   PublicLlmStatus,
   setStoredAdminKey,
@@ -154,10 +155,13 @@ export function SettingsDrawer({
           api_key: apiKeyDraft.trim() || undefined,
         }),
       });
-      const data = await res.json();
+      const rawTxt = await res.text();
       if (!res.ok) {
-        throw new Error(data?.error || "Failed updating AI engine config");
+        throw new Error(
+          extractErrorFromText(rawTxt, "Failed updating AI engine config")
+        );
       }
+      const data: PublicLlmStatus = JSON.parse(rawTxt);
       setApiKeyDraft("");
       onLlmUpdated(data);
       setLlmMsg({
@@ -186,16 +190,25 @@ export function SettingsDrawer({
           api_key: apiKeyDraft.trim() || undefined,
         }),
       });
-      const data: TestLlmResponse = await res.json();
-      if (!data.ok) {
+      const rawTxt = await res.text();
+      let data: Partial<TestLlmResponse> | null = null;
+      try {
+        data = JSON.parse(rawTxt) as Partial<TestLlmResponse>;
+      } catch {
+        // non-JSON error body
+      }
+      if (!res.ok || !data?.ok) {
+        const provLabel = data?.provider || selectedProv;
+        const errMsg =
+          data?.error || extractErrorFromText(rawTxt, "Connection test failed");
         setLlmMsg({
           ok: false,
-          text: `${data.provider}: ${data.error || "Connection test failed"}`,
+          text: `${provLabel}: ${errMsg}`,
         });
       } else {
         setLlmMsg({
           ok: true,
-          text: `Connected to ${data.provider} (${data.model}) in ${data.latency_ms}ms — "${data.reply || "OK"}"`,
+          text: `Connected to ${data.provider || selectedProv} (${data.model || modelDraft}) in ${data.latency_ms ?? 1}ms — "${data.reply || "OK"}"`,
         });
       }
     } catch (err) {

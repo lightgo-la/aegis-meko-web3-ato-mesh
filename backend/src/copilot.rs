@@ -14,7 +14,8 @@ use crate::llm::{generate_completion_for_target, LlmMessage};
 use crate::meko::MemoryWriteRequest;
 use crate::models::{
     AgentDecision, AssistantChatRequest, AssistantChatResponse, AssistantHistoryMessage,
-    AssistantMemorizeRequest, BenchmarkRun, RetrievalItem, SecurityEvent, UserProfile,
+    AssistantMemorizeRequest, BenchmarkRun, LiveSandboxAccount, LiveSandboxEvent, RetrievalItem,
+    SecurityEvent, UserProfile,
 };
 use crate::routes::{
     check_expensive_rate_limit, invalidate_meko_caches, require_admin_auth, AppState,
@@ -48,13 +49,16 @@ pub fn extract_entities_from_text(
         }
         let upper = tok.to_ascii_uppercase();
         let lower = tok.to_ascii_lowercase();
-        if case_id.is_none() && upper.starts_with("ATO-") && tok.len() >= 7 {
+        if case_id.is_none() && upper.starts_with("ATO-") && tok.len() >= 6 {
             case_id = Some(upper);
-        } else if user_id.is_none() && lower.starts_with("usr_") && tok.len() >= 6 {
+        } else if user_id.is_none()
+            && (lower.starts_with("usr_") || lower.starts_with("sandbox_"))
+            && tok.len() >= 6
+        {
             user_id = Some(lower);
         } else if decision_id.is_none() && lower.starts_with("dec_") && tok.len() >= 8 {
             decision_id = Some(lower);
-        } else if eth_handle.is_none() && lower.ends_with(".eth") && tok.len() >= 6 {
+        } else if eth_handle.is_none() && lower.ends_with(".eth") && tok.len() >= 5 {
             eth_handle = Some(lower);
         }
     }
@@ -223,13 +227,9 @@ pub async fn assistant_chat(
             .map(|s| s.to_string())
     };
 
-    let (with_res, without_res, status_counts_res) = tokio::join!(
+    let (with_res, status_counts_res) = tokio::join!(
         sqlx::query_as::<_, BenchmarkRun>(
             "SELECT * FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
-        )
-        .fetch_optional(&state.db),
-        sqlx::query_as::<_, BenchmarkRun>(
-            "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
         )
         .fetch_optional(&state.db),
         sqlx::query_as::<_, (i64, i64)>(
@@ -242,36 +242,53 @@ pub async fn assistant_chat(
     );
 
     let latest_with = with_res.ok().flatten();
-    let latest_without = without_res.ok().flatten();
+    let target_event_count = latest_with.as_ref().map(|r| r.total_events).unwrap_or(2000);
     let (blocked_users_count, step_up_users_count) = status_counts_res.unwrap_or((0, 0));
-    let total_protected_usd = if let Some(ref wr) = latest_with {
-        sqlx::query_scalar::<_, f64>(
-            "SELECT COALESCE(SUM(e.tx_amount_usd), 0.0)
-             FROM events e
-             WHERE e.is_attack_ground_truth = TRUE
-               AND e.attack_step_index = e.attack_total_steps
-               AND EXISTS (
-                   SELECT 1
-                   FROM agent_decisions d
-                   JOIN events e2 ON e2.event_id = d.event_id
-                   WHERE d.run_id = $1
-                     AND e2.attack_case_id = e.attack_case_id
-                     AND d.decision = 'BLOCK'
-                     AND e2.attack_step_index < e2.attack_total_steps
-               )",
+
+    let (without_res, total_protected_usd) = tokio::join!(
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs
+             WHERE mode = 'without_meko' AND total_events > 0
+             ORDER BY (total_events = $1) DESC, created_at DESC
+             LIMIT 1",
         )
-        .bind(&wr.run_id)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(0.0)
-    } else {
-        0.0
-    };
+        .bind(target_event_count)
+        .fetch_optional(&state.db),
+        async {
+            if let Some(ref wr) = latest_with {
+                sqlx::query_scalar::<_, f64>(
+                    "SELECT COALESCE(SUM(e.tx_amount_usd), 0.0)
+                     FROM events e
+                     WHERE e.is_attack_ground_truth = TRUE
+                       AND e.attack_step_index = e.attack_total_steps
+                       AND EXISTS (
+                           SELECT 1
+                           FROM agent_decisions d
+                           JOIN events e2 ON e2.event_id = d.event_id
+                           WHERE d.run_id = $1
+                             AND e2.attack_case_id = e.attack_case_id
+                             AND d.decision = 'BLOCK'
+                             AND e2.attack_step_index < e2.attack_total_steps
+                       )",
+                )
+                .bind(&wr.run_id)
+                .fetch_one(&state.db)
+                .await
+                .unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        }
+    );
+    let latest_without = without_res.ok().flatten();
 
     if target_user.is_none() {
         if let Some(ref h) = msg_handle {
             if let Ok(Some(uid)) = sqlx::query_scalar::<_, String>(
-                "SELECT user_id FROM users WHERE LOWER(handle) = LOWER($1) LIMIT 1",
+                "SELECT user_id FROM users WHERE LOWER(handle) = LOWER($1)
+                 UNION ALL
+                 SELECT user_id FROM live_sandbox_accounts WHERE LOWER(handle) = LOWER($1)
+                 LIMIT 1",
             )
             .bind(h)
             .fetch_optional(&state.db)
@@ -371,12 +388,36 @@ pub async fn assistant_chat(
         },
         async {
             if let Some(uid) = lookup_uid {
-                sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
+                let primary = sqlx::query_as::<_, UserProfile>("SELECT * FROM users WHERE user_id = $1")
                     .bind(uid)
                     .fetch_optional(&state.db)
                     .await
                     .ok()
-                    .flatten()
+                    .flatten();
+                if primary.is_some() {
+                    return primary;
+                }
+                sqlx::query_as::<_, LiveSandboxAccount>(
+                    "SELECT user_id, handle, wallet_address, home_country, home_city, baseline_device_hash, baseline_ip_prefix, avg_tx_usd, account_balance_usd, whitelisted_addresses, account_status FROM live_sandbox_accounts WHERE user_id = $1",
+                )
+                .bind(uid)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten()
+                .map(|a| UserProfile {
+                    user_id: a.user_id,
+                    handle: a.handle,
+                    wallet_address: a.wallet_address,
+                    home_country: a.home_country,
+                    home_city: a.home_city,
+                    baseline_device_hash: a.baseline_device_hash,
+                    baseline_ip_prefix: a.baseline_ip_prefix,
+                    avg_tx_usd: a.avg_tx_usd,
+                    account_balance_usd: a.account_balance_usd,
+                    whitelisted_addresses: a.whitelisted_addresses,
+                    account_status: a.account_status,
+                })
             } else {
                 None
             }
@@ -514,18 +555,7 @@ pub async fn assistant_chat(
     }
     sources.truncate(6);
 
-    let focused_entity = focused_dec.as_ref().map(|d| {
-        let handle = focused_user
-            .as_ref()
-            .map(|u| u.handle.as_str())
-            .unwrap_or(&d.user_id);
-        match resolved_case_id.as_deref() {
-            Some(cid) => format!("{cid} · {handle} ({} {}/100)", d.decision, d.risk_score),
-            None => format!("{} · {handle} ({} {}/100)", d.decision_id, d.decision, d.risk_score),
-        }
-    });
-
-    let timeline_summary: Vec<String> = user_timeline
+    let mut timeline_summary: Vec<String> = user_timeline
         .iter()
         .filter(|s| !s.reason.starts_with("Account locked"))
         .map(|s| {
@@ -535,6 +565,45 @@ pub async fn assistant_chat(
             )
         })
         .collect();
+
+    if timeline_summary.is_empty() {
+        if let Some(uid) = lookup_uid.filter(|u| u.starts_with("sandbox_")) {
+            let sb_events: Vec<LiveSandboxEvent> = sqlx::query_as(
+                "SELECT * FROM live_sandbox_events WHERE user_id = $1 ORDER BY seq_no ASC LIMIT 12",
+            )
+            .bind(uid)
+            .fetch_all(&state.db)
+            .await
+            .unwrap_or_default();
+            for s in &sb_events {
+                timeline_summary.push(format!(
+                    "sandbox_seq#{} [{}] -> {} ({}/100): {}",
+                    s.seq_no, s.agent_name, s.decision, s.risk_score, s.reason
+                ));
+            }
+        }
+    }
+
+    let focused_entity = focused_dec
+        .as_ref()
+        .map(|d| {
+            let handle = focused_user
+                .as_ref()
+                .map(|u| u.handle.as_str())
+                .unwrap_or(&d.user_id);
+            match resolved_case_id.as_deref() {
+                Some(cid) => format!("{cid} · {handle} ({} {}/100)", d.decision, d.risk_score),
+                None => format!(
+                    "{} · {handle} ({} {}/100)",
+                    d.decision_id, d.decision, d.risk_score
+                ),
+            }
+        })
+        .or_else(|| {
+            focused_user.as_ref().map(|u| {
+                format!("{} · {} (status={})", u.user_id, u.handle, u.account_status)
+            })
+        });
 
     let sources_summary: Vec<String> = sources
         .iter()
@@ -777,13 +846,21 @@ pub async fn assistant_memorize(
         .filter(|s| !s.is_empty())
         .unwrap_or("global_analyst_rule");
     let combined_probe = format!("{entity_tag} {clean_note}");
-    let (extracted_case, extracted_uid, _, extracted_handle) =
+    let (extracted_case, extracted_uid, extracted_dec, extracted_handle) =
         extract_entities_from_text(&combined_probe);
-    let sandbox_uid = ["sandbox_01", "sandbox_02", "sandbox_03"]
-        .into_iter()
-        .find(|cand| combined_probe.to_ascii_lowercase().contains(cand))
-        .map(str::to_string);
-    let mut resolved_uid_opt = extracted_uid.or(sandbox_uid);
+    let mut resolved_uid_opt = extracted_uid;
+    if resolved_uid_opt.is_none() {
+        if let Some(ref did) = extracted_dec {
+            resolved_uid_opt = sqlx::query_scalar::<_, String>(
+                "SELECT user_id FROM agent_decisions WHERE decision_id = $1 LIMIT 1",
+            )
+            .bind(did)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
+        }
+    }
     if resolved_uid_opt.is_none() {
         if let Some(ref h) = extracted_handle {
             resolved_uid_opt = sqlx::query_scalar::<_, String>(
@@ -849,11 +926,11 @@ pub async fn assistant_memorize(
         Ok(memory_ids) => {
             if use_signals {
                 state
-                    .sandbox_write_through
+                    .hitl_signals
                     .write()
                     .await
-                    .0
                     .push(formatted.clone());
+                crate::bootstrap::append_hitl_signal_meta(&state.db, &formatted).await;
             } else {
                 let pat_id = memory_ids
                     .first()
@@ -863,7 +940,8 @@ pub async fn assistant_memorize(
                     .hitl_patterns
                     .write()
                     .await
-                    .push((pat_id, formatted.clone()));
+                    .push((pat_id.clone(), formatted.clone()));
+                crate::bootstrap::append_hitl_pattern_meta(&state.db, &pat_id, &formatted).await;
             }
             let _ = state
                 .meko
@@ -910,6 +988,12 @@ mod tests {
         assert_eq!(uid.as_deref(), Some("usr_044"));
         assert_eq!(did.as_deref(), Some("dec_9f8e7d6c5b4a"));
         assert_eq!(handle.as_deref(), Some("defi_044.eth"));
+
+        let sb = "Explain sandbox_01 (trader_alpha.eth) on ATO-01";
+        let (sb_cid, sb_uid, _, sb_handle) = extract_entities_from_text(sb);
+        assert_eq!(sb_cid.as_deref(), Some("ATO-01"));
+        assert_eq!(sb_uid.as_deref(), Some("sandbox_01"));
+        assert_eq!(sb_handle.as_deref(), Some("trader_alpha.eth"));
     }
 
     #[test]

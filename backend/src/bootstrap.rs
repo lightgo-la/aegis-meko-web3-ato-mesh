@@ -270,13 +270,29 @@ pub async fn load_or_init_sandbox_session(
         }
     }
 
+    if let Ok(Some(pat_json)) = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'sandbox_patterns'",
+    )
+    .fetch_optional(db)
+    .await
+    {
+        if let Ok(list) = serde_json::from_str::<Vec<(String, String)>>(&pat_json) {
+            for (pid, ptxt) in list {
+                if !patterns.iter().any(|(_, existing)| existing == &ptxt) {
+                    patterns.push((pid, ptxt));
+                }
+            }
+        }
+    }
+
     (run_id, signals, patterns)
 }
 
-pub async fn append_sandbox_guardrail_meta(db: &PgPool, entry: &str) {
+async fn append_string_list_meta(db: &PgPool, meta_key: &str, entry: &str) {
     let existing = sqlx::query_scalar::<_, String>(
-        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'sandbox_guardrails'",
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = $1",
     )
+    .bind(meta_key)
     .fetch_optional(db)
     .await
     .ok()
@@ -295,13 +311,89 @@ pub async fn append_sandbox_guardrail_meta(db: &PgPool, entry: &str) {
     if let Ok(serialized) = serde_json::to_string(&list) {
         let _ = sqlx::query(
             "INSERT INTO live_sandbox_meta (meta_key, meta_val, updated_at)
-             VALUES ('sandbox_guardrails', $1, NOW())
+             VALUES ($1, $2, NOW())
              ON CONFLICT (meta_key) DO UPDATE SET meta_val = EXCLUDED.meta_val, updated_at = NOW()",
         )
+        .bind(meta_key)
         .bind(&serialized)
         .execute(db)
         .await;
     }
+}
+
+async fn append_pair_list_meta(db: &PgPool, meta_key: &str, id: &str, text: &str) {
+    let existing = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = $1",
+    )
+    .bind(meta_key)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    let mut list: Vec<(String, String)> = existing
+        .as_deref()
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_default();
+    if !list.iter().any(|(_, t)| t == text) {
+        list.push((id.to_string(), text.to_string()));
+        if list.len() > 100 {
+            let drop_n = list.len() - 100;
+            list.drain(0..drop_n);
+        }
+    }
+    if let Ok(serialized) = serde_json::to_string(&list) {
+        let _ = sqlx::query(
+            "INSERT INTO live_sandbox_meta (meta_key, meta_val, updated_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (meta_key) DO UPDATE SET meta_val = EXCLUDED.meta_val, updated_at = NOW()",
+        )
+        .bind(meta_key)
+        .bind(&serialized)
+        .execute(db)
+        .await;
+    }
+}
+
+pub async fn append_sandbox_guardrail_meta(db: &PgPool, entry: &str) {
+    append_string_list_meta(db, "sandbox_guardrails", entry).await;
+}
+
+pub async fn append_sandbox_pattern_meta(db: &PgPool, id: &str, text: &str) {
+    append_pair_list_meta(db, "sandbox_patterns", id, text).await;
+}
+
+pub async fn append_hitl_signal_meta(db: &PgPool, entry: &str) {
+    append_string_list_meta(db, "hitl_signals", entry).await;
+}
+
+pub async fn append_hitl_pattern_meta(db: &PgPool, id: &str, text: &str) {
+    append_pair_list_meta(db, "hitl_patterns", id, text).await;
+}
+
+pub async fn load_hitl_signals_meta(db: &PgPool) -> Vec<String> {
+    let raw = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'hitl_signals'",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    raw.as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default()
+}
+
+pub async fn load_hitl_patterns_meta(db: &PgPool) -> Vec<(String, String)> {
+    let raw = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'hitl_patterns'",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    raw.as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default()
 }
 
 pub async fn load_sandbox_convs_meta(db: &PgPool) -> Option<crate::agents::AgentConversations> {

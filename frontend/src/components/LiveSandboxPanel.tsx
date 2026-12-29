@@ -898,7 +898,9 @@ export function LiveSandboxPanel({
                 min={0}
                 max={20}
                 value={failedAttempts}
-                onChange={(e) => setFailedAttempts(Number(e.target.value))}
+                onChange={(e) =>
+                  setFailedAttempts(Math.max(0, Number(e.target.value) || 0))
+                }
                 className="w-14 rounded-lg border border-slate-200 px-2 py-1 font-mono text-[11px]"
               />
             </label>
@@ -916,7 +918,10 @@ export function LiveSandboxPanel({
                 is_tor_vpn: isTorVpn,
                 device_hash: deviceHash,
                 wallet_extension: walletExt,
-                destination_address: destAddr,
+                destination_address:
+                  channel === "transaction" || channel === "device"
+                    ? destAddr
+                    : undefined,
                 contract_action: channel === "transaction" ? contractAction : undefined,
                 tx_amount_usd: channel === "transaction" ? Number(txAmountUsd) || 0 : undefined,
                 support_action: channel === "support" ? supportAction : undefined,

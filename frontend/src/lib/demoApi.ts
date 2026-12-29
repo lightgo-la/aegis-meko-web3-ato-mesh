@@ -123,6 +123,7 @@ interface LiveSandboxRequestPayload {
   permissions?: string[];
   support_action?: string;
   support_ticket_text?: string;
+  asn?: string;
 }
 
 const DEFAULT_ACCOUNTS: LiveSandboxAccount[] = [
@@ -173,6 +174,7 @@ let demoPromotedExts = new Set<string>();
 let demoPromotedSubnets = new Set<string>();
 let demoGuardrails: { user_id: string; device_hash: string; subnet: string }[] = [];
 let demoHitlRules: string[] = [];
+let demoHitlSignals: { user_id: string; channel: string; note: string }[] = [];
 let demoLlmOverride: PublicLlmStatus | null = null;
 const snapshotCache = new Map<string, unknown>();
 
@@ -199,14 +201,122 @@ async function loadSnapshotJson<T>(file: string): Promise<T> {
 }
 
 function subnetOf(ip: string): string {
-  const clean = ip.trim();
-  if (!clean) return "invalid-ip";
-  if (clean.includes(":")) {
-    const segs = clean.split(":").filter(Boolean).slice(0, 3);
+  const trimmed = (ip || "").trim();
+  let unbracketedRaw = trimmed;
+  if (trimmed.startsWith("[")) {
+    unbracketedRaw = trimmed.slice(1).split("]")[0] || "";
+  } else if (trimmed.includes(".") && (trimmed.match(/:/g) || []).length === 1) {
+    unbracketedRaw = trimmed.split(":")[0] || "";
+  }
+  const unbracketed = (unbracketedRaw.split("%")[0] || "").trim();
+  const v4Mapped = unbracketed.match(
+    /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i
+  );
+  if (v4Mapped) {
+    const octs = [v4Mapped[1], v4Mapped[2], v4Mapped[3], v4Mapped[4]].map(Number);
+    if (octs.every((n) => n >= 0 && n <= 255)) {
+      return `${octs[0]}.${octs[1]}.${octs[2]}`;
+    }
+  }
+  let cleaned = "";
+  let hasHex = false;
+  let hasColon = false;
+  for (let i = 0; i < unbracketed.length; i++) {
+    const ch = unbracketed[i];
+    if (/^[0-9a-fA-F]$/.test(ch)) {
+      hasHex = true;
+      cleaned += ch;
+    } else if (ch === ":") {
+      hasColon = true;
+      cleaned += ":";
+    } else if (ch === ".") {
+      cleaned += ".";
+    }
+  }
+  if (!hasHex) return "invalid-ip";
+  if (hasColon) {
+    const head = cleaned.split("::")[0] || "";
+    const segs = head.split(":").filter(Boolean).slice(0, 3);
     return segs.length > 0 ? segs.join(":") : "ipv6-local";
   }
-  const parts = clean.split(".").filter(Boolean).slice(0, 3);
+  const parts = cleaned.split(".").filter(Boolean);
+  if (parts.length >= 3) {
+    return `${parts[0]}.${parts[1]}.${parts[2]}`;
+  }
   return parts.length > 0 ? parts.join(".") : "invalid-ip";
+}
+
+function amountStrIsPositive(raw: unknown): boolean {
+  const clean = String(raw ?? "").trim();
+  if (!clean || clean.startsWith("-")) return false;
+  if (clean === "MAX_BOOL_ALLOWED") return true;
+  if (clean.startsWith("0x") || clean.startsWith("0X")) {
+    const hex = clean.slice(2);
+    return /^[0-9a-fA-F]+$/.test(hex) && /[1-9a-fA-F]/.test(hex);
+  }
+  const sci = clean.match(/^\+?(\d*(?:\.\d+)?)[eE][+-]?(\d+)$/);
+  if (sci) {
+    return /[1-9]/.test(sci[1]);
+  }
+  const body = clean.startsWith("+") ? clean.slice(1) : clean;
+  return /^\d+$/.test(body) && /[1-9]/.test(body);
+}
+
+function normalizeExportFormatClient(raw?: string | null): string | null {
+  switch (String(raw || "json").trim().toLowerCase()) {
+    case "csv":
+      return "csv";
+    case "json":
+      return "json";
+    case "xml":
+      return "xml";
+    case "txt":
+    case "text":
+      return "txt";
+    case "pdf":
+      return "pdf";
+    default:
+      return null;
+  }
+}
+
+function normalizeExportScopeClient(raw?: string | null): string | null {
+  switch (String(raw || "full").trim().toLowerCase()) {
+    case "full":
+    case "all":
+    case "audit":
+      return "full";
+    case "cases":
+      return "cases";
+    case "decisions":
+      return "decisions";
+    default:
+      return null;
+  }
+}
+
+function normalizeProviderClient(raw?: string | null): string | null {
+  switch (String(raw || "").trim().toLowerCase()) {
+    case "anthropic":
+    case "claude":
+      return "anthropic";
+    case "opencode":
+    case "opencode-zen":
+    case "opencode_zen":
+      return "opencode";
+    case "openai":
+    case "gpt":
+      return "openai";
+    case "gemini":
+    case "google":
+      return "gemini";
+    case "heuristic":
+    case "offline":
+    case "none":
+      return "heuristic";
+    default:
+      return null;
+  }
 }
 
 function buildRevokeHex(spender?: string | null): string | null {
@@ -361,6 +471,7 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
     const spender = wordAddr(args.slice(0, 64));
     const amt = args.slice(64, 128);
     const unlim = wordUnlimited(amt);
+    const nonzero = !/^0+$/.test(amt);
     return {
       protocol: "EVM_CALLDATA",
       selector: `0x${sel}`,
@@ -372,6 +483,8 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
       deadline_unbounded: false,
       risk_summary: unlim
         ? `Decoded ERC-20 approve(spender=${spender || "unknown"}, amount=MAX_UINT256)`
+        : !nonzero
+        ? `Decoded ERC-20 allowance revocation approve(spender=${spender || "unknown"}, 0)`
         : `Decoded bounded ERC-20 approve(spender=${spender || "unknown"})`,
       countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
       countermeasure_calldata: buildRevokeHex(spender),
@@ -564,15 +677,16 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
     const rec = distinctRec || zoneAddr;
     const offererReceivesNonzero =
       !offerer || consArr.length === 0
-        ? true
+        ? false
         : consArr.some((item) => {
             const recMatch =
               String(item?.recipient || "").trim().toLowerCase() === offerer;
-            const amtRaw = String(item?.startAmount ?? item?.endAmount ?? "");
-            const nonzero =
-              /[1-9]/.test(amtRaw) ||
-              (/^0x/i.test(amtRaw) && /[1-9a-fA-F]/.test(amtRaw.slice(2)));
-            return recMatch && nonzero;
+            if (!recMatch) return false;
+            const hasStart = item?.startAmount !== undefined && item?.startAmount !== null;
+            const hasEnd = item?.endAmount !== undefined && item?.endAmount !== null;
+            const startOk = hasStart ? amountStrIsPositive(item?.startAmount) : true;
+            const endOk = hasEnd ? amountStrIsPositive(item?.endAmount) : true;
+            return (hasStart || hasEnd) && startOk && endOk;
           });
     const zeroCons = offerArr.length > 0 && (consArr.length === 0 || !offererReceivesNonzero);
     return {
@@ -592,9 +706,15 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
 
   const rawDetails = msg.details;
   const rawPermitted = msg.permitted;
+  const primaryLower = primary.toLowerCase();
+  const isEip3009 =
+    primaryLower === "transferwithauthorization" ||
+    primaryLower === "receivewithauthorization";
   const isSigTransfer =
-    primary.toLowerCase() === "permittransferfrom" ||
-    primary.toLowerCase() === "permitbatchtransferfrom" ||
+    primaryLower === "permittransferfrom" ||
+    primaryLower === "permitbatchtransferfrom" ||
+    primaryLower === "permitwitnesstransferfrom" ||
+    primaryLower === "permitbatchwitnesstransferfrom" ||
     Boolean(rawPermitted);
   const batchArr = Array.isArray(rawDetails)
     ? (rawDetails as Record<string, unknown>[])
@@ -660,18 +780,24 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   const allowedBool =
     msg.allowed === true || String(msg.allowed || "").toLowerCase() === "true";
   const dlStr = String(
-    msg.sigDeadline ?? msg.deadline ?? msg.expiry ?? details.expiration ?? ""
+    msg.sigDeadline ??
+      msg.deadline ??
+      msg.expiry ??
+      msg.validBefore ??
+      details.expiration ??
+      ""
   );
   const isBatch =
-    primary.toLowerCase() === "permitbatch" ||
-    primary.toLowerCase() === "permitbatchtransferfrom" ||
+    primaryLower === "permitbatch" ||
+    primaryLower === "permitbatchtransferfrom" ||
+    primaryLower === "permitbatchwitnesstransferfrom" ||
     Boolean(batchArr);
   const isPermit2 =
-    primary.toLowerCase() === "permitsingle" ||
+    primaryLower === "permitsingle" ||
     isSigTransfer ||
     isBatch ||
     domainName.toLowerCase() === "permit2";
-  const isPermit = isPermit2 || primary.toLowerCase() === "permit";
+  const isPermit = isPermit2 || primaryLower === "permit" || isEip3009;
 
   if (!isPermit && !spender) {
     const lbl = primary || "TypedMessage";
@@ -695,12 +821,16 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   const unboundedDl = anyBatchDl || looksUnboundedDl(dlStr);
   const nonceVal = (msg.nonce ?? details.nonce ?? 0) as string | number;
 
-  const cmKind = isSigTransfer
+  const cmKind = isEip3009
+    ? "SESSION_FREEZE"
+    : isSigTransfer
     ? "PERMIT2_INVALIDATE_NONCES"
     : isPermit2
     ? "PERMIT2_LOCKDOWN"
     : "ERC20_REVOKE_APPROVE_0";
-  const cmCalldata = isSigTransfer
+  const cmCalldata = isEip3009
+    ? null
+    : isSigTransfer
     ? buildPermit2InvalidateNonceHex(nonceVal)
     : isPermit2
     ? buildPermit2LockdownBatchHex(tokens, spender)
@@ -717,7 +847,11 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
         ? "Permit2::PermitBatch"
         : "Permit2::PermitSingle"
       : `${domainName}::${primary}`,
-    method: isPermit2 ? "PERMIT2_GASLESS_APPROVAL" : "EIP2612_GASLESS_PERMIT",
+    method: isEip3009
+      ? "EIP3009_GASLESS_TRANSFER"
+      : isPermit2
+      ? "PERMIT2_GASLESS_APPROVAL"
+      : "EIP2612_GASLESS_PERMIT",
     spender_or_target: spender,
     raw_amount_hex: amtStr || (allowedBool ? "MAX_BOOL_ALLOWED" : null),
     is_unlimited_approval: unlimited,
@@ -786,7 +920,14 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   const agentName = `${channel}_agent`;
 
   if (acct.account_status === "BLOCKED") {
-    const revoke = decodedIntent?.countermeasure_calldata || buildRevokeHex(dest);
+    const isLockApproval =
+      (action || "").toUpperCase().includes("APPROVE") ||
+      (action || "").toUpperCase().includes("PERMIT");
+    const revoke = decodedIntent
+      ? decodedIntent.countermeasure_calldata
+      : isLockApproval
+      ? buildRevokeHex(dest)
+      : null;
     const ev: LiveSandboxEvent = {
       eval_id: `${dryRun ? "dry" : "live"}_${Math.random().toString(16).slice(2, 12)}`,
       seq_no: dryRun ? 0 : demoEvents.length + 1,
@@ -834,35 +975,43 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   }
 
   let score = 0;
+  let suspicious = false;
   const reasons: string[] = [];
   const geoChanged = geoCountry.toUpperCase() !== acct.home_country.toUpperCase();
+  const upperActionTag = (action || "").toUpperCase();
   const hardMalicious =
     Boolean(crxFinding) ||
     Boolean(decodedIntent?.is_unlimited_approval) ||
     ua.includes("headless") ||
     ua.includes("playwright") ||
+    ua.includes("puppeteer") ||
+    ua.includes("selenium") ||
     (failed >= 5 && isTor) ||
-    (action || "").toUpperCase().includes("MAX_UINT256") ||
-    (action || "").toUpperCase().includes("PERMIT2") ||
-    (action || "").toUpperCase().includes("BRIDGE_EXIT");
+    upperActionTag.includes("MAX_UINT256") ||
+    upperActionTag.includes("DRAINER") ||
+    upperActionTag.includes("PERMIT2") ||
+    upperActionTag.includes("BRIDGE_EXIT");
 
   if (channel === "login") {
-    if (failed >= 3) { score += 20; reasons.push(`${failed} failed credential attempts in 15m`); }
-    if (isTor) { score += 20; reasons.push("Tor/VPN exit ASN login"); }
-    if (geoChanged && !passkeyOk) { score += 15; reasons.push(`Geo jump ${acct.home_country} -> ${geoCountry}`); }
-    else if (geoChanged && passkeyOk) { score += 10; reasons.push(`Travel geo ${geoCity} (passkey verified)`); }
+    if (failed >= 3) { score += 20; suspicious = true; reasons.push(`${failed} failed credential attempts in 15m`); }
+    if (isTor) { score += 20; suspicious = true; reasons.push("Tor/VPN exit ASN login"); }
+    if (geoChanged && !passkeyOk) { score += 15; suspicious = true; reasons.push(`Geo jump ${acct.home_country} -> ${geoCountry}`); }
+    else if (geoChanged && passkeyOk) { score += 10; suspicious = true; reasons.push(`Travel geo ${geoCity} (passkey verified)`); }
     if (body.event_type === "api_key_creation_anomaly") {
       score += 22;
+      suspicious = true;
       reasons.push("Withdraw-scoped API key created");
     }
     score = Math.min(score, 58);
   } else if (channel === "device") {
-    if (crxFinding) { score += 26; reasons.push(crxFinding); }
+    if (crxFinding) { score += 26; suspicious = true; reasons.push(crxFinding); }
     if (ua.includes("headless") || ua.includes("playwright") || ua.includes("puppeteer") || ua.includes("selenium")) {
       score += 16;
+      suspicious = true;
       reasons.push("Headless browser automation signature");
     }
     if (dev !== acct.baseline_device_hash) {
+      suspicious = true;
       if (passkeyOk) {
         score += 10;
         reasons.push("New hardware device (key attested)");
@@ -871,7 +1020,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
         reasons.push(`Unrecognized device ${dev}`);
       }
     }
-    if (decodedIntent?.is_unlimited_approval) { score += 12; reasons.push(decodedIntent.risk_summary); }
+    if (decodedIntent?.is_unlimited_approval) { score += 12; suspicious = true; reasons.push(decodedIntent.risk_summary); }
     score = Math.min(score, 56);
   } else if (channel === "support") {
     const supAct = (body.support_action || "").toUpperCase();
@@ -886,6 +1035,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
       supAct.includes("PASSKEY")
     ) {
       score += 34;
+      suspicious = true;
       downgradeFlagged = true;
       reasons.push(`Security downgrade requested (${body.support_action})`);
     }
@@ -895,10 +1045,12 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
       /2fa|authenticator|whitelist|passkey|lost phone/.test(ticket);
     if (urgent && authTarget) {
       score += downgradeFlagged ? 8 : 34;
+      suspicious = true;
       reasons.push("Social-engineering urgency detected in support transcript");
     }
     if (isTor) {
       score += 12;
+      suspicious = true;
       reasons.push("Support ticket from Tor/VPN");
     }
     score = Math.min(score, 48);
@@ -909,21 +1061,60 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     const pctBal = acct.account_balance_usd > 0 ? amt / acct.account_balance_usd : 0;
     const avgSpike = acct.avg_tx_usd > 0 && amt >= acct.avg_tx_usd * 6;
     const highAbsWithoutBal = acct.account_balance_usd === 0 && amt >= 5000;
-    const upperAct = (action || "").toUpperCase();
+    const upperAct = upperActionTag;
 
     if (invalidAmt) {
+      suspicious = true;
       score += 40;
       reasons.push("Malformed non-finite or negative transaction amount");
     }
 
     if (!whitelisted) {
+      suspicious = true;
       if (upperAct.includes("PROBE") || (amt > 0 && amt <= 5)) {
         score += 26;
         reasons.push(`Micro dust probe ($${amt.toFixed(2)}) to unverified address`);
       }
-      if (decodedIntent?.is_unlimited_approval) {
-        score += decodedIntent.is_gasless_permit ? 86 : 82;
-        reasons.push(decodedIntent.risk_summary);
+      if (decodedIntent) {
+        const hasNonzeroTokenAmt = Boolean(
+          decodedIntent.raw_amount_hex && amountStrIsPositive(decodedIntent.raw_amount_hex)
+        );
+        if (decodedIntent.is_unlimited_approval) {
+          score += decodedIntent.is_gasless_permit ? 86 : 82;
+          reasons.push(decodedIntent.risk_summary);
+        } else if (
+          upperAct === "BRIDGE_EXIT_TRANSFER" ||
+          pctBal >= 0.6 ||
+          highAbsWithoutBal ||
+          (avgSpike && amt >= 10000)
+        ) {
+          score += 80;
+          reasons.push(`${decodedIntent.risk_summary} ($${amt.toFixed(2)} to unverified recipient)`);
+        } else if (pctBal >= 0.15 || avgSpike || amt >= 1000) {
+          score += 24;
+          reasons.push(`${decodedIntent.risk_summary} ($${amt.toFixed(2)} unwhitelisted transfer)`);
+        } else if (
+          decodedIntent.is_gasless_permit &&
+          (hasNonzeroTokenAmt || decodedIntent.method === "SEAPORT_ORDER_SIGNATURE")
+        ) {
+          score += decodedIntent.deadline_unbounded ? 42 : 36;
+          reasons.push(`${decodedIntent.risk_summary} (unwhitelisted gasless authorization)`);
+        } else if (
+          hasNonzeroTokenAmt &&
+          (decodedIntent.method === "ERC20_APPROVE" ||
+            decodedIntent.method === "ERC20_INCREASE_ALLOWANCE")
+        ) {
+          score += 26;
+          reasons.push(`${decodedIntent.risk_summary} to unwhitelisted spender`);
+        } else if (
+          amt > 5 ||
+          (hasNonzeroTokenAmt &&
+            (decodedIntent.method === "ERC20_TRANSFER" ||
+              decodedIntent.method === "ERC20_TRANSFER_FROM"))
+        ) {
+          score += 18;
+          reasons.push(`${decodedIntent.risk_summary} to unwhitelisted address`);
+        }
       } else if (upperAct === "ERC20_APPROVE_MAX_UINT256" || upperAct === "PERMIT2_GASLESS_APPROVAL") {
         score += 82;
         reasons.push("Unlimited ERC-20 MAX_UINT256 approve to unverified spender");
@@ -947,19 +1138,36 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
         reasons.push("Transaction initiated over Tor/VPN");
       }
     } else if (geoChanged || dev !== acct.baseline_device_hash) {
+      suspicious = true;
       score += 8;
       reasons.push("Whitelisted transfer from new geo/device");
     }
   }
 
-  const priorSignals = demoEvents.filter((e) => e.user_id === acct.user_id && e.channel !== channel && e.signal_saved);
-  const priorChannels = Array.from(new Set(priorSignals.map((e) => e.channel)));
-  const retrievals: RetrievalItem[] = priorSignals.slice(0, 3).map((p) => ({
-    source_datapack: "web3-risk-signals",
-    retrieval_type: "collective_memory",
-    snippet: `RISK SIGNAL user=${p.user_id} channel=${p.channel} ip=${p.ip_address} :: ${p.reason}`,
-    score: 0.96,
-  }));
+  const priorEventSignals = demoEvents.filter((e) => e.user_id === acct.user_id && e.channel !== channel && e.signal_saved);
+  const matchingHitlSignals = demoHitlSignals.filter(
+    (s) => (s.user_id === acct.user_id || s.user_id === "global") && s.channel !== channel
+  );
+  const priorChannels = Array.from(
+    new Set([
+      ...priorEventSignals.map((e) => e.channel),
+      ...matchingHitlSignals.map((s) => s.channel),
+    ])
+  );
+  const retrievals: RetrievalItem[] = [
+    ...priorEventSignals.slice(0, 3).map((p) => ({
+      source_datapack: "web3-risk-signals",
+      retrieval_type: "collective_memory",
+      snippet: `RISK SIGNAL user=${p.user_id} channel=${p.channel} ip=${p.ip_address} :: ${p.reason}`,
+      score: 0.96,
+    })),
+    ...matchingHitlSignals.slice(0, 2).map((s) => ({
+      source_datapack: "web3-risk-signals",
+      retrieval_type: "collective_memory",
+      snippet: `RISK SIGNAL [HITL-ANALYST-VERIFIED] user=${s.user_id} channel=${s.channel} :: ${s.note}`,
+      score: 0.99,
+    })),
+  ];
 
   const distinctSubnetUsers = new Set([...demoEvents.filter((e) => subnetOf(e.ip_address) === subnet).map((e) => e.user_id), acct.user_id]).size;
   const crxLower = (body.crx_sha256 || "").trim().toLowerCase();
@@ -989,6 +1197,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     reasons.push(`Cross-channel signals in Meko (${priorChannels.sort().join(", ")}) boosted risk +${chBoost}`);
   }
 
+  const asn = (body.asn || "").trim();
   const patternKey = (body.crx_sha256 || ext).toLowerCase();
   const hitlTexts = demoHitlRules.map(
     (r) => `CONFIRMED ATTACKER PATTERN [HITL-ANALYST-VERIFIED]: ${r}`
@@ -997,6 +1206,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   const iocMatchTxt = allPatternTexts.find((txt) => {
     const isHitl = txt.includes("[HITL-ANALYST-VERIFIED]");
     return (
+      (asn && matchesTokenIgnoreCase(txt, asn)) ||
       (dev && matchesTokenIgnoreCase(txt, dev)) ||
       (crxLower && crxFinding && txt.toLowerCase().includes(crxLower)) ||
       (ext.toLowerCase().startsWith("ext_") && matchesTokenIgnoreCase(txt, ext)) ||
@@ -1008,9 +1218,9 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   const autoPromotedHit =
     demoPromotedExts.has(patternKey) ||
     demoPromotedExts.has(ext.toLowerCase()) ||
-    (isTor && demoPromotedSubnets.has(subnet));
+    demoPromotedSubnets.has(subnet);
   const patternHit = Boolean(iocMatchTxt) || autoPromotedHit;
-  if (patternHit && score >= 14) {
+  if (patternHit && suspicious) {
     score += 48;
     if (autoPromotedHit) {
       reasons.push("Self-learning hit: matched newly auto-promoted fraud-ring signature in web3-confirmed-patterns");
@@ -1024,7 +1234,9 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
       reasons.push("Matched confirmed attacker pattern in web3-confirmed-patterns");
       retrievals.push({
         source_datapack: "web3-confirmed-patterns",
-        retrieval_type: "hybrid_kb_pattern",
+        retrieval_type: iocMatchTxt.includes("[HITL-ANALYST-VERIFIED]")
+          ? "hitl_analyst_rule"
+          : "hybrid_kb_pattern",
         snippet: iocMatchTxt,
         score: 0.99,
       });
@@ -1053,7 +1265,9 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   if (!dryRun && decision === "BLOCK" && Boolean(crxFinding) && !demoPromotedExts.has(patternKey)) {
     demoPromotedExts.add(patternKey);
     if (ext.toLowerCase().startsWith("ext_")) demoPromotedExts.add(ext.toLowerCase());
-    demoPromotedSubnets.add(subnet);
+    if (subnet !== subnetOf(acct.baseline_ip_prefix) && subnet !== "invalid-ip" && subnet !== "ipv6-local") {
+      demoPromotedSubnets.add(subnet);
+    }
     autoPromoted = true;
     reasons.push("Self-learning: auto-promoted live IOC to web3-confirmed-patterns");
   }
@@ -1100,10 +1314,13 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     meko_retrievals: retrievals,
     postgres_context: {
       user_account_status: acct.account_status,
-      recent_user_events_window: priorSignals.length + 1,
+      recent_user_events_window: priorEventSignals.length + 1,
       subnet_distinct_users: distinctSubnetUsers,
       extension_distinct_users: distinctExtUsers,
-      tx_vs_baseline_ratio: txUsd ? Math.round((txUsd / acct.avg_tx_usd) * 100) / 100 : null,
+      tx_vs_baseline_ratio:
+        txUsd !== null && Number.isFinite(txUsd) && txUsd >= 0 && acct.avg_tx_usd > 0
+          ? Math.round((txUsd / acct.avg_tx_usd) * 100) / 100
+          : null,
       sql_velocity_boost: sqlBoost,
     },
     revoke_calldata: revokeCalldata,
@@ -1155,7 +1372,7 @@ async function handleAssistantChat(body: {
   ]);
 
   const msgCase = q.match(/\bATO-[A-Z0-9-]+\b/i)?.[0]?.toUpperCase() || null;
-  const msgUser = q.match(/\busr_\d+\b/i)?.[0]?.toLowerCase() || null;
+  const msgUser = q.match(/\b(?:usr|sandbox)_\d+\b/i)?.[0]?.toLowerCase() || null;
   const msgDec = q.match(/\bdec_[0-9a-f]+\b/i)?.[0]?.toLowerCase() || null;
   const msgHandle = q.match(/\b[a-z0-9_]+\.eth\b/i)?.[0]?.toLowerCase() || null;
   const hasMsgEntity = Boolean(msgCase || msgUser || msgDec || msgHandle);
@@ -1168,7 +1385,14 @@ async function handleAssistantChat(body: {
     const byHandle = casesData.cases.find(
       (c) => c.victim_handle.toLowerCase() === msgHandle
     );
-    if (byHandle) effUserId = byHandle.victim_user_id;
+    if (byHandle) {
+      effUserId = byHandle.victim_user_id;
+    } else {
+      const sbAcct = demoAccounts.find(
+        (a) => a.handle.toLowerCase() === msgHandle
+      );
+      if (sbAcct) effUserId = sbAcct.user_id;
+    }
   }
   if (!effUserId && effCaseId) {
     const byCase = casesData.cases.find(
@@ -1358,21 +1582,62 @@ export async function apiFetch(
       }
       return jsonResp(demoLlmOverride);
     }
+    const normProv = normalizeProviderClient(String(bodyObj.provider || ""));
+    if (!normProv) {
+      return jsonResp(
+        { error: "Unsupported provider. Choose anthropic, opencode, openai, gemini, or heuristic." },
+        400
+      );
+    }
+    if (typeof bodyObj.model === "string" && bodyObj.model.trim()) {
+      const m = bodyObj.model.trim();
+      if (m.length > 128 || m.includes("..") || m.startsWith("/") || m.endsWith("/") || !/^[a-zA-Z0-9\-_.:/]+$/.test(m)) {
+        return jsonResp({ error: "Invalid model identifier format" }, 400);
+      }
+    }
+    if (typeof bodyObj.base_url === "string" && bodyObj.base_url.trim() && normProv !== "heuristic") {
+      const u = bodyObj.base_url.trim();
+      if (!/^https?:\/\//i.test(u) || /169\.254\.|metadata\.google|@|\\/.test(u)) {
+        return jsonResp({ error: "Invalid or disallowed Base URL" }, 400);
+      }
+    }
     if (!demoLlmOverride) {
       demoLlmOverride = await loadSnapshotJson<PublicLlmStatus>("llm_config.json");
     }
-    const prov = String(bodyObj.provider || demoLlmOverride.active_provider);
-    const mdl = String(bodyObj.model || demoLlmOverride.active_model);
+    const provInfo = demoLlmOverride.providers.find((p) => p.id === normProv);
+    const mdl =
+      (typeof bodyObj.model === "string" && bodyObj.model.trim()) ||
+      provInfo?.default_model ||
+      demoLlmOverride.active_model;
     demoLlmOverride = {
       ...demoLlmOverride,
-      active_provider: prov,
+      active_provider: normProv,
       active_model: mdl,
-      llm_enabled: prov !== "heuristic",
+      llm_enabled: normProv !== "heuristic",
+      providers: demoLlmOverride.providers.map((p) =>
+        p.id === normProv ? { ...p, default_model: mdl } : p
+      ),
     };
     return jsonResp(demoLlmOverride);
   }
   if (rawPath === "/api/llm/test") {
-    const prov = String(bodyObj.provider || demoLlmOverride?.active_provider || "anthropic");
+    const rawProv = bodyObj.provider ? String(bodyObj.provider) : demoLlmOverride?.active_provider || "anthropic";
+    const prov = normalizeProviderClient(rawProv);
+    if (!prov) {
+      return jsonResp({ ok: false, error: "Unsupported provider" }, 400);
+    }
+    if (typeof bodyObj.model === "string" && bodyObj.model.trim()) {
+      const m = bodyObj.model.trim();
+      if (m.length > 128 || m.includes("..") || m.startsWith("/") || m.endsWith("/") || !/^[a-zA-Z0-9\-_.:/]+$/.test(m)) {
+        return jsonResp({ ok: false, provider: prov, error: "Invalid model identifier format" }, 400);
+      }
+    }
+    if (typeof bodyObj.base_url === "string" && bodyObj.base_url.trim() && prov !== "heuristic") {
+      const u = bodyObj.base_url.trim();
+      if (!/^https?:\/\//i.test(u) || /169\.254\.|metadata\.google|@|\\/.test(u)) {
+        return jsonResp({ ok: false, provider: prov, error: "Invalid or disallowed Base URL" }, 400);
+      }
+    }
     const mdl = String(bodyObj.model || demoLlmOverride?.active_model || "claude-haiku-5-5");
     return jsonResp({
       ok: true,
@@ -1447,12 +1712,41 @@ export async function apiFetch(
     return jsonResp({ error: "Decision not found" }, 404);
   }
   if (rawPath === "/api/export") {
-    const fmt = params.get("format") || "json";
-    const scope = params.get("scope") || "full";
+    const fmt = normalizeExportFormatClient(params.get("format"));
+    if (!fmt) {
+      return jsonResp(
+        { error: "Unsupported export format. Use csv, json, xml, txt, or pdf." },
+        400
+      );
+    }
+    const scope = normalizeExportScopeClient(params.get("scope"));
+    if (!scope) {
+      return jsonResp(
+        { error: "Unsupported export scope. Use full, cases, or decisions." },
+        400
+      );
+    }
     return fetch(`${BASE_PATH}/demo-snapshot/exports/aegis_meko_${scope}.${fmt}`);
   }
   if (rawPath === "/api/artifacts/export") {
-    const fmt = String(bodyObj.format || "json");
+    const fmt = normalizeExportFormatClient(
+      bodyObj.format !== undefined ? String(bodyObj.format) : "json"
+    );
+    if (!fmt) {
+      return jsonResp(
+        { error: "Unsupported export format. Use csv, json, xml, txt, or pdf." },
+        400
+      );
+    }
+    const scope = normalizeExportScopeClient(
+      bodyObj.scope !== undefined ? String(bodyObj.scope) : "full"
+    );
+    if (!scope) {
+      return jsonResp(
+        { error: "Unsupported export scope. Use full, cases, or decisions." },
+        400
+      );
+    }
     return jsonResp({
       filename: `web3_ato_audit_report.${fmt}`,
       format: fmt,
@@ -1473,6 +1767,21 @@ export async function apiFetch(
   if (rawPath === "/api/assistant/memorize") {
     const note = String(bodyObj.note || "").trim();
     if (note.length < 5) return jsonResp({ error: "Analyst note too short" }, 400);
+    const useSignals =
+      String(bodyObj.target_datapack || "").trim().toLowerCase() === "signals";
+    if (useSignals) {
+      const focusStr = String(bodyObj.focus_entity || "");
+      const matchedUid =
+        focusStr.match(/\b(?:usr|sandbox)_\d+\b/i)?.[0]?.toLowerCase() || "global";
+      demoHitlSignals.push({ user_id: matchedUid, channel: "support", note });
+      return jsonResp({
+        saved: true,
+        datapack: "web3-risk-signals",
+        promoted_to_shared: true,
+        memory_ids: [`hitl_sig_${demoHitlSignals.length}`],
+        meko_conversation_id: "gh_pages_hitl_conv",
+      });
+    }
     demoHitlRules.push(note);
     return jsonResp({
       saved: true,
@@ -1490,7 +1799,13 @@ export async function apiFetch(
   }
   if (rawPath === "/api/web3/intercept") {
     const rpcId = "id" in bodyObj ? bodyObj.id : null;
-    const methodName = String(bodyObj.method || "").trim();
+    if (typeof bodyObj.method !== "string" || !bodyObj.method.trim()) {
+      return jsonResp(
+        { jsonrpc: "2.0", id: rpcId, error: { code: -32600, message: "Missing string 'method' field" } },
+        400
+      );
+    }
+    const methodName = bodyObj.method.trim();
     if (!Array.isArray(bodyObj.params) && bodyObj.params !== undefined && bodyObj.params !== null) {
       return jsonResp(
         { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "JSON-RPC 'params' must be an array" } },
@@ -1498,7 +1813,22 @@ export async function apiFetch(
       );
     }
     const rpcParams = Array.isArray(bodyObj.params) ? bodyObj.params : [];
-    const ctx = (bodyObj.context as Record<string, unknown>) || {};
+    const rawCtx = bodyObj.context;
+    if (
+      rawCtx !== undefined &&
+      rawCtx !== null &&
+      (typeof rawCtx !== "object" ||
+        Array.isArray(rawCtx) ||
+        ((rawCtx as Record<string, unknown>).tx_amount_usd !== undefined &&
+          (rawCtx as Record<string, unknown>).tx_amount_usd !== null &&
+          typeof (rawCtx as Record<string, unknown>).tx_amount_usd !== "number"))
+    ) {
+      return jsonResp(
+        { jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: "Invalid 'context' object in RPC firewall request" } },
+        400
+      );
+    }
+    const ctx = (rawCtx as Record<string, unknown>) || {};
     let decoded: DecodedWeb3Intent | null = null;
     let calldata: string | undefined;
     let eip712: unknown;
@@ -1656,9 +1986,15 @@ export async function apiFetch(
       ? subnetOf(lastEv.ip_address)
       : acct.baseline_ip_prefix;
     acct.account_status = verified ? "NORMAL" : "BLOCKED";
+    const baselineSub = subnetOf(acct.baseline_ip_prefix);
     if (verified) {
       demoGuardrails.push({ user_id: uid, device_hash: effDev, subnet: effSubnet });
-    } else if (effSubnet && effSubnet !== "invalid-ip" && effSubnet !== "ipv6-local") {
+    } else if (
+      effSubnet &&
+      effSubnet !== baselineSub &&
+      effSubnet !== "invalid-ip" &&
+      effSubnet !== "ipv6-local"
+    ) {
       demoPromotedSubnets.add(effSubnet);
     }
     return jsonResp({
@@ -1672,10 +2008,20 @@ export async function apiFetch(
   }
   if (rawPath === "/api/live/guardrail") {
     const uid = String(bodyObj.user_id || "sandbox_01").trim();
-    const dev = String(bodyObj.device_hash || "").trim();
-    const sub = subnetOf(String(bodyObj.ip_address || ""));
     const acct = demoAccounts.find((a) => a.user_id === uid);
-    if (acct) acct.account_status = "NORMAL";
+    if (!acct) {
+      return jsonResp({ error: `Unknown sandbox account '${uid}'` }, 404);
+    }
+    const lastEv = demoEvents.find((e) => e.user_id === uid);
+    const suppliedDev = String(bodyObj.device_hash || "").trim();
+    const dev = suppliedDev || lastEv?.device_hash || acct.baseline_device_hash;
+    const suppliedIp = String(bodyObj.ip_address || "").trim();
+    const sub = suppliedIp
+      ? subnetOf(suppliedIp)
+      : lastEv
+      ? subnetOf(lastEv.ip_address)
+      : subnetOf(acct.baseline_ip_prefix);
+    acct.account_status = "NORMAL";
     demoGuardrails.push({ user_id: uid, device_hash: dev, subnet: sub });
     return jsonResp({ saved: true, user_id: uid, memory_ids: [`guard_${demoGuardrails.length}`] });
   }

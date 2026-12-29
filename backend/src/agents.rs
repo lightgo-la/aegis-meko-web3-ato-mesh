@@ -850,12 +850,7 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
                     let has_nonzero_token_amt = intent
                         .raw_amount_hex
                         .as_deref()
-                        .map(|h| {
-                            h.trim_start_matches("0x")
-                                .trim_start_matches("0X")
-                                .bytes()
-                                .any(|b| b != b'0')
-                        })
+                        .map(crate::web3::amount_str_is_positive)
                         .unwrap_or(false);
                     if intent.is_unlimited_approval {
                         score += if intent.is_gasless_permit { 86 } else { 82 };
@@ -874,6 +869,22 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
                         score += 24;
                         reasons.push(format!(
                             "{} (${amt:.2} unwhitelisted transfer)",
+                            intent.risk_summary
+                        ));
+                    } else if intent.is_gasless_permit
+                        && (has_nonzero_token_amt || intent.method == "SEAPORT_ORDER_SIGNATURE")
+                    {
+                        score += if intent.deadline_unbounded { 42 } else { 36 };
+                        reasons.push(format!(
+                            "{} (unwhitelisted gasless authorization)",
+                            intent.risk_summary
+                        ));
+                    } else if has_nonzero_token_amt
+                        && matches!(intent.method, "ERC20_APPROVE" | "ERC20_INCREASE_ALLOWANCE")
+                    {
+                        score += 26;
+                        reasons.push(format!(
+                            "{} to unwhitelisted spender",
                             intent.risk_summary
                         ));
                     } else if amt > 5.0
@@ -1021,12 +1032,14 @@ fn matches_pattern_ioc(txt: &str, asn: &str, ev: &SecurityEvent, ip_subnet: &str
     let ext_compromised = inspect_extension_integrity(ev).is_some();
     let decoded_target = extract_event_web3_intent(ev).and_then(|i| i.spender_or_target);
     let is_hitl_rule = txt.contains("[HITL-ANALYST-VERIFIED");
+    let is_stepup_fail_rule = txt.contains("failed WebAuthn Step-Up challenge");
     (!asn.is_empty() && contains_token_ignore_ascii_case(txt, asn))
         || (!ev.device_hash.is_empty() && contains_token_ignore_ascii_case(txt, &ev.device_hash))
         || (!crx.is_empty() && ext_compromised && contains_ignore_ascii_case(txt, crx))
         || (has_ext_prefix(&ev.wallet_extension)
             && contains_token_ignore_ascii_case(txt, &ev.wallet_extension))
-        || ((ev.is_tor_vpn || is_hitl_rule) && contains_ip_subnet_token(txt, ip_subnet))
+        || ((ev.is_tor_vpn || is_hitl_rule || is_stepup_fail_rule)
+            && contains_ip_subnet_token(txt, ip_subnet))
         || (is_hitl_rule
             && !ev.ip_address.is_empty()
             && contains_token_ignore_ascii_case(txt, &ev.ip_address))
@@ -1142,11 +1155,21 @@ fn collect_meko_evidence(input: &MekoEvidenceInput<'_>) -> MekoEvidence {
     for (mid, txt) in input.write_through_patterns {
         if matches_pattern_ioc(txt, input.asn, ev, input.ip_subnet) {
             pattern_hit = true;
-            matched_auto_learned = true;
+            let is_auto = txt.contains("[AUTO-LEARNED") || txt.contains("[LIVE-LEARNED");
+            if is_auto {
+                matched_auto_learned = true;
+            }
+            let ret_type = if is_auto {
+                "auto_promoted_memory"
+            } else if txt.contains("[HITL-ANALYST-VERIFIED") {
+                "hitl_analyst_rule"
+            } else {
+                "hybrid_kb_pattern"
+            };
             if seen_pat_ids.insert(mid.clone()) {
                 retrievals.push(RetrievalItem {
                     source_datapack: "web3-confirmed-patterns".to_string(),
-                    retrieval_type: "auto_promoted_memory".to_string(),
+                    retrieval_type: ret_type.to_string(),
                     snippet: txt.clone(),
                     score: Some(1.0),
                     memory_id: Some(mid.clone()),
@@ -2221,13 +2244,20 @@ pub async fn evaluate_live_sandbox_event(
         "RISK SIGNAL run={} user={} {} {} {}",
         run_id, ev.user_id, ev.ip_address, ev.device_hash, ev.wallet_extension
     );
+    let asn_tag = ev
+        .raw_payload
+        .get("asn")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let crx_query_tag = ev
         .raw_payload
         .get("crx_sha256")
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let pat_query = format!(
-        "{} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {}",
+        run_id,
+        asn_tag,
         ev.device_hash,
         ev.wallet_extension,
         crx_query_tag,
@@ -2280,11 +2310,15 @@ pub async fn evaluate_live_sandbox_event(
         (None, None) => None,
     };
 
-    let asn_tag = ev
-        .raw_payload
-        .get("asn")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let mut effective_wt_patterns: Vec<(String, String)> =
+        Vec::with_capacity(deps.write_through_patterns.len() + SEEDED_BASELINE_PATTERNS.len());
+    if kb_res_opt.is_err() {
+        for &(sid, stxt) in SEEDED_BASELINE_PATTERNS {
+            effective_wt_patterns.push((sid.to_string(), stxt.to_string()));
+        }
+    }
+    effective_wt_patterns.extend_from_slice(deps.write_through_patterns);
+
     let evidence = collect_meko_evidence(&MekoEvidenceInput {
         run_id,
         ev: &ev,
@@ -2295,7 +2329,7 @@ pub async fn evaluate_live_sandbox_event(
         run_mem: merged_run_mem.as_ref(),
         pat_mem: pat_mem_opt.as_ref().ok(),
         kb_res: kb_res_opt.as_ref().ok(),
-        write_through_patterns: deps.write_through_patterns,
+        write_through_patterns: &effective_wt_patterns,
     });
     let retrievals = evidence.retrievals;
     let hard_malicious = event_has_hard_malicious_ioc(&ev);
@@ -3336,5 +3370,65 @@ mod tests {
         pk_sup.support_action = Some("DISABLE_PASSKEY".to_string());
         let (pk_sc, _, pk_susp) = local_channel_assessment(&user, &pk_sup);
         assert!(pk_susp && pk_sc >= 34);
+
+        // Regression: bounded gasless Permit2 / EIP-3009 & bounded ERC20 approve without tx_amount_usd
+        let mut bounded_permit_tx = base_event("transaction");
+        bounded_permit_tx.raw_payload = json!({
+            "eip712_typed_data": {
+                "domain": { "name": "Permit2", "chainId": 1 },
+                "primaryType": "PermitSingle",
+                "message": {
+                    "details": {
+                        "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "amount": "50000000000",
+                        "expiration": "1750000000"
+                    },
+                    "spender": "0xCafeBabe00000000000000000000000000009999",
+                    "sigDeadline": "4102444800"
+                }
+            }
+        });
+        let bp_eval = evaluate_without_meko(&user, &bounded_permit_tx);
+        assert_eq!(bp_eval.decision, "STEP_UP");
+        assert!(bp_eval.risk_score >= 42);
+
+        let mut revoke_zero_tx = base_event("transaction");
+        revoke_zero_tx.raw_payload = json!({
+            "calldata": "0x095ea7b3000000000000000000000000cafebabe000000000000000000000000000099990000000000000000000000000000000000000000000000000000000000000000"
+        });
+        let rev_eval = evaluate_without_meko(&user, &revoke_zero_tx);
+        assert_eq!(rev_eval.decision, "ALLOW");
+        assert_eq!(rev_eval.risk_score, 0);
+
+        let mut bounded_approve_tx = base_event("transaction");
+        bounded_approve_tx.raw_payload = json!({
+            "calldata": "0x095ea7b3000000000000000000000000cafebabe000000000000000000000000000099990000000000000000000000000000000000000000000000000000000005f5e100"
+        });
+        let ba_eval = evaluate_without_meko(&user, &bounded_approve_tx);
+        assert!(ba_eval.risk_score >= 26);
+
+        // Regression: seeded baseline & HITL patterns must NOT set matched_auto_learned, while failed step-up subnet matches non-Tor attacker
+        assert!(!ev_hitl.matched_auto_learned);
+        let stepup_fail_pat = vec![(
+            "stepup_pat_sandbox_01".to_string(),
+            "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run=epoch_hitl]: Subnet 45.88.12.0/24 user=sandbox_01 failed WebAuthn Step-Up challenge -> escalated to BLOCK.".to_string(),
+        )];
+        let mut non_tor_probe = base_event("login");
+        non_tor_probe.ip_address = "45.88.12.99".to_string();
+        non_tor_probe.is_tor_vpn = false;
+        let ev_stepup = collect_meko_evidence(&MekoEvidenceInput {
+            run_id: "epoch_hitl",
+            ev: &non_tor_probe,
+            ip_subnet: "45.88.12",
+            asn: "",
+            persistent_learning: false,
+            sig_res: None,
+            run_mem: None,
+            pat_mem: None,
+            kb_res: None,
+            write_through_patterns: &stepup_fail_pat,
+        });
+        assert!(ev_stepup.pattern_hit);
+        assert!(ev_stepup.matched_auto_learned);
     }
 }

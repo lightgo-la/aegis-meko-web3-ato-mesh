@@ -1,4 +1,5 @@
 import { apiFetch } from "./demoApi";
+import { extractErrorFromText } from "./types";
 
 export type ExportFormat = "csv" | "json" | "xml" | "txt" | "pdf";
 export type ExportScope = "full" | "cases" | "decisions";
@@ -27,12 +28,12 @@ export async function downloadExportFile(
   const path = `/api/export?format=${format}&scope=${scope}`;
   const res = await apiFetch(apiBase, path);
   if (!res.ok) {
-    const errTxt = (await res.text()).trim();
-    const cleanMsg =
-      errTxt && !errTxt.startsWith("<")
-        ? errTxt.slice(0, 180)
-        : `Export download failed (HTTP ${res.status})`;
-    throw new Error(cleanMsg);
+    throw new Error(
+      extractErrorFromText(
+        await res.text(),
+        `Export download failed (HTTP ${res.status})`
+      )
+    );
   }
   const rawBlob = await res.blob();
   const blob =
