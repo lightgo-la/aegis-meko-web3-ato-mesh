@@ -26,8 +26,8 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 - **3-Tier Neuro-Symbolic Pipeline**:
   - **Tier 1 (Deterministic Fast Gate)**: Benign baseline traffic (`99.15%`) exits on the local Rust fast path with zero memory pollution.
   - **Tier 2 (Meko Dual-Datapacks + Postgres In-Context SQL)**: Correlates `web3-risk-signals`, `web3-confirmed-patterns`, and live SQL (`/24` subnet, CRX digest & extension velocity, `account_status` locks).
-  - **Tier 3 (Grey-Zone LLM Adjudication)**: Borderline signals (`24..85` band) invoke structured JSON LLM reasoning bounded by hard anti-poisoning floors.
-- **4 Specialized Detection Agents + Native EVM/Permit2 Decoder + 1 AI Copilot**: `login_agent`, `device_agent` (CRX SHA-256 & permission hooks), `support_agent`, `transaction_agent` (ABI selectors + EIP-712 `PermitSingle`/`PermitBatch`), and `analyst_copilot_agent`.
+  - **Tier 3 (Grey-Zone LLM Adjudication)**: Borderline signals (`24..75` band) invoke structured JSON LLM reasoning bounded by hard anti-poisoning floors.
+- **4 Specialized Detection Agents + Native EVM/EIP-712 Decoder + 1 AI Copilot**: `login_agent`, `device_agent` (CRX SHA-256 & permission hooks), `support_agent`, `transaction_agent` (7 ABI selectors + EIP-712 `Permit2`/`Seaport`/`EIP-3009`), and `analyst_copilot_agent`.
 
 ---
 
@@ -73,8 +73,8 @@ Rust (`Axum`) · PostgreSQL 16 In-Context SQL · Next.js 15 SOC · Meko Cloud ·
 ## 7. Multi-Provider AI Copilot (HITL) & Engineering Verification
 - **5th Agent (`analyst_copilot_agent`)**: Live natural-language triage across **Claude Haiku 5.5**, **OpenCode Zen**, **OpenAI**, **Gemini**, or **Heuristic** engines, with one-click **HITL Rule Promotion** (`POST /api/assistant/memorize`).
 - **Verification Rigor**:
-  - `cargo clippy --all-targets -- -D warnings`: **0 warnings / 0 errors**, **0 unsafe blocks**, **0 prod `.unwrap()`**
-  - Rust Unit + 20,000 Web3/SQL Fuzz QC: **28 / 28 Suites PASS (`0.05s`)**
-  - Frontend TypeScript 10,000 QC: **10,000 / 10,000 PASS (`< 0.5s`)**
-  - Live Concurrent HTTP/DB/UI + EIP-1193 RPC QA: **1,000 / 1,000 PASS (`1.90s`)**
+  - `cargo clippy --all-targets -- -D warnings`: **0 warnings / 0 errors**, **0 unsafe blocks**
+  - Rust Unit + 20,000 Web3/SQL Fuzz QC: **31 / 31 Suites PASS (`0.16s`)**
+  - Frontend TypeScript 10,000 QC + Failover E2E: **10,000 / 10,000 PASS (`< 0.5s`)**
+  - Live Concurrent HTTP/DB/UI + EIP-1193 RPC QA: **1,000 / 1,000 PASS (`0.50s`)**
   - Live Sandbox E2E & Edge CDP Browser E2E (Desktop `1440px` + Mobile `390px`): **PASSED (0 errors)**
