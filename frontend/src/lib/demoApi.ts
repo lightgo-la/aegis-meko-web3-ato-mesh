@@ -1371,7 +1371,10 @@ async function handleAssistantChat(body: {
     loadSnapshotJson<Record<string, TraceDetail>>("traces.json"),
   ]);
 
-  const msgCase = q.match(/\bATO-[A-Z0-9-]+\b/i)?.[0]?.toUpperCase() || null;
+  const isCaseRange = /\bATO-[A-Z0-9-]+\.\.[A-Z0-9]+\b/i.test(q);
+  const msgCase = isCaseRange
+    ? null
+    : q.match(/\bATO-[A-Z0-9-]+\b/i)?.[0]?.toUpperCase() || null;
   const msgUser = q.match(/\b(?:usr|sandbox)_\d+\b/i)?.[0]?.toLowerCase() || null;
   const msgDec = q.match(/\bdec_[0-9a-f]+\b/i)?.[0]?.toLowerCase() || null;
   const msgHandle = q.match(/\b[a-z0-9_]+\.eth\b/i)?.[0]?.toLowerCase() || null;
@@ -1402,7 +1405,23 @@ async function handleAssistantChat(body: {
   }
 
   const allTraces = Object.values(tracesMap);
+  const qLower = q.toLowerCase();
+  const preferRingTrace =
+    !hasMsgEntity &&
+    (isCaseRange ||
+      qLower.includes("self-learning") ||
+      qLower.includes("ring") ||
+      qLower.includes("memory_promote") ||
+      qLower.includes("herd immunity"));
   const targetTrace =
+    (preferRingTrace
+      ? allTraces.find(
+          (t) =>
+            t.decision.decision === "BLOCK" &&
+            (t.decision.reason.toLowerCase().includes("self-learning") ||
+              t.decision.reason.toLowerCase().includes("auto-promoted"))
+        )
+      : null) ||
     (effDecId && tracesMap[effDecId]) ||
     allTraces.find(
       (t) =>
@@ -1414,7 +1433,8 @@ async function handleAssistantChat(body: {
     allTraces.find(
       (t) =>
         t.decision.decision === "BLOCK" &&
-        t.decision.reason.includes("Self-learning")
+        (t.decision.reason.toLowerCase().includes("self-learning") ||
+          t.decision.reason.toLowerCase().includes("auto-promoted"))
     ) ||
     allTraces[0];
 
@@ -1437,7 +1457,6 @@ async function handleAssistantChat(body: {
 
   const w = ov.latest_with_meko;
   const wo = ov.latest_without_meko;
-  const qLower = q.toLowerCase();
   const sbFocusedAcct = effUserId?.startsWith("sandbox_")
     ? demoAccounts.find((a) => a.user_id === effUserId) || null
     : null;
@@ -1448,6 +1467,38 @@ async function handleAssistantChat(body: {
   const lines = [
     "### AEGIS-MEKO Interactive Security Briefing",
   ];
+
+  const wantsSelfLearning =
+    !hasMsgEntity &&
+    (isCaseRange ||
+      qLower.includes("self-learning") ||
+      qLower.includes("ring") ||
+      qLower.includes("memory_promote") ||
+      qLower.includes("herd immunity"));
+  const wantsFalsePositive =
+    !hasMsgEntity &&
+    (qLower.includes("false positive") ||
+      qLower.includes("passkey") ||
+      qLower.includes("travel") ||
+      qLower.includes("hardware") ||
+      qLower.includes("fp-cleared"));
+  const wantsFirewall =
+    !hasMsgEntity &&
+    (qLower.includes("permit2") ||
+      qLower.includes("seaport") ||
+      qLower.includes("3009") ||
+      qLower.includes("rpc") ||
+      qLower.includes("firewall") ||
+      qLower.includes("calldata"));
+  const wantsBenchmarkOverview =
+    !hasMsgEntity &&
+    !body.focus_case_id &&
+    (qLower.includes("without meko") ||
+      qLower.includes("quantitative difference") ||
+      qLower.includes("194,421") ||
+      qLower.includes("lead time"));
+  const matchedGeneralTopic =
+    wantsSelfLearning || wantsFalsePositive || wantsFirewall || wantsBenchmarkOverview;
 
   if (sbFocusedAcct) {
     lines.push(
@@ -1464,47 +1515,36 @@ async function handleAssistantChat(body: {
         "- **Sandbox Activity**: Clean baseline state (no anomalous probes recorded in this session yet)."
       );
     }
-  } else if (
-    !hasMsgEntity &&
-    (qLower.includes("false positive") ||
-      qLower.includes("passkey") ||
-      qLower.includes("travel") ||
-      qLower.includes("hardware"))
-  ) {
-    lines.push(
-      "- **Zero False Positives (`0 / 1,948` Benign Events)**: Overseas WebAuthn Passkey travel logins (`score 10 < 32`) and hardware-key-attested device upgrades (`score 10 < 32`) exit below the `STEP_UP` (32) and `BLOCK` (75) thresholds without polluting `web3-risk-signals`."
-    );
-    lines.push(
-      "- **Anti-Poisoning Memory Governance**: `[FP-CLEARED]` and `[PASSKEY-VERIFIED]` clearances are prefix-anchored, scoped to `(run_id, user_id, device_hash | ip_subnet)`, and strictly bypassed whenever a hard malicious IOC (`crx_sha256` mismatch, `ext_*` clone, headless UA, or `MAX_UINT256`/`Permit2` drainer) is detected."
-    );
-  } else if (
-    !hasMsgEntity &&
-    (qLower.includes("self-learning") ||
-      qLower.includes("ring") ||
-      qLower.includes("memory_promote") ||
-      qLower.includes("herd immunity"))
-  ) {
-    lines.push(
-      "- **Patient Zero (`ATO-RING-01`)**: `device_agent` flags tampered `Rabby/0.92.98` CRX SHA-256 digest (`Step 1 -> STEP_UP`), and `login_agent` correlates the Meko signal with `api_key_creation_anomaly` -> **`BLOCK` at Step 2/4** (`$23,998` saved)."
-    );
-    lines.push(
-      "- **Runtime Auto-Promotion & Step-1 Herd Immunity**: `threat_intel_agent` promotes the novel CRX + `/24` subnet signature to `web3-confirmed-patterns` via `memory_promote` (with zero-sleep write-through caching), allowing `device_agent` + Postgres velocity SQL to block **`ATO-RING-02..04` immediately on Step 1/4**."
-    );
-  } else if (
-    !hasMsgEntity &&
-    (qLower.includes("permit2") ||
-      qLower.includes("seaport") ||
-      qLower.includes("3009") ||
-      qLower.includes("rpc") ||
-      qLower.includes("firewall") ||
-      qLower.includes("calldata"))
-  ) {
-    lines.push(
-      "- **EIP-1193 Pre-Sign RPC Firewall (`POST /api/web3/intercept`)**: Decodes 7 EVM ABI selectors (`approve`, `increaseAllowance`, DAI/EIP-2612 `permit`, `setApprovalForAll`, `transfer`, `transferFrom`) and gasless EIP-712 payloads (`Permit2` Allowance & 256-bit SignatureTransfer/Witness, `Seaport` zero-consideration/redirect/Dutch-zero, and `EIP-3009` `TransferWithAuthorization`)."
-    );
-    lines.push(
-      "- **Synthesized On-Chain Countermeasures**: Automatically outputs ready-to-broadcast `approve(spender, 0)` (`0x095ea7b3...`), `setApprovalForAll(false)` (`0xa22cb465...`), `Permit2.lockdown` (`0xcc53287f...`), or `Permit2.invalidateUnorderedNonces` (`0x3ff9dcb1...`) hex calldata alongside SIEM freeze webhooks."
-    );
+  } else if (matchedGeneralTopic) {
+    if (wantsSelfLearning) {
+      lines.push(
+        "- **Patient Zero (`ATO-RING-01`)**: `device_agent` flags tampered `Rabby/0.92.98` CRX SHA-256 digest (`Step 1 -> STEP_UP`), and `login_agent` correlates the Meko signal with `api_key_creation_anomaly` -> **`BLOCK` at Step 2/4** (`$23,998` saved)."
+      );
+      lines.push(
+        "- **Runtime Auto-Promotion & Step-1 Herd Immunity**: `threat_intel_agent` promotes the novel CRX + `/24` subnet signature to `web3-confirmed-patterns` via `memory_promote` (with zero-sleep write-through caching), allowing `device_agent` + Postgres velocity SQL to block **`ATO-RING-02..04` immediately on Step 1/4**."
+      );
+    }
+    if (wantsFalsePositive) {
+      lines.push(
+        "- **Zero False Positives (`0 / 1,948` Benign Events)**: Overseas WebAuthn Passkey travel logins (`score 10 < 32`) and hardware-key-attested device upgrades (`score 10 < 32`) exit below the `STEP_UP` (32) and `BLOCK` (75) thresholds without polluting `web3-risk-signals`."
+      );
+      lines.push(
+        "- **Anti-Poisoning Memory Governance**: `[FP-CLEARED]` and `[PASSKEY-VERIFIED]` clearances are prefix-anchored, scoped to `(run_id, user_id, device_hash | ip_subnet)`, and strictly bypassed whenever a hard malicious IOC (`crx_sha256` mismatch, `ext_*` clone, headless UA, or `MAX_UINT256`/`Permit2` drainer) is detected."
+      );
+    }
+    if (wantsFirewall) {
+      lines.push(
+        "- **EIP-1193 Pre-Sign RPC Firewall (`POST /api/web3/intercept`)**: Decodes 7 EVM ABI selectors (`approve`, `increaseAllowance`, DAI/EIP-2612 `permit`, `setApprovalForAll`, `transfer`, `transferFrom`) and gasless EIP-712 payloads (`Permit2` Allowance & 256-bit SignatureTransfer/Witness, `Seaport` zero-consideration/redirect/Dutch-zero, and `EIP-3009` `TransferWithAuthorization`)."
+      );
+      lines.push(
+        "- **Synthesized On-Chain Countermeasures**: Automatically outputs ready-to-broadcast `approve(spender, 0)` (`0x095ea7b3...`), `setApprovalForAll(false)` (`0xa22cb465...`), `Permit2.lockdown` (`0xcc53287f...`), or `Permit2.invalidateUnorderedNonces` (`0x3ff9dcb1...`) hex calldata alongside SIEM freeze webhooks."
+      );
+    }
+    if (wantsBenchmarkOverview) {
+      lines.push(
+        "- **Attack Vector Breakdown (`12 / 12` Prevented)**: Slow-Burn cross-channel ATOs (`ATO-SLOW-01..04`) blocked at **Step 2/5 (`+3` steps early)**; Known Drainer repeats (`ATO-REPEAT-01..04`) blocked at **Step 1/4 (`+3` steps early)** via `PAT-DRAINER-01`; Novel Fraud Ring (`ATO-RING-01..04`) stopped via runtime `memory_promote` (**`53,421` vs `138,880` LLM tokens**, **`6,379,400+` Meko Cloud tokens saved**)."
+      );
+    }
   } else {
     if (focusedCase) {
       lines.push(
@@ -1534,6 +1574,12 @@ async function handleAssistantChat(body: {
     meko_message_id: targetTrace?.decision.meko_message_id || null,
     focused_entity: sbFocusedAcct
       ? `${sbFocusedAcct.user_id} · ${sbFocusedAcct.handle} (status=${sbFocusedAcct.account_status})`
+      : matchedGeneralTopic
+      ? wantsSelfLearning && !wantsFalsePositive && !wantsFirewall
+        ? "ATO-RING-01..04 · Self-Learning Herd Immunity"
+        : wantsFirewall && !wantsSelfLearning && !wantsFalsePositive
+        ? "EIP-1193 Pre-Sign JSON-RPC Firewall"
+        : "Full Benchmark & Dual-Datapack Mesh"
       : focusedCase
       ? `${focusedCase.attack_case_id} · ${focusedCase.victim_handle}`
       : targetTrace

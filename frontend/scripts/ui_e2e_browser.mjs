@@ -231,8 +231,8 @@ async function run() {
     })()`);
     await waitForCondition(
       cdp,
-      `(document.body.textContent || "").includes("Verify Improvement") && (document.body.textContent || "").includes("Meko Tokens Saved")`,
-      "Meko Self-Learning panel rendered"
+      `(document.body.textContent || "").includes("Verify Improvement") && (document.body.textContent || "").includes("Meko Tokens Saved") && (document.body.textContent || "").includes("6 Context Pillars Active Across Dual-Datapacks") && (document.body.textContent || "").includes("3-Tier Neuro-Symbolic Gate")`,
+      "Meko Self-Learning panel rendered with 6 Context Pillars & 3-Tier Gate"
     );
     await cdp.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").includes("Verify Improvement"));
@@ -253,8 +253,18 @@ async function run() {
     })()`);
     await waitForCondition(
       cdp,
-      `(document.body.textContent || "").includes("Live Web3 Defense Sandbox") && (document.body.textContent || "").includes("trader_alpha.eth") && (document.body.textContent || "").includes("Evaluate Live Signal")`,
-      "Live Web3 Defense Sandbox tab rendered with sandbox accounts and Pre-Sign evaluator"
+      `(document.body.textContent || "").includes("Live Web3 Defense Sandbox") && (document.body.textContent || "").includes("trader_alpha.eth") && (document.body.textContent || "").includes("Evaluate Live Signal") && (document.body.textContent || "").includes("EIP-1193 Pre-Sign JSON-RPC Firewall")`,
+      "Live Web3 Defense Sandbox tab rendered with sandbox accounts and EIP-1193 RPC Firewall"
+    );
+    await cdp.evalJs(`(() => {
+      const btn = Array.from(document.querySelectorAll("button")).find((b) => (b.textContent || "").includes("Seaport Dutch-Zero NFT Drain"));
+      if (!btn) throw new Error("Missing Seaport Dutch-Zero NFT Drain RPC preset button");
+      btn.click();
+    })()`);
+    await waitForCondition(
+      cdp,
+      `(document.body.textContent || "").includes("eth_signTypedData_v4") && (document.body.textContent || "").includes("Seaport")`,
+      "Live EIP-1193 RPC Firewall Seaport Dutch-Zero dry-run intercepted"
     );
 
     await cdp.evalJs(`(() => {

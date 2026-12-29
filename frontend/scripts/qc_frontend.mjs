@@ -687,6 +687,87 @@ const { apiFetch, probeLiveCloudBackend } = demoSandbox.exports;
     throw new Error(`Expected 404 on unknown guardrail account, got ${badGuardResp.status}`);
   }
 
+  // 4c. Topic-aware showcase Copilot checks (ATO-RING-01..04 range, multi-topic Step 5 prompt, RPC firewall)
+  const snapshotBase = path.resolve("public/demo-snapshot");
+  const staticCopilotSandbox = {
+    exports: {},
+    module: { exports: {} },
+    process: { env: { NEXT_PUBLIC_STATIC_DEMO: "1" } },
+    window: mockWindow,
+    fetch: async (url) => {
+      const u = String(url);
+      if (u.includes("/demo-snapshot/")) {
+        const rel = u.split("/demo-snapshot/")[1];
+        const fileBuf = fs.readFileSync(path.join(snapshotBase, rel), "utf8");
+        return new Response(fileBuf, { status: 200 });
+      }
+      return mockFetch(url);
+    },
+    Response,
+    Headers,
+    AbortController,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+    BigInt,
+    Date: MockDate,
+    require: (id) => {
+      if (id === "./types") return typesModule;
+      throw new Error(`Unexpected require: ${id}`);
+    },
+  };
+  vm.createContext(staticCopilotSandbox);
+  vm.runInContext(demoTranspiled, staticCopilotSandbox);
+  const { apiFetch: copilotFetch } = staticCopilotSandbox.exports;
+
+  const ringRangeChat = await (
+    await copilotFetch("http://127.0.0.1:8080", "/api/assistant/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message:
+          "Explain how the unseeded ATO-RING-01..04 fraud ring was detected on victim #1, auto-promoted via Meko memory_promote, and immediately blocked at Step 1 for the remaining three victims.",
+        focus_decision_id: "dec_dummy",
+      }),
+    })
+  ).json();
+  if (
+    !ringRangeChat?.answer?.includes("`ATO-RING-02..04` immediately on Step 1/4") ||
+    ringRangeChat?.focused_entity !== "ATO-RING-01..04 · Self-Learning Herd Immunity"
+  ) {
+    throw new Error(`ATO-RING-01..04 range Copilot briefing failed: ${JSON.stringify(ringRangeChat)}`);
+  }
+
+  const multiTopicChat = await (
+    await copilotFetch("http://127.0.0.1:8080", "/api/assistant/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message:
+          "Explain how AEGIS-MEKO achieved 12/12 ATO prevention with 0 false positives using Dual-Datapacks and Self-Learning Herd Immunity.",
+      }),
+    })
+  ).json();
+  if (
+    !multiTopicChat?.answer?.includes("Zero False Positives") ||
+    !multiTopicChat?.answer?.includes("Patient Zero (`ATO-RING-01`)")
+  ) {
+    throw new Error(`Multi-topic Copilot briefing missed combined topics: ${JSON.stringify(multiTopicChat)}`);
+  }
+
+  const rpcTopicChat = await (
+    await copilotFetch("http://127.0.0.1:8080", "/api/assistant/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "How does the EIP-1193 RPC Firewall stop Permit2 and Seaport drains?",
+      }),
+    })
+  ).json();
+  if (!rpcTopicChat?.answer?.includes("invalidateUnorderedNonces")) {
+    throw new Error(`RPC Firewall Copilot briefing missed Permit2 nonce invalidation: ${JSON.stringify(rpcTopicChat)}`);
+  }
+
   // 5. Supplying admin key exits local fallback back to live server
   typesModule.setStoredAdminKey("secret-admin-key");
   await apiFetch("http://127.0.0.1:8080", "/api/live/state");

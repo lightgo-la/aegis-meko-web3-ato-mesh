@@ -84,6 +84,11 @@ const QUICK_PROMPTS = [
     prompt:
       "Explain how AEGIS-MEKO achieved zero false positives on benign edge cases like passkey-verified overseas travel and attested hardware wallet upgrades.",
   },
+  {
+    label: "Pre-Sign RPC Firewall (Permit2 & Seaport)",
+    prompt:
+      "How does the EIP-1193 Pre-Sign RPC Firewall decode Permit2, Seaport, and EIP-3009 signatures and synthesize on-chain revocation calldata?",
+  },
 ];
 
 function renderInlineFormatted(text: string): React.ReactNode[] {
@@ -174,7 +179,7 @@ export function AiAssistantDrawer({
       role: "assistant",
       content:
         "### Welcome to AEGIS-MEKO AI Security Copilot\n" +
-        "- Connected to **Meko Dual-Datapacks** (`web3-risk-signals`, `web3-confirmed-patterns`), **PostgreSQL In-Context SQL telemetry**, and selectable AI engines (**Claude · OpenCode · OpenAI · Gemini**).\n" +
+        "- Connected to **Meko Dual-Datapacks** (`web3-risk-signals`, `web3-confirmed-patterns`), **PostgreSQL In-Context SQL telemetry**, and selectable AI engines (**Claude · OpenCode · OpenAI · Gemini · Heuristic**).\n" +
         "- Ask about any attack case (`ATO-RING-02`), account (`usr_009`), or block rationale, or promote verified analyst insights directly into **Meko shared memory (HITL)**.",
     },
   ]);

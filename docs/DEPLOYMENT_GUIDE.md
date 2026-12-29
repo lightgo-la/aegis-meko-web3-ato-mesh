@@ -40,3 +40,11 @@ Follow these 3 steps to deploy **AEGIS-MEKO** to a public cloud URL:
    - `NEXT_PUBLIC_API_BASE` = `https://<your-backend-url>` (must be `https://` to avoid mixed-content errors; trigger a Redeploy whenever changed)
    - For self-hosted Docker Next.js builds, set `NEXT_OUTPUT_STANDALONE=1`.
 3. Deploy and verify the public Vercel URL. When `ADMIN_API_KEY` is enabled, read-only dashboard views remain open while administrative write actions require authentication in **Settings**.
+
+## 4. Deploy Static Showcase on GitHub Pages (Zero-Downtime Hybrid Failover)
+1. Build the static Next.js export (`frontend/out`) with `demoApi.ts` automatic 30-second cloud probe + browser-side Web3 decoder/snapshot failover:
+   ```bash
+   cd frontend
+   NEXT_PUBLIC_STATIC_EXPORT=1 NEXT_PUBLIC_BASE_PATH=/aegis-meko-web3-ato-mesh npm run build
+   ```
+2. Publish `frontend/out` (including `.nojekyll`) to the `gh-pages` branch so judges can explore all 5 dashboard tabs, 12 ATO cases, 6 EIP-1193 RPC Firewall presets, and AI Security Copilot at `https://<org-or-user>.github.io/aegis-meko-web3-ato-mesh/` even if the cloud backend sleeps.

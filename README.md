@@ -146,8 +146,8 @@ Evaluated across the identical chronological stream of **2,000 Web3 events** spa
 1. **ATO Case Comparison (`CasesTable.tsx`)**: Side-by-side `Without Meko` vs `With Meko` step chains across all 12 ATO cases, scenario filters, risk/lead-time sorting, inline Before/After drawers, one-click `Ask AI`, and scoped table exports.
 2. **4-Agent Signal Replay (`ReplayMesh.tsx`)**: Interactive timeline scrubber and auto-play visualizer highlighting `Prior Signal Writer (memory_add)` vs `Active Evaluator (context_search)` and exact score composition.
 3. **Decision Trace Audit (`TraceInspector.tsx`)**: Proportional stacked risk-score breakdown bar (`32` `STEP_UP` / `75` `BLOCK` thresholds), PostgreSQL In-Context SQL cards, Meko retrieval provenance, copy-ready countermeasure hex calldata, SIEM freeze webhook JSON, and chronological account timeline.
-4. **Meko Self-Learning Telemetry (`MekoTelemetryPanel.tsx`)**: Live Meko token-savings & context-quality metrics, Fraud Ring Herd Immunity graph (`ATO-RING-01 -> 02..04`), 3-Tier gate diagnostics, live `selflearning_verify` replay button, and persistent cross-session benchmark trigger.
-5. **Live Web3 Defense Sandbox (`LiveSandboxPanel.tsx`)**: 1-click 4-step herd immunity sequence, custom multi-channel & CRX/support evaluator, Adaptive WebAuthn Passkey Step-Up challenge resolver, `[FP-CLEARED]` guardrail trainer, and EIP-1193 Pre-Sign JSON-RPC Firewall presets.
+4. **Meko Self-Learning Telemetry (`MekoTelemetryPanel.tsx`)**: Live Meko token-savings & context-quality metrics, interactive **6 Context Pillars Active Across Dual-Datapacks** matrix, Fraud Ring Herd Immunity graph (`ATO-RING-01 -> 02..04`), 3-Tier gate diagnostics, live `selflearning_verify` replay button, and persistent cross-session benchmark trigger.
+5. **Live Web3 Defense Sandbox (`LiveSandboxPanel.tsx`)**: 1-click 4-step herd immunity sequence, custom multi-channel & CRX/support evaluator, Adaptive WebAuthn Passkey Step-Up challenge resolver, `[FP-CLEARED]` guardrail trainer, and **6 1-click EIP-1193 Pre-Sign JSON-RPC Firewall presets** (`Permit2` Allowance & 256-bit SignatureTransfer, `Seaport` Dutch-Zero NFT drain, `EIP-3009` USDC auth, raw `0x095ea7b3` bytecode, and whitelisted Cold-Vault `ALLOW`).
 6. **AI Security Copilot & Appearance Studio (`AiAssistantDrawer.tsx`, `SettingsDrawer.tsx`, `ExportMenu.tsx`)**: Multi-provider engine switcher (**Claude Haiku 5.5**, **OpenCode Zen**, **OpenAI**, **Gemini 2.5**, **Heuristic**), HITL rule promotion, 20 curated gradients + 6 tactical textures + custom wallpaper contrast controls, and 5-format exports (**PDF, TXT, CSV, JSON, XML**).
 
 ---
@@ -260,7 +260,7 @@ curl -s -X POST http://127.0.0.1:8080/api/web3/intercept \
 │   ├── QC_QA_REPORT.md
 │   ├── PRESENTATION_SLIDES.md
 │   └── DEMO_VIDEO_SCRIPT_5MIN.md
-├── submission/                    # Hackathon presentation slides (.pdf / .pptx)
+├── submission/                    # Hackathon presentation slides (.pdf / .pptx), audit exports & release bundles
 ├── docker-compose.yml             # Local PostgreSQL 16 container (127.0.0.1:5433)
 └── render.yaml                    # Render cloud deployment blueprint for Rust backend + Postgres
 ```
