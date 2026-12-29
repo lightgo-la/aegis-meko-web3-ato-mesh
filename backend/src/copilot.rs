@@ -777,12 +777,38 @@ pub async fn assistant_memorize(
         .filter(|s| !s.is_empty())
         .unwrap_or("global_analyst_rule");
     let combined_probe = format!("{entity_tag} {clean_note}");
-    let (_, extracted_uid, _, _) = extract_entities_from_text(&combined_probe);
+    let (extracted_case, extracted_uid, _, extracted_handle) =
+        extract_entities_from_text(&combined_probe);
     let sandbox_uid = ["sandbox_01", "sandbox_02", "sandbox_03"]
         .into_iter()
         .find(|cand| combined_probe.to_ascii_lowercase().contains(cand))
         .map(str::to_string);
-    let resolved_uid = extracted_uid.or(sandbox_uid).unwrap_or_else(|| {
+    let mut resolved_uid_opt = extracted_uid.or(sandbox_uid);
+    if resolved_uid_opt.is_none() {
+        if let Some(ref h) = extracted_handle {
+            resolved_uid_opt = sqlx::query_scalar::<_, String>(
+                "SELECT user_id FROM users WHERE LOWER(handle) = LOWER($1)
+                 UNION ALL
+                 SELECT user_id FROM live_sandbox_accounts WHERE LOWER(handle) = LOWER($1)
+                 LIMIT 1",
+            )
+            .bind(h)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
+        } else if let Some(ref cid) = extracted_case {
+            resolved_uid_opt = sqlx::query_scalar::<_, String>(
+                "SELECT user_id FROM events WHERE UPPER(attack_case_id) = UPPER($1) ORDER BY seq_no ASC LIMIT 1",
+            )
+            .bind(cid)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
+        }
+    }
+    let resolved_uid = resolved_uid_opt.unwrap_or_else(|| {
         if entity_tag.starts_with("usr_") || entity_tag.starts_with("sandbox_") {
             sanitize_signal_token(entity_tag)
         } else {

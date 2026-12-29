@@ -211,12 +211,13 @@ pub async fn load_or_init_sandbox_session(
         _ => fallback_run_id.to_string(),
     };
 
-    let rows: Vec<crate::models::LiveSandboxEvent> = sqlx::query_as(
-        "SELECT * FROM live_sandbox_events ORDER BY seq_no ASC LIMIT 100",
+    let mut rows: Vec<crate::models::LiveSandboxEvent> = sqlx::query_as(
+        "SELECT * FROM live_sandbox_events ORDER BY seq_no DESC LIMIT 250",
     )
     .fetch_all(db)
     .await
     .unwrap_or_default();
+    rows.reverse();
 
     let mut signals = Vec::new();
     let mut patterns = Vec::new();
@@ -243,8 +244,9 @@ pub async fn load_or_init_sandbox_session(
         }
         if ev.auto_promoted {
             let sub = crate::agents::extract_safe_ip_subnet(&ev.ip_address);
+            let cidr = crate::agents::format_subnet_cidr(&sub);
             let pat = format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {sub}.0/24 with extension {} and destination {} :: {}",
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {cidr} with extension {} and destination {} :: {}",
                 ev.wallet_extension,
                 ev.destination_address.as_deref().unwrap_or("unknown"),
                 ev.reason
@@ -253,5 +255,75 @@ pub async fn load_or_init_sandbox_session(
         }
     }
 
+    if let Ok(Some(guard_json)) = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'sandbox_guardrails'",
+    )
+    .fetch_optional(db)
+    .await
+    {
+        if let Ok(list) = serde_json::from_str::<Vec<String>>(&guard_json) {
+            for item in list {
+                if !signals.contains(&item) {
+                    signals.push(item);
+                }
+            }
+        }
+    }
+
     (run_id, signals, patterns)
+}
+
+pub async fn append_sandbox_guardrail_meta(db: &PgPool, entry: &str) {
+    let existing = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'sandbox_guardrails'",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    let mut list: Vec<String> = existing
+        .as_deref()
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_default();
+    if !list.iter().any(|x| x == entry) {
+        list.push(entry.to_string());
+        if list.len() > 100 {
+            let drop_n = list.len() - 100;
+            list.drain(0..drop_n);
+        }
+    }
+    if let Ok(serialized) = serde_json::to_string(&list) {
+        let _ = sqlx::query(
+            "INSERT INTO live_sandbox_meta (meta_key, meta_val, updated_at)
+             VALUES ('sandbox_guardrails', $1, NOW())
+             ON CONFLICT (meta_key) DO UPDATE SET meta_val = EXCLUDED.meta_val, updated_at = NOW()",
+        )
+        .bind(&serialized)
+        .execute(db)
+        .await;
+    }
+}
+
+pub async fn load_sandbox_convs_meta(db: &PgPool) -> Option<crate::agents::AgentConversations> {
+    let raw = sqlx::query_scalar::<_, String>(
+        "SELECT meta_val FROM live_sandbox_meta WHERE meta_key = 'sandbox_convs'",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub async fn save_sandbox_convs_meta(db: &PgPool, convs: &crate::agents::AgentConversations) {
+    if let Ok(serialized) = serde_json::to_string(convs) {
+        let _ = sqlx::query(
+            "INSERT INTO live_sandbox_meta (meta_key, meta_val, updated_at)
+             VALUES ('sandbox_convs', $1, NOW())
+             ON CONFLICT (meta_key) DO UPDATE SET meta_val = EXCLUDED.meta_val, updated_at = NOW()",
+        )
+        .bind(&serialized)
+        .execute(db)
+        .await;
+    }
 }

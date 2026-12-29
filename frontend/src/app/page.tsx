@@ -49,6 +49,7 @@ import {
   AttackCaseComparison,
   BenchmarkStreamProgress,
   CopilotTriggerRequest,
+  extractErrorFromText,
   formatProviderLabel,
   isLockedAccountEcho,
   MekoTelemetryResponse,
@@ -281,7 +282,12 @@ export default function DashboardPage() {
           if (streamRes.status >= 502 && streamRes.status <= 504 && IS_STATIC_DEMO) {
             markLiveBackendOffline();
           } else if (!streamRes.ok && streamRes.status !== 404) {
-            throw new Error(await streamRes.text());
+            throw new Error(
+              extractErrorFromText(
+                await streamRes.text(),
+                `Streaming benchmark failed (HTTP ${streamRes.status})`
+              )
+            );
           } else if (streamRes.ok && streamRes.body) {
             const reader = streamRes.body.getReader();
             const decoder = new TextDecoder();
@@ -352,7 +358,14 @@ export default function DashboardPage() {
           headers: adminMutationHeaders(),
           body: payload,
         });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) {
+          throw new Error(
+            extractErrorFromText(
+              await res.text(),
+              `Benchmark request failed (HTTP ${res.status})`
+            )
+          );
+        }
       }
 
       pushStatus({
@@ -855,11 +868,13 @@ export default function DashboardPage() {
                     e.preventDefault();
                     const next = all[(idx + 1) % all.length];
                     setActiveTab(next.id);
+                    if (next.id === "telemetry") refreshTelemetry();
                     document.getElementById(`tab-${next.id}`)?.focus();
                   } else if (e.key === "ArrowLeft") {
                     e.preventDefault();
                     const prev = all[(idx - 1 + all.length) % all.length];
                     setActiveTab(prev.id);
+                    if (prev.id === "telemetry") refreshTelemetry();
                     document.getElementById(`tab-${prev.id}`)?.focus();
                   }
                 }}

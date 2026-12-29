@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -198,6 +199,20 @@ pub fn resolve_countermeasure_calldata(
 }
 
 #[inline]
+pub fn has_ext_prefix(ext: &str) -> bool {
+    ext.len() >= 4 && ext[..4].eq_ignore_ascii_case("ext_")
+}
+
+#[inline]
+pub fn format_subnet_cidr(ip_subnet: &str) -> String {
+    if ip_subnet.contains(':') {
+        format!("{ip_subnet}::/48")
+    } else {
+        format!("{ip_subnet}.0/24")
+    }
+}
+
+#[inline]
 fn is_headless_ua(ua: &str) -> bool {
     contains_ignore_ascii_case(ua, "headless")
         || contains_ignore_ascii_case(ua, "puppeteer")
@@ -205,7 +220,7 @@ fn is_headless_ua(ua: &str) -> bool {
         || contains_ignore_ascii_case(ua, "selenium")
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AgentConversations {
     pub signal_convs: HashMap<String, String>,
     pub pattern_conv_id: String,
@@ -303,7 +318,7 @@ pub fn inspect_extension_integrity(ev: &SecurityEvent) -> Option<String> {
         .get("extension_hash_mismatch")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    if ext_mismatch || ext.starts_with("ext_") {
+    if ext_mismatch || has_ext_prefix(ext) {
         return Some(format!("Spoofed wallet extension {ext}"));
     }
 
@@ -510,13 +525,14 @@ fn is_whitelisted(user: &UserProfile, dest: Option<&str>) -> bool {
 
 pub fn extract_safe_ip_subnet(ip: &str) -> String {
     let trimmed = ip.trim();
-    let unbracketed = if let Some(rest) = trimmed.strip_prefix('[') {
+    let unbracketed_raw = if let Some(rest) = trimmed.strip_prefix('[') {
         rest.split(']').next().unwrap_or(rest)
     } else if trimmed.contains('.') && trimmed.matches(':').count() == 1 {
         trimmed.split(':').next().unwrap_or(trimmed)
     } else {
         trimmed
     };
+    let unbracketed = unbracketed_raw.split('%').next().unwrap_or(unbracketed_raw);
 
     if let Ok(ip6) = unbracketed.parse::<std::net::Ipv6Addr>() {
         if let Some(mapped_v4) = ip6.to_ipv4_mapped() {
@@ -624,8 +640,8 @@ pub async fn query_postgres_context(
             CASE
                 WHEN $5 <> '' THEN
                     (SELECT COUNT(DISTINCT user_id) FROM events WHERE seq_no <= $2 AND raw_payload->>'crx_sha256' = $5)
-                WHEN $4 LIKE 'ext_%' THEN
-                    (SELECT COUNT(DISTINCT user_id) FROM events WHERE seq_no <= $2 AND wallet_extension = $4)
+                WHEN LOWER($4) LIKE 'ext\\_%' ESCAPE '\\' THEN
+                    (SELECT COUNT(DISTINCT user_id) FROM events WHERE seq_no <= $2 AND LOWER(wallet_extension) = LOWER($4))
                 ELSE 0
             END",
     )
@@ -761,6 +777,7 @@ pub fn local_channel_assessment(user: &UserProfile, ev: &SecurityEvent) -> (i32,
                     || contains_ignore_ascii_case(sa, "whitelist")
                     || contains_ignore_ascii_case(sa, "recovery")
                     || contains_ignore_ascii_case(sa, "otp")
+                    || contains_ignore_ascii_case(sa, "passkey")
                 {
                     score += 34;
                     suspicious = true;
@@ -1007,7 +1024,7 @@ fn matches_pattern_ioc(txt: &str, asn: &str, ev: &SecurityEvent, ip_subnet: &str
     (!asn.is_empty() && contains_token_ignore_ascii_case(txt, asn))
         || (!ev.device_hash.is_empty() && contains_token_ignore_ascii_case(txt, &ev.device_hash))
         || (!crx.is_empty() && ext_compromised && contains_ignore_ascii_case(txt, crx))
-        || (ev.wallet_extension.starts_with("ext_")
+        || (has_ext_prefix(&ev.wallet_extension)
             && contains_token_ignore_ascii_case(txt, &ev.wallet_extension))
         || ((ev.is_tor_vpn || is_hitl_rule) && contains_ip_subnet_token(txt, ip_subnet))
         || (is_hitl_rule
@@ -1717,8 +1734,9 @@ pub async fn evaluate_with_meko(
         let ring_sig = format!("{}|{}|{}", ip_subnet, ev.wallet_extension, crx_tag);
         if ext_compromised && !promoted_ring_signatures.contains(&ring_sig) {
             promoted_ring_signatures.insert(ring_sig);
+            let cidr = format_subnet_cidr(&ip_subnet);
             let pat_text = format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {ip_subnet}.0/24 with extension {} {} \
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {cidr} with extension {} {} \
                 and destination {} flagged for multi-channel Web3 ATO.",
                 ev.wallet_extension,
                 if crx_tag.is_empty() {
@@ -1889,9 +1907,9 @@ async fn query_sandbox_postgres_context(
                 WHEN $4 <> '' THEN
                     (SELECT COUNT(DISTINCT user_id) FROM live_sandbox_events WHERE reason LIKE $4 ESCAPE '\\') +
                     CASE WHEN EXISTS(SELECT 1 FROM live_sandbox_events WHERE user_id = $1 AND reason LIKE $4 ESCAPE '\\') THEN 0 ELSE 1 END
-                WHEN $3 LIKE 'ext_%' THEN
-                    (SELECT COUNT(DISTINCT user_id) FROM live_sandbox_events WHERE wallet_extension = $3) +
-                    CASE WHEN EXISTS(SELECT 1 FROM live_sandbox_events WHERE user_id = $1 AND wallet_extension = $3) THEN 0 ELSE 1 END
+                WHEN LOWER($3) LIKE 'ext\\_%' ESCAPE '\\' THEN
+                    (SELECT COUNT(DISTINCT user_id) FROM live_sandbox_events WHERE LOWER(wallet_extension) = LOWER($3)) +
+                    CASE WHEN EXISTS(SELECT 1 FROM live_sandbox_events WHERE user_id = $1 AND LOWER(wallet_extension) = LOWER($3)) THEN 0 ELSE 1 END
                 ELSE 0
             END",
     )
@@ -2379,12 +2397,16 @@ pub async fn evaluate_live_sandbox_event(
     let already_promoted = deps.write_through_patterns.iter().any(|(_, txt)| {
         contains_ip_subnet_token(txt, &ip_subnet)
             && ((!crx_tag.is_empty() && contains_ignore_ascii_case(txt, crx_tag))
-                || (ev.wallet_extension.starts_with("ext_")
+                || (has_ext_prefix(&ev.wallet_extension)
+                    && contains_token_ignore_ascii_case(txt, &ev.wallet_extension))
+                || (crx_tag.is_empty()
+                    && !has_ext_prefix(&ev.wallet_extension)
                     && contains_token_ignore_ascii_case(txt, &ev.wallet_extension)))
     });
     if decision == "BLOCK" && ext_compromised && !pat_conv.is_empty() && !already_promoted {
+        let cidr = format_subnet_cidr(&ip_subnet);
         let pat_text = format!(
-            "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {ip_subnet}.0/24 with extension {} {} \
+            "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={run_id}]: Subnet {cidr} with extension {} {} \
             and destination {} flagged in live sandbox cross-channel ATO.",
             ev.wallet_extension,
             if crx_tag.is_empty() {
@@ -2477,15 +2499,20 @@ pub async fn evaluate_live_sandbox_event(
     }
 
     let revoke_calldata = if decision == "BLOCK"
-        || (ev
-            .contract_action
-            .as_deref()
-            .map(|c| {
-                contains_ignore_ascii_case(c, "APPROVE")
-                    || contains_ignore_ascii_case(c, "PERMIT")
-            })
-            .unwrap_or(false)
-            && decision != "ALLOW")
+        || (decision != "ALLOW"
+            && (decoded_intent
+                .as_ref()
+                .and_then(|i| i.countermeasure_calldata.as_ref())
+                .is_some()
+                || ev
+                    .contract_action
+                    .as_deref()
+                    .map(|c| {
+                        contains_ignore_ascii_case(c, "APPROVE")
+                            || contains_ignore_ascii_case(c, "APPROVAL")
+                            || contains_ignore_ascii_case(c, "PERMIT")
+                    })
+                    .unwrap_or(false)))
     {
         resolve_countermeasure_calldata(
             decoded_intent.as_ref(),
@@ -3293,5 +3320,21 @@ mod tests {
         });
         assert!(ev_hitl.pattern_hit);
         assert!(ev_hitl.matched_prior_channels.contains("support"));
+
+        // Regression: IPv6 zone IDs, IPv6 CIDR formatting, uppercase EXT_, and DISABLE_PASSKEY
+        assert_eq!(extract_safe_ip_subnet("fe80::1%eth0"), "fe80");
+        assert_eq!(extract_safe_ip_subnet("fe80:1:2:3:4:5:6:7%eth0"), "fe80:1:2");
+        assert_eq!(extract_safe_ip_subnet("[2001:db8::1%eth0]:8080"), "2001:db8");
+        assert_eq!(format_subnet_cidr("2001:db8:85a3"), "2001:db8:85a3::/48");
+        assert_eq!(format_subnet_cidr("194.26.135"), "194.26.135.0/24");
+
+        let mut ext_upper = base_event("device");
+        ext_upper.wallet_extension = "EXT_rabby_clone".to_string();
+        assert!(inspect_extension_integrity(&ext_upper).is_some());
+
+        let mut pk_sup = base_event("support");
+        pk_sup.support_action = Some("DISABLE_PASSKEY".to_string());
+        let (pk_sc, _, pk_susp) = local_channel_assessment(&user, &pk_sup);
+        assert!(pk_susp && pk_sc >= 34);
     }
 }

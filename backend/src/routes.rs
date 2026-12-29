@@ -21,8 +21,8 @@ use uuid::Uuid;
 use crate::agents::{
     build_siem_alert_payload, evaluate_live_sandbox_event, evaluate_rpc_preflight_dry_run,
     evaluate_with_meko, evaluate_without_meko, extract_event_web3_intent, extract_safe_ip_subnet,
-    init_agent_conversations, resolve_countermeasure_calldata, sanitize_signal_token,
-    AgentConversations, MekoEvalEnv, SandboxEvalDeps,
+    format_subnet_cidr, init_agent_conversations, resolve_countermeasure_calldata,
+    sanitize_signal_token, AgentConversations, MekoEvalEnv, SandboxEvalDeps,
 };
 use crate::copilot::{assistant_chat, assistant_memorize};
 use crate::export::{
@@ -175,6 +175,7 @@ pub async fn invalidate_meko_caches(state: &AppState) {
     *state.overview_meko_cache.write().await = None;
     *state.telemetry_cache.write().await = None;
     state.audit_bundle_cache.write().await.clear();
+    state.trace_meko_cache.write().await.clear();
 }
 
 async fn get_cached_overview_metrics(state: &AppState) -> (Option<Value>, Option<Value>) {
@@ -321,31 +322,48 @@ async fn overview(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     )
     .fetch_optional(&state.db);
 
-    let latest_without_fut = sqlx::query_as::<_, BenchmarkRun>(
-        "SELECT * FROM benchmark_runs WHERE mode = 'without_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1",
-    )
-    .fetch_optional(&state.db);
-
-    let step_up_fut = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*)
-         FROM agent_decisions d
-         JOIN events e ON e.event_id = d.event_id
-         WHERE d.run_id = (SELECT run_id FROM benchmark_runs WHERE mode = 'with_meko' AND total_events > 0 ORDER BY created_at DESC LIMIT 1)
-           AND e.is_attack_ground_truth = FALSE
-           AND d.decision = 'STEP_UP'",
-    )
-    .fetch_one(&state.db);
-
-    let (counts_res, with_res, without_res, step_up_res, (signal_metrics, pattern_metrics)) = tokio::join!(
+    let (counts_res, with_res, (signal_metrics, pattern_metrics)) = tokio::join!(
         counts_fut,
         latest_with_fut,
-        latest_without_fut,
-        step_up_fut,
         get_cached_overview_metrics(&state)
     );
 
     let (total_users, total_events, total_attack_events) = counts_res.unwrap_or((0, 0, 0));
     let latest_with = with_res.ok().flatten();
+    let target_event_count = latest_with.as_ref().map(|r| r.total_events).unwrap_or(2000);
+    let with_run_id_ref = latest_with
+        .as_ref()
+        .map(|r| r.run_id.as_str())
+        .unwrap_or("");
+
+    let (without_res, step_up_res) = tokio::join!(
+        sqlx::query_as::<_, BenchmarkRun>(
+            "SELECT * FROM benchmark_runs
+             WHERE mode = 'without_meko' AND total_events > 0
+             ORDER BY (total_events = $1) DESC, created_at DESC
+             LIMIT 1",
+        )
+        .bind(target_event_count)
+        .fetch_optional(&state.db),
+        async {
+            if with_run_id_ref.is_empty() {
+                Ok(0i64)
+            } else {
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*)
+                     FROM agent_decisions d
+                     JOIN events e ON e.event_id = d.event_id
+                     WHERE d.run_id = $1
+                       AND e.is_attack_ground_truth = FALSE
+                       AND d.decision = 'STEP_UP'",
+                )
+                .bind(with_run_id_ref)
+                .fetch_one(&state.db)
+                .await
+            }
+        }
+    );
+
     let latest_without = without_res.ok().flatten();
     let benign_step_up_challenges = step_up_res.unwrap_or(0);
 
@@ -1830,11 +1848,13 @@ async fn get_trace_detail(
                     ))
                     .await
                     .ok();
-                let mut guard = state.trace_meko_cache.write().await;
-                if guard.len() >= 256 {
-                    guard.clear();
+                if let Some(ref trace_val) = fetched {
+                    let mut guard = state.trace_meko_cache.write().await;
+                    if guard.len() >= 256 {
+                        guard.clear();
+                    }
+                    guard.insert(cache_key, Some(trace_val.clone()));
                 }
-                guard.insert(cache_key, fetched.clone());
                 fetched
             } else {
                 None
@@ -1918,12 +1938,22 @@ async fn ensure_sandbox_conversations(
     if let Some(existing) = state.sandbox_convs.read().await.clone() {
         return Some(existing);
     }
+    if let Some(restored) = crate::bootstrap::load_sandbox_convs_meta(&state.db).await {
+        let mut guard = state.sandbox_convs.write().await;
+        if let Some(ref race_existing) = *guard {
+            return Some(race_existing.clone());
+        }
+        *guard = Some(restored.clone());
+        return Some(restored);
+    }
     let created = init_agent_conversations(&state.meko, sandbox_run_id).await.ok()?;
     let mut guard = state.sandbox_convs.write().await;
     if let Some(ref race_existing) = *guard {
         return Some(race_existing.clone());
     }
     *guard = Some(created.clone());
+    drop(guard);
+    crate::bootstrap::save_sandbox_convs_meta(&state.db, &created).await;
     Some(created)
 }
 
@@ -2497,6 +2527,7 @@ async fn resolve_live_stepup(
             "[PASSKEY-VERIFIED run={sandbox_run_id}] user={clean_uid} device={dev} subnet={subnet} :: Hardware passkey challenge passed cleanly; clearing STEP_UP lock."
         );
         state.sandbox_write_through.write().await.0.push(msg.clone());
+        crate::bootstrap::append_sandbox_guardrail_meta(&state.db, &msg).await;
 
         let conv_opt = match session_convs
             .as_ref()
@@ -2552,13 +2583,14 @@ async fn resolve_live_stepup(
                 .into_response();
         }
 
+        let cidr = format_subnet_cidr(&subnet);
         let msg = if dev != baseline_dev && dev != "trusted_passkey_device" {
             format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {subnet}.0/24 user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {cidr} user={clean_uid} device={dev} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
             )
         } else {
             format!(
-                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {subnet}.0/24 user={clean_uid} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
+                "CONFIRMED ATTACKER PATTERN [AUTO-LEARNED run={sandbox_run_id}]: Subnet {cidr} user={clean_uid} failed WebAuthn Step-Up challenge -> escalated to BLOCK."
             )
         };
         state
@@ -2674,13 +2706,6 @@ async fn teach_live_guardrail(
         .take(300)
         .collect();
 
-    let _ = sqlx::query(
-        "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
-    )
-    .bind(&uid)
-    .execute(&state.db)
-    .await;
-
     let sandbox_run_id = state.sandbox_run_id.read().await.clone();
     let session_convs = ensure_sandbox_conversations(&state, &sandbox_run_id).await;
     let conv_id = match session_convs
@@ -2726,12 +2751,19 @@ async fn teach_live_guardrail(
         .await
     {
         Ok(ids) => {
+            let _ = sqlx::query(
+                "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW() WHERE user_id = $1",
+            )
+            .bind(&uid)
+            .execute(&state.db)
+            .await;
             state
                 .sandbox_write_through
                 .write()
                 .await
                 .0
                 .push(guard_text.clone());
+            crate::bootstrap::append_sandbox_guardrail_meta(&state.db, &guard_text).await;
             invalidate_meko_caches(&state).await;
             Json(json!({
                 "saved": true,
@@ -2769,6 +2801,11 @@ async fn reset_live_sandbox(
             .await;
         let _ = sqlx::query(
             "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW()",
+        )
+        .execute(&mut *tx)
+        .await;
+        let _ = sqlx::query(
+            "DELETE FROM live_sandbox_meta WHERE meta_key IN ('sandbox_convs', 'sandbox_guardrails')",
         )
         .execute(&mut *tx)
         .await;
@@ -2849,10 +2886,20 @@ async fn export_audit_artifact(
         return resp;
     }
     let req = body.map(|b| b.0).unwrap_or_default();
-    let format = ExportFormat::parse(req.format.as_deref().unwrap_or("json"))
-        .unwrap_or(ExportFormat::Json);
-    let scope = ExportScope::parse(req.scope.as_deref().unwrap_or("full"))
-        .unwrap_or(ExportScope::Full);
+    let Some(format) = ExportFormat::parse(req.format.as_deref().unwrap_or("json")) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported export format. Use csv, json, xml, txt, or pdf." })),
+        )
+            .into_response();
+    };
+    let Some(scope) = ExportScope::parse(req.scope.as_deref().unwrap_or("full")) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Unsupported export scope. Use full, cases, or decisions." })),
+        )
+            .into_response();
+    };
 
     let bundle = get_cached_audit_bundle(&state, scope).await;
     let payload_bytes = render_export(&bundle, format, scope);

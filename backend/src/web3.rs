@@ -204,6 +204,71 @@ pub fn decode_evm_calldata(raw_hex: &str) -> Option<DecodedWeb3Intent> {
                 countermeasure_calldata: revoke,
             })
         }
+        "39509351" if args.len() >= 128 => {
+            let spender = extract_word_address(&args[..64]);
+            let added_word = &args[64..128];
+            let unlimited = word_is_unlimited_uint(added_word);
+            let revoke = build_erc20_revoke_calldata(spender.as_deref());
+            Some(DecodedWeb3Intent {
+                protocol: "EVM_CALLDATA",
+                selector,
+                method: if unlimited {
+                    "ERC20_APPROVE_MAX_UINT256"
+                } else {
+                    "ERC20_INCREASE_ALLOWANCE"
+                },
+                spender_or_target: spender.clone(),
+                raw_amount_hex: Some(format!("0x{}", added_word.to_ascii_lowercase())),
+                is_unlimited_approval: unlimited,
+                is_gasless_permit: false,
+                deadline_unbounded: false,
+                risk_summary: if unlimited {
+                    format!(
+                        "Decoded ERC-20 increaseAllowance(spender={}, addedValue=MAX_UINT256)",
+                        spender.as_deref().unwrap_or("unknown")
+                    )
+                } else {
+                    format!(
+                        "Decoded bounded ERC-20 increaseAllowance(spender={})",
+                        spender.as_deref().unwrap_or("unknown")
+                    )
+                },
+                countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
+                countermeasure_calldata: revoke,
+            })
+        }
+        "8fcbaf0c" if args.len() >= 512 => {
+            let spender = extract_word_address(&args[64..128]);
+            let expiry_word = &args[192..256];
+            let allowed = word_is_nonzero(&args[256..320]);
+            let deadline_far = expiry_word[..48].bytes().any(|b| b != b'0')
+                || u64::from_str_radix(&expiry_word[48..64], 16).unwrap_or(0) > 4_000_000_000;
+            let revoke = if allowed {
+                build_erc20_revoke_calldata(spender.as_deref())
+            } else {
+                None
+            };
+            Some(DecodedWeb3Intent {
+                protocol: "EVM_CALLDATA",
+                selector,
+                method: "DAI_PERMIT",
+                spender_or_target: spender.clone(),
+                raw_amount_hex: Some(if allowed {
+                    "MAX_BOOL_ALLOWED".to_string()
+                } else {
+                    "0x0".to_string()
+                }),
+                is_unlimited_approval: allowed,
+                is_gasless_permit: true,
+                deadline_unbounded: deadline_far,
+                risk_summary: format!(
+                    "Decoded DAI permit(spender={}, allowed={allowed})",
+                    spender.as_deref().unwrap_or("unknown")
+                ),
+                countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
+                countermeasure_calldata: revoke,
+            })
+        }
         "a22cb465" if args.len() >= 128 => {
             let operator = extract_word_address(&args[..64]);
             let approved = word_is_nonzero(&args[64..128]);
@@ -421,15 +486,29 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
     let is_seaport = primary.eq_ignore_ascii_case("OrderComponents")
         || domain_name.eq_ignore_ascii_case("Seaport");
     if is_seaport {
-        let recipient = message
+        let offerer = message
+            .get("offerer")
+            .and_then(|v| v.as_str())
+            .and_then(normalize_evm_address);
+        let cons_arr = message
             .get("consideration")
-            .and_then(|c| c.as_array())
+            .and_then(|c| c.as_array());
+        let recipient = cons_arr
             .and_then(|arr| {
-                arr.iter().find_map(|item| {
-                    item.get("recipient")
-                        .and_then(|v| v.as_str())
-                        .and_then(normalize_evm_address)
-                })
+                arr.iter()
+                    .filter_map(|item| {
+                        item.get("recipient")
+                            .and_then(|v| v.as_str())
+                            .and_then(normalize_evm_address)
+                    })
+                    .find(|addr| offerer.as_ref().map(|o| o != addr).unwrap_or(true))
+                    .or_else(|| {
+                        arr.iter().find_map(|item| {
+                            item.get("recipient")
+                                .and_then(|v| v.as_str())
+                                .and_then(normalize_evm_address)
+                        })
+                    })
             })
             .or_else(|| {
                 message
@@ -441,11 +520,32 @@ pub fn decode_eip712_typed_data(typed_data: &Value) -> Option<DecodedWeb3Intent>
             .get("offer")
             .and_then(|o| o.as_array())
             .map_or(0, Vec::len);
-        let consideration_items = message
-            .get("consideration")
-            .and_then(|c| c.as_array())
-            .map_or(0, Vec::len);
-        let zero_consideration_drain = offer_items > 0 && consideration_items == 0;
+        let consideration_items = cons_arr.map_or(0, Vec::len);
+        let offerer_receives_nonzero = match (offerer.as_ref(), cons_arr) {
+            (Some(off), Some(arr)) if !arr.is_empty() => arr.iter().any(|item| {
+                let rec_matches = item
+                    .get("recipient")
+                    .and_then(|v| v.as_str())
+                    .and_then(normalize_evm_address)
+                    .as_ref()
+                    == Some(off);
+                let amt_str = item
+                    .get("startAmount")
+                    .or_else(|| item.get("endAmount"))
+                    .map(json_val_to_str)
+                    .unwrap_or_default();
+                let nonzero_amt = amt_str.bytes().any(|b| b.is_ascii_digit() && b != b'0')
+                    || amt_str
+                        .strip_prefix("0x")
+                        .or_else(|| amt_str.strip_prefix("0X"))
+                        .map(|h| h.bytes().any(|b| b.is_ascii_hexdigit() && b != b'0'))
+                        .unwrap_or(false);
+                rec_matches && nonzero_amt
+            }),
+            _ => true,
+        };
+        let zero_consideration_drain =
+            offer_items > 0 && (consideration_items == 0 || !offerer_receives_nonzero);
         let end_time_str = message
             .get("endTime")
             .map(json_val_to_str)
@@ -906,6 +1006,57 @@ mod tests {
         assert_eq!(
             cm,
             format!("0x3ff9dcb100{}8{}", "f".repeat(62), "0".repeat(63))
+        );
+    }
+
+    #[test]
+    fn catches_increase_allowance_dai_calldata_and_seaport_redirect_drain() {
+        let inc_max = "0x39509351000000000000000000000000deadbeef0000000000000000000000000000d4a1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        let d_inc = decode_evm_calldata(inc_max).expect("increaseAllowance");
+        assert_eq!(d_inc.method, "ERC20_APPROVE_MAX_UINT256");
+        assert!(d_inc.is_unlimited_approval);
+        assert!(d_inc
+            .countermeasure_calldata
+            .as_deref()
+            .unwrap_or("")
+            .starts_with("0x095ea7b3"));
+
+        let dai_cd = format!(
+            "0x8fcbaf0c{:0>64}{:0>64}{:0>64}{:0>64}{:0>64}{:0>64}{:0>64}{:0>64}",
+            "aa1100000000000000000000000000000000aa11",
+            "deadbeef0000000000000000000000000000d4a1",
+            "1",
+            "f4865c00",
+            "1",
+            "1b",
+            "1",
+            "2"
+        );
+        let d_dai = decode_evm_calldata(&dai_cd).expect("DAI permit calldata");
+        assert_eq!(d_dai.method, "DAI_PERMIT");
+        assert!(d_dai.is_unlimited_approval);
+        assert!(d_dai.deadline_unbounded);
+
+        let seaport_redirect = json!({
+            "domain": { "name": "Seaport", "version": "1.5" },
+            "primaryType": "OrderComponents",
+            "message": {
+                "offerer": "0xAa1100000000000000000000000000000000aA11",
+                "offer": [{ "itemType": 2, "token": "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D", "identifierOrCriteria": "1" }],
+                "consideration": [{
+                    "itemType": 0,
+                    "startAmount": "1",
+                    "endAmount": "1",
+                    "recipient": "0xCafeBabe00000000000000000000000000009999"
+                }],
+                "endTime": "4102444800"
+            }
+        });
+        let dec_sea = decode_eip712_typed_data(&seaport_redirect).expect("Seaport redirect drain");
+        assert!(dec_sea.is_unlimited_approval);
+        assert_eq!(
+            dec_sea.spender_or_target.as_deref(),
+            Some("0xcafebabe00000000000000000000000000009999")
         );
     }
 }

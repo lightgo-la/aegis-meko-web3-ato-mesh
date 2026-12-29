@@ -89,6 +89,13 @@ export function SettingsDrawer({
   }, [settings.customWallpaperUrl, isOpen]);
 
   useEffect(() => {
+    if (isOpen) {
+      setLlmMsg(null);
+      setApiKeyDraft("");
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!llmStatus) return;
     setSelectedProv(llmStatus.active_provider);
     setModelDraft(llmStatus.active_model);
@@ -234,6 +241,7 @@ export function SettingsDrawer({
       }
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   return (

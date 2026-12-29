@@ -18,7 +18,7 @@ import {
   ExportScope,
 } from "@/lib/exportClient";
 import { apiFetch } from "@/lib/demoApi";
-import { adminMutationHeaders } from "@/lib/types";
+import { adminMutationHeaders, extractErrorFromText } from "@/lib/types";
 
 interface ExportMenuProps {
   apiBase: string;
@@ -91,7 +91,11 @@ export function ExportMenu({ apiBase, disabled, onStatus }: ExportMenuProps) {
         headers: adminMutationHeaders(),
         body: JSON.stringify({ format, scope: "full" }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        throw new Error(
+          extractErrorFromText(await res.text(), "Meko artifact upload failed")
+        );
+      }
       const data = await res.json();
       setOpen(false);
       onStatus(

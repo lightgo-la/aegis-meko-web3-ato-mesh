@@ -41,7 +41,8 @@ def build_seed_sql() -> tuple[pathlib.Path, int, int]:
     lines = [
         "BEGIN;",
         "ALTER TABLE agent_decisions ADD COLUMN IF NOT EXISTS postgres_context JSONB NOT NULL DEFAULT '{}'::jsonb;",
-        "TRUNCATE TABLE live_sandbox_events, agent_decisions, benchmark_runs, events, users RESTART IDENTITY CASCADE;",
+        "CREATE TABLE IF NOT EXISTS live_sandbox_meta (meta_key TEXT PRIMARY KEY, meta_val TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
+        "TRUNCATE TABLE live_sandbox_meta, live_sandbox_events, agent_decisions, benchmark_runs, events, users RESTART IDENTITY CASCADE;",
         "UPDATE live_sandbox_accounts SET account_status = 'NORMAL', updated_at = NOW();",
     ]
 

@@ -20,6 +20,7 @@ import {
   badgeClass,
   DecodedWeb3Intent,
   describeCountermeasureCalldata,
+  extractErrorFromText,
   LiveSandboxAccount,
   LiveSandboxEvent,
   parseMekoSnippet,
@@ -245,8 +246,18 @@ export function LiveSandboxPanel({
         headers: adminMutationHeaders(),
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Live evaluation failed");
+      const rawTxt = await res.text();
+      let data: { evaluation?: LiveSandboxEvent; error?: string } = {};
+      try {
+        data = JSON.parse(rawTxt);
+      } catch {
+        // non-JSON response
+      }
+      if (!res.ok || !data.evaluation) {
+        throw new Error(
+          data?.error || extractErrorFromText(rawTxt, "Live evaluation failed")
+        );
+      }
       if (!mountedRef.current) return data.evaluation as LiveSandboxEvent;
       const ev: LiveSandboxEvent = data.evaluation;
       onStatus(
@@ -265,8 +276,10 @@ export function LiveSandboxPanel({
       method: "POST",
       headers: adminMutationHeaders(),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error || "Failed resetting sandbox");
+    const rawTxt = await res.text();
+    if (!res.ok) {
+      throw new Error(extractErrorFromText(rawTxt, "Failed resetting sandbox"));
+    }
     await loadSandbox();
   }, [apiBase, loadSandbox]);
 
@@ -345,9 +358,19 @@ export function LiveSandboxPanel({
           ip_address: latestForAcct?.ip_address,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Step-up resolution failed");
-      onStatus(data.message);
+      const rawTxt = await res.text();
+      let data: { message?: string; error?: string } = {};
+      try {
+        data = JSON.parse(rawTxt);
+      } catch {
+        // ignore
+      }
+      if (!res.ok) {
+        throw new Error(
+          data?.error || extractErrorFromText(rawTxt, "Step-up resolution failed")
+        );
+      }
+      onStatus(data.message || "Step-up resolution complete.");
       await loadSandbox();
     });
 
@@ -363,8 +386,10 @@ export function LiveSandboxPanel({
           reason: `Analyst cleared ${ev.handle} on ${ev.device_hash} via Memory Governance`,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed saving guardrail");
+      const rawTxt = await res.text();
+      if (!res.ok) {
+        throw new Error(extractErrorFromText(rawTxt, "Failed saving guardrail"));
+      }
       onStatus(
         `Saved [FP-CLEARED] guardrail for ${ev.handle} (${ev.user_id}); future ambiguous probes attenuate by -45 pts.`
       );
@@ -453,9 +478,18 @@ export function LiveSandboxPanel({
         headers: adminMutationHeaders(),
         body: JSON.stringify(body),
       });
-      const rpcResp = (await res.json()) as Web3RpcInterceptResponse;
+      const rawTxt = await res.text();
+      let rpcResp: Web3RpcInterceptResponse = { jsonrpc: "2.0", id: body.id as number };
+      try {
+        rpcResp = JSON.parse(rawTxt) as Web3RpcInterceptResponse;
+      } catch {
+        // ignore
+      }
       if (!res.ok) {
-        throw new Error(rpcResp.error?.message || "RPC firewall request failed");
+        throw new Error(
+          rpcResp.error?.message ||
+            extractErrorFromText(rawTxt, "RPC firewall request failed")
+        );
       }
 
       const blockedData = rpcResp.error?.data;
@@ -808,7 +842,14 @@ export function LiveSandboxPanel({
                 type="text"
                 value={ipAddress}
                 onChange={(e) => setIpAddress(e.target.value)}
-                className="w-32 flex-1 rounded-lg border border-slate-200 px-2 py-2 font-mono text-[11px] text-slate-800"
+                className="w-28 flex-1 rounded-lg border border-slate-200 px-2 py-2 font-mono text-[11px] text-slate-800"
+              />
+              <input
+                aria-label="City"
+                type="text"
+                value={geoCity}
+                onChange={(e) => setGeoCity(e.target.value)}
+                className="w-20 rounded-lg border border-slate-200 px-2 py-2 text-[11px] text-slate-800"
               />
               <input
                 aria-label="Country code"

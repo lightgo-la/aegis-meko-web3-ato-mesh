@@ -24,6 +24,7 @@ import {
   AssistantHistoryMessage,
   AssistantMemorizeResponse,
   CopilotTriggerRequest,
+  extractErrorFromText,
   formatProviderLabel,
   parseMekoSnippet,
   RetrievalItem,
@@ -272,7 +273,9 @@ export function AiAssistantDrawer({
         });
 
         if (!res.ok) {
-          throw new Error(await res.text());
+          throw new Error(
+            extractErrorFromText(await res.text(), `HTTP ${res.status}`)
+          );
         }
 
         const data: AssistantChatResponse = await res.json();
@@ -353,7 +356,11 @@ export function AiAssistantDrawer({
             "analyst_copilot_insight",
         }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        throw new Error(
+          extractErrorFromText(await res.text(), `HTTP ${res.status}`)
+        );
+      }
       const data: AssistantMemorizeResponse = await res.json();
       setMessages((prev) =>
         prev.map((m) =>
@@ -395,7 +402,11 @@ export function AiAssistantDrawer({
             selectedTrace?.decision.user_id || "manual_hitl_security_rule",
         }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        throw new Error(
+          extractErrorFromText(await res.text(), `HTTP ${res.status}`)
+        );
+      }
       const data: AssistantMemorizeResponse = await res.json();
       setCustomRuleText("");
       setShowCustomRuleBox(false);

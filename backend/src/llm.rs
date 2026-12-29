@@ -136,6 +136,8 @@ fn is_disallowed_ipv4(ip: std::net::Ipv4Addr) -> bool {
         || ip.is_multicast()
         || ip.is_broadcast()
         || ip.is_documentation()
+        || a == 0
+        || a >= 240
         || (a == 100 && (64..=127).contains(&b))
         || (a == 198 && (18..=19).contains(&b))
 }
@@ -148,6 +150,7 @@ fn is_disallowed_ipv6(ip6: std::net::Ipv6Addr) -> bool {
     let seg0 = segs[0];
     if (seg0 & 0xfe00) == 0xfc00
         || (seg0 & 0xffc0) == 0xfe80
+        || (seg0 & 0xffc0) == 0xfec0
         || (seg0 == 0x2001 && segs[1] == 0x0db8)
     {
         return true;
@@ -576,7 +579,10 @@ impl RuntimeLlmState {
                     configured,
                     key_hint: mask_api_key(key),
                     base_url,
-                    default_model: default_model_for(id).to_string(),
+                    default_model: entry
+                        .map(|e| e.default_model.clone())
+                        .filter(|m| !m.trim().is_empty())
+                        .unwrap_or_else(|| default_model_for(id).to_string()),
                     preset_models: preset_models_for(id),
                 }
             })
@@ -844,6 +850,8 @@ async fn call_gemini(
     });
     if slug_lower.contains("2.5-flash") && p.max_tokens <= 256 {
         gen_cfg["thinkingConfig"] = json!({ "thinkingBudget": 0 });
+    } else if is_thinking_capable && p.max_tokens <= 256 {
+        gen_cfg["thinkingConfig"] = json!({ "thinkingBudget": 128 });
     }
 
     let mut payload = json!({
@@ -997,6 +1005,9 @@ mod tests {
         assert!(validate_base_url("https://[::127.0.0.1]/v1").is_err());
         assert!(validate_base_url("https://[64:ff9b::a9fe:a9fe]/v1").is_err());
         assert!(validate_base_url("https://[2002:0a00:0001::1]/v1").is_err());
+        assert!(validate_base_url("https://0.42.42.42/v1").is_err());
+        assert!(validate_base_url("https://240.0.0.1/v1").is_err());
+        assert!(validate_base_url("https://[fec0::1]/v1").is_err());
     }
 
     #[test]

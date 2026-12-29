@@ -438,7 +438,119 @@ const { apiFetch, probeLiveCloudBackend } = demoSandbox.exports;
     throw new Error("dry_run=true mutated demoAccounts or demoEvents");
   }
 
-  // 4. Supplying admin key exits local fallback back to live server
+  // 4. Static showcase mode (`NEXT_PUBLIC_STATIC_DEMO=1`) checks: stringified 256-bit EIP-712, increaseAllowance, $5k normal-balance, & HITL rule enforcement
+  const staticSandbox = {
+    exports: {},
+    module: { exports: {} },
+    process: { env: { NEXT_PUBLIC_STATIC_DEMO: "1" } },
+    window: mockWindow,
+    fetch: mockFetch,
+    Response,
+    Headers,
+    AbortController,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+    BigInt,
+    Date: MockDate,
+    require: (id) => {
+      if (id === "./types") return typesModule;
+      throw new Error(`Unexpected require: ${id}`);
+    },
+  };
+  vm.createContext(staticSandbox);
+  vm.runInContext(demoTranspiled, staticSandbox);
+  const { apiFetch: staticFetch } = staticSandbox.exports;
+
+  const stringifiedInner =
+    '{"domain":{"name":"Permit2","chainId":1},"primaryType":"PermitTransferFrom","message":{"permitted":{"token":"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48","amount":115792089237316195423570985008687907853269984665640564039457584007913129639935},"spender":"0xCafeBabe00000000000000000000000000009999","nonce":115792089237316195423570985008687907853269984665640564039457584007913129639935,"deadline":115792089237316195423570985008687907853269984665640564039457584007913129639935}}';
+  const strRpcRes = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 78,
+        dry_run: true,
+        method: "eth_signTypedData_v4",
+        params: ["0xAa1100000000000000000000000000000000aA11", stringifiedInner],
+        context: { user_id: "sandbox_02" },
+      }),
+    })
+  ).json();
+  if (strRpcRes?.error?.data?.revoke_calldata !== expectedInvalidate) {
+    throw new Error(
+      `Stringified 256-bit Permit2 nonce corrupted: got ${strRpcRes?.error?.data?.revoke_calldata}`
+    );
+  }
+
+  const incRes = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 79,
+        dry_run: true,
+        method: "eth_sendTransaction",
+        params: [
+          {
+            to: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            data: "0x39509351000000000000000000000000deadbeef0000000000000000000000000000d4a1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          },
+        ],
+        context: { user_id: "sandbox_02" },
+      }),
+    })
+  ).json();
+  if (incRes?.error?.data?.decision !== "BLOCK") {
+    throw new Error(`increaseAllowance MAX_UINT256 was not blocked: ${JSON.stringify(incRes)}`);
+  }
+
+  const midTransferRes = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/web3/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 80,
+        dry_run: true,
+        method: "eth_sendTransaction",
+        params: [{ to: "0x1111111111111111111111111111111111112222", data: "0x" }],
+        context: { user_id: "sandbox_03", tx_amount_usd: 5000 },
+      }),
+    })
+  ).json();
+  if (midTransferRes?.error?.data?.decision === "BLOCK") {
+    throw new Error(`$5,000 transfer on $92,000 balance over-blocked: ${JSON.stringify(midTransferRes)}`);
+  }
+
+  await staticFetch("http://127.0.0.1:8080", "/api/assistant/memorize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      note: "Block any transaction to 0x7777000000000000000000000000000000007777",
+      target_datapack: "patterns",
+    }),
+  });
+  const hitlEval = await (
+    await staticFetch("http://127.0.0.1:8080", "/api/live/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: "sandbox_03",
+        channel: "transaction",
+        destination_address: "0x7777000000000000000000000000000000007777",
+        tx_amount_usd: 1500,
+        is_tor_vpn: true,
+      }),
+    })
+  ).json();
+  if (hitlEval?.evaluation?.decision !== "BLOCK") {
+    throw new Error(`HITL rule failed to enforce BLOCK in sandbox: ${JSON.stringify(hitlEval)}`);
+  }
+
+  // 5. Supplying admin key exits local fallback back to live server
   typesModule.setStoredAdminKey("secret-admin-key");
   await apiFetch("http://127.0.0.1:8080", "/api/live/state");
   if (liveStateFetchCalls !== 1) {

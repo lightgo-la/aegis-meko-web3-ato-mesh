@@ -241,6 +241,33 @@ function buildPermit2LockdownBatchHex(
   return out;
 }
 
+function formatSubnetCidr(sub: string): string {
+  return sub.includes(":") ? `${sub}::/48` : `${sub}.0/24`;
+}
+
+function matchesTokenIgnoreCase(haystack: string, needle: string): boolean {
+  const n = needle.trim();
+  if (!n) return false;
+  const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-zA-Z0-9_\\-/])${escaped}(?=$|[^a-zA-Z0-9_\\-/])`, "i").test(
+    haystack
+  );
+}
+
+function matchesSubnetToken(haystack: string, subnet: string): boolean {
+  if (!subnet || subnet === "invalid-ip" || subnet === "ipv6-local") return false;
+  const escaped = subnet.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    `(^|[^0-9a-fA-F.:])${escaped}(?=\\.0\\/|::|:%|[\\s\\[\\](),;:"'|]|$)`,
+    "i"
+  ).test(haystack);
+}
+
+const SEEDED_PATTERNS_CLIENT = [
+  "CONFIRMED ATTACKER PATTERN [PAT-DRAINER-01]: Attacker uses Tor exit ASN AS205100 or device fingerprint dev_hijack_phantom_99, triggers 2FA/whitelist reset within 30m, sends 0.001 ETH dust probe, then executes unlimited ERC-20 approve to spender 0xdeadbeef0000000000000000000000000000d4a1 (Inferno Drainer v4).",
+  "CONFIRMED ATTACKER PATTERN [PAT-RING-02]: Cross-account fraud ring operating from subnet 185.220.101.0/24 and extension sig ext_spoof_rabby_v2; performs micro USDC test transfers ($1.50) across multiple victim accounts before batch bridge exit to 0xbadc0de00000000000000000000000000000f00d.",
+];
+
 function parseJsonPreservingLargeInts(raw: string): Record<string, unknown> {
   let out = "";
   let inStr = false;
@@ -267,9 +294,10 @@ function parseJsonPreservingLargeInts(raw: string): Record<string, unknown> {
       let j = i;
       while (j < raw.length && raw[j] >= "0" && raw[j] <= "9") j++;
       const nextCh = raw[j] || "";
+      const prevCh = i > 0 ? raw[i - 1] : "";
       const isFloat = nextCh === "." || nextCh === "e" || nextCh === "E";
       const digits = raw.slice(i, j);
-      if (!isFloat && digits.length >= 16) {
+      if (!isFloat && prevCh !== "-" && digits.length >= 16) {
         out += `"${digits}"`;
         i = j - 1;
         continue;
@@ -347,6 +375,47 @@ function decodeCalldataClient(rawHex?: string | null): DecodedWeb3Intent | null 
         : `Decoded bounded ERC-20 approve(spender=${spender || "unknown"})`,
       countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
       countermeasure_calldata: buildRevokeHex(spender),
+    };
+  }
+  if (sel === "39509351" && args.length >= 128) {
+    const spender = wordAddr(args.slice(0, 64));
+    const amt = args.slice(64, 128);
+    const unlim = wordUnlimited(amt);
+    return {
+      protocol: "EVM_CALLDATA",
+      selector: `0x${sel}`,
+      method: unlim ? "ERC20_APPROVE_MAX_UINT256" : "ERC20_INCREASE_ALLOWANCE",
+      spender_or_target: spender,
+      raw_amount_hex: `0x${amt.toLowerCase()}`,
+      is_unlimited_approval: unlim,
+      is_gasless_permit: false,
+      deadline_unbounded: false,
+      risk_summary: unlim
+        ? `Decoded ERC-20 increaseAllowance(spender=${spender || "unknown"}, addedValue=MAX_UINT256)`
+        : `Decoded bounded ERC-20 increaseAllowance(spender=${spender || "unknown"})`,
+      countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
+      countermeasure_calldata: buildRevokeHex(spender),
+    };
+  }
+  if (sel === "8fcbaf0c" && args.length >= 512) {
+    const spender = wordAddr(args.slice(64, 128));
+    const expWord = args.slice(192, 256);
+    const allowed = !/^0+$/.test(args.slice(256, 320));
+    const dlFar =
+      !/^0+$/.test(expWord.slice(0, 48)) ||
+      parseInt(expWord.slice(48, 64), 16) > 4_000_000_000;
+    return {
+      protocol: "EVM_CALLDATA",
+      selector: `0x${sel}`,
+      method: "DAI_PERMIT",
+      spender_or_target: spender,
+      raw_amount_hex: allowed ? "MAX_BOOL_ALLOWED" : "0x0",
+      is_unlimited_approval: allowed,
+      is_gasless_permit: true,
+      deadline_unbounded: dlFar,
+      risk_summary: `Decoded DAI permit(spender=${spender || "unknown"}, allowed=${allowed})`,
+      countermeasure_kind: "ERC20_REVOKE_APPROVE_0",
+      countermeasure_calldata: allowed ? buildRevokeHex(spender) : null,
     };
   }
   if (sel === "a22cb465" && args.length >= 128) {
@@ -440,7 +509,10 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   let obj: Record<string, unknown> | null = null;
   if (typeof raw === "string") {
     try {
-      obj = JSON.parse(raw) as Record<string, unknown>;
+      const parsed = parseJsonPreservingLargeInts(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed;
+      }
     } catch {
       return null;
     }
@@ -455,18 +527,54 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
   const hasEnvelope = Boolean(primary || obj.domain || obj.types);
   if (!hasEnvelope) return null;
 
+  const looksUnboundedDl = (v: unknown) => {
+    const clean = String(v ?? "").trim();
+    if (!clean) return false;
+    if (clean.startsWith("0x") || clean.startsWith("0X")) {
+      const hex = clean.slice(2);
+      if (!/^[0-9a-fA-F]+$/.test(hex)) return false;
+      const nz = hex.replace(/^0+/, "");
+      if (nz.length > 16) return true;
+      return BigInt(`0x${nz || "0"}`) > BigInt(4_000_000_000);
+    }
+    if (!/^\d+$/.test(clean)) return false;
+    const nz = clean.replace(/^0+/, "");
+    if (!nz) return false;
+    return nz.length > 10 || BigInt(nz) > BigInt(4_000_000_000);
+  };
+
   const domain = (obj.domain as Record<string, unknown>) || {};
   const domainName = String(domain.name || "EIP712");
   const msg = obj.message as Record<string, unknown>;
 
   if (primary.toLowerCase() === "ordercomponents" || domainName.toLowerCase() === "seaport") {
+    const offererRaw = String(msg.offerer || "").trim();
+    const offerer = /^0x[0-9a-fA-F]{40}$/.test(offererRaw) ? offererRaw.toLowerCase() : null;
     const offerArr = Array.isArray(msg.offer) ? msg.offer : [];
     const consArr = Array.isArray(msg.consideration)
       ? (msg.consideration as Record<string, unknown>[])
       : [];
-    const recRaw = String(consArr[0]?.recipient || msg.zone || "").trim();
-    const rec = /^0x[0-9a-fA-F]{40}$/.test(recRaw) ? recRaw.toLowerCase() : null;
-    const zeroCons = offerArr.length > 0 && consArr.length === 0;
+    const recipients = consArr
+      .map((c) => String(c?.recipient || "").trim())
+      .filter((r) => /^0x[0-9a-fA-F]{40}$/.test(r))
+      .map((r) => r.toLowerCase());
+    const distinctRec = recipients.find((r) => !offerer || r !== offerer) || recipients[0];
+    const zoneRaw = String(msg.zone || "").trim();
+    const zoneAddr = /^0x[0-9a-fA-F]{40}$/.test(zoneRaw) ? zoneRaw.toLowerCase() : null;
+    const rec = distinctRec || zoneAddr;
+    const offererReceivesNonzero =
+      !offerer || consArr.length === 0
+        ? true
+        : consArr.some((item) => {
+            const recMatch =
+              String(item?.recipient || "").trim().toLowerCase() === offerer;
+            const amtRaw = String(item?.startAmount ?? item?.endAmount ?? "");
+            const nonzero =
+              /[1-9]/.test(amtRaw) ||
+              (/^0x/i.test(amtRaw) && /[1-9a-fA-F]/.test(amtRaw.slice(2)));
+            return recMatch && nonzero;
+          });
+    const zeroCons = offerArr.length > 0 && (consArr.length === 0 || !offererReceivesNonzero);
     return {
       protocol: "EIP712_TYPED_DATA",
       selector: `${domainName}::OrderComponents`,
@@ -475,7 +583,7 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
       raw_amount_hex: null,
       is_unlimited_approval: zeroCons,
       is_gasless_permit: true,
-      deadline_unbounded: Number(msg.endTime ?? 0) > 4_000_000_000,
+      deadline_unbounded: looksUnboundedDl(msg.endTime),
       risk_summary: `Decoded gasless Seaport order (offer_items=${offerArr.length}, consideration_items=${consArr.length})`,
       countermeasure_kind: "SESSION_FREEZE",
       countermeasure_calldata: null,
@@ -521,22 +629,6 @@ function decodeEip712Client(raw: unknown): DecodedWeb3Intent | null {
     }
     if (!/^\d+$/.test(clean)) return false;
     return clean.replace(/^0+/, "").length >= 29;
-  };
-
-  const looksUnboundedDl = (v: unknown) => {
-    const clean = String(v ?? "").trim();
-    if (!clean) return false;
-    if (clean.startsWith("0x") || clean.startsWith("0X")) {
-      const hex = clean.slice(2);
-      if (!/^[0-9a-fA-F]+$/.test(hex)) return false;
-      const nz = hex.replace(/^0+/, "");
-      if (nz.length > 16) return true;
-      return BigInt(`0x${nz || "0"}`) > BigInt(4_000_000_000);
-    }
-    if (!/^\d+$/.test(clean)) return false;
-    const nz = clean.replace(/^0+/, "");
-    if (!nz) return false;
-    return nz.length > 10 || BigInt(nz) > BigInt(4_000_000_000);
   };
 
   const tokens: string[] = [];
@@ -656,7 +748,7 @@ function inspectCrxClient(ext: string, crxSha256?: string, perms?: string[]): st
     );
     if (bad) return `High-risk Web3 extension permission hook (${bad}) in ${ext}`;
   }
-  if (ext.startsWith("ext_")) return `Spoofed wallet extension ${ext}`;
+  if (ext.toLowerCase().startsWith("ext_")) return `Spoofed wallet extension ${ext}`;
   return null;
 }
 
@@ -759,11 +851,26 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     if (isTor) { score += 20; reasons.push("Tor/VPN exit ASN login"); }
     if (geoChanged && !passkeyOk) { score += 15; reasons.push(`Geo jump ${acct.home_country} -> ${geoCountry}`); }
     else if (geoChanged && passkeyOk) { score += 10; reasons.push(`Travel geo ${geoCity} (passkey verified)`); }
+    if (body.event_type === "api_key_creation_anomaly") {
+      score += 22;
+      reasons.push("Withdraw-scoped API key created");
+    }
     score = Math.min(score, 58);
   } else if (channel === "device") {
     if (crxFinding) { score += 26; reasons.push(crxFinding); }
-    if (ua.includes("headless") || ua.includes("playwright") || ua.includes("puppeteer")) { score += 16; reasons.push("Headless browser automation signature"); }
-    if (dev !== acct.baseline_device_hash) { score += 14; reasons.push(`Unrecognized device ${dev}`); }
+    if (ua.includes("headless") || ua.includes("playwright") || ua.includes("puppeteer") || ua.includes("selenium")) {
+      score += 16;
+      reasons.push("Headless browser automation signature");
+    }
+    if (dev !== acct.baseline_device_hash) {
+      if (passkeyOk) {
+        score += 10;
+        reasons.push("New hardware device (key attested)");
+      } else {
+        score += 14;
+        reasons.push(`Unrecognized device ${dev}`);
+      }
+    }
     if (decodedIntent?.is_unlimited_approval) { score += 12; reasons.push(decodedIntent.risk_summary); }
     score = Math.min(score, 56);
   } else if (channel === "support") {
@@ -771,10 +878,12 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     const ticket = (body.support_ticket_text || "").toLowerCase();
     let downgradeFlagged = false;
     if (
-      supAct.includes("DISABLE_2FA") ||
-      supAct.includes("RESET_MFA") ||
-      supAct.includes("BYPASS_WHITELIST") ||
-      supAct.includes("OTP")
+      supAct.includes("2FA") ||
+      supAct.includes("MFA") ||
+      supAct.includes("WHITELIST") ||
+      supAct.includes("RECOVERY") ||
+      supAct.includes("OTP") ||
+      supAct.includes("PASSKEY")
     ) {
       score += 34;
       downgradeFlagged = true;
@@ -795,10 +904,17 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
     score = Math.min(score, 48);
   } else if (channel === "transaction") {
     const whitelisted = Boolean(dest && acct.whitelisted_addresses.some((w) => w.toLowerCase() === dest.toLowerCase()));
-    const amt = txUsd && Number.isFinite(txUsd) && txUsd > 0 ? txUsd : 0;
+    const invalidAmt = txUsd !== null && (!Number.isFinite(txUsd) || txUsd < 0);
+    const amt = !invalidAmt && txUsd !== null ? txUsd : 0;
     const pctBal = acct.account_balance_usd > 0 ? amt / acct.account_balance_usd : 0;
     const avgSpike = acct.avg_tx_usd > 0 && amt >= acct.avg_tx_usd * 6;
+    const highAbsWithoutBal = acct.account_balance_usd === 0 && amt >= 5000;
     const upperAct = (action || "").toUpperCase();
+
+    if (invalidAmt) {
+      score += 40;
+      reasons.push("Malformed non-finite or negative transaction amount");
+    }
 
     if (!whitelisted) {
       if (upperAct.includes("PROBE") || (amt > 0 && amt <= 5)) {
@@ -814,8 +930,8 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
       } else if (
         upperAct === "BRIDGE_EXIT_TRANSFER" ||
         pctBal >= 0.6 ||
-        (avgSpike && amt >= 10000) ||
-        amt >= 5000
+        highAbsWithoutBal ||
+        (avgSpike && amt >= 10000)
       ) {
         score += 80;
         reasons.push(`High-value exit ($${amt.toFixed(2)}) to unverified address`);
@@ -855,9 +971,9 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
             .map((e) => e.user_id),
           acct.user_id,
         ]).size
-      : ext.startsWith("ext_")
+      : ext.toLowerCase().startsWith("ext_")
       ? new Set([
-          ...demoEvents.filter((e) => e.wallet_extension === ext).map((e) => e.user_id),
+          ...demoEvents.filter((e) => e.wallet_extension.toLowerCase() === ext.toLowerCase()).map((e) => e.user_id),
           acct.user_id,
         ]).size
       : 0;
@@ -874,16 +990,45 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   }
 
   const patternKey = (body.crx_sha256 || ext).toLowerCase();
-  const patternHit = demoPromotedExts.has(patternKey) || demoPromotedExts.has(ext.toLowerCase()) || (isTor && demoPromotedSubnets.has(subnet));
-  if (patternHit) {
+  const hitlTexts = demoHitlRules.map(
+    (r) => `CONFIRMED ATTACKER PATTERN [HITL-ANALYST-VERIFIED]: ${r}`
+  );
+  const allPatternTexts = [...SEEDED_PATTERNS_CLIENT, ...hitlTexts];
+  const iocMatchTxt = allPatternTexts.find((txt) => {
+    const isHitl = txt.includes("[HITL-ANALYST-VERIFIED]");
+    return (
+      (dev && matchesTokenIgnoreCase(txt, dev)) ||
+      (crxLower && crxFinding && txt.toLowerCase().includes(crxLower)) ||
+      (ext.toLowerCase().startsWith("ext_") && matchesTokenIgnoreCase(txt, ext)) ||
+      ((isTor || isHitl) && matchesSubnetToken(txt, subnet)) ||
+      (isHitl && ip && matchesTokenIgnoreCase(txt, ip)) ||
+      (dest && matchesTokenIgnoreCase(txt, dest))
+    );
+  });
+  const autoPromotedHit =
+    demoPromotedExts.has(patternKey) ||
+    demoPromotedExts.has(ext.toLowerCase()) ||
+    (isTor && demoPromotedSubnets.has(subnet));
+  const patternHit = Boolean(iocMatchTxt) || autoPromotedHit;
+  if (patternHit && score >= 14) {
     score += 48;
-    reasons.push("Self-learning hit: matched newly auto-promoted fraud-ring signature in web3-confirmed-patterns");
-    retrievals.push({
-      source_datapack: "web3-confirmed-patterns",
-      retrieval_type: "auto_promoted_memory",
-      snippet: `CONFIRMED ATTACKER PATTERN [AUTO-LEARNED]: Subnet ${subnet}.0/24 with extension ${ext}`,
-      score: 1.0,
-    });
+    if (autoPromotedHit) {
+      reasons.push("Self-learning hit: matched newly auto-promoted fraud-ring signature in web3-confirmed-patterns");
+      retrievals.push({
+        source_datapack: "web3-confirmed-patterns",
+        retrieval_type: "auto_promoted_memory",
+        snippet: `CONFIRMED ATTACKER PATTERN [AUTO-LEARNED]: Subnet ${formatSubnetCidr(subnet)} with extension ${ext}`,
+        score: 1.0,
+      });
+    } else if (iocMatchTxt) {
+      reasons.push("Matched confirmed attacker pattern in web3-confirmed-patterns");
+      retrievals.push({
+        source_datapack: "web3-confirmed-patterns",
+        retrieval_type: "hybrid_kb_pattern",
+        snippet: iocMatchTxt,
+        score: 0.99,
+      });
+    }
   }
 
   const guardHit = demoGuardrails.some(
@@ -907,7 +1052,7 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
   let autoPromoted = false;
   if (!dryRun && decision === "BLOCK" && Boolean(crxFinding) && !demoPromotedExts.has(patternKey)) {
     demoPromotedExts.add(patternKey);
-    if (ext.startsWith("ext_")) demoPromotedExts.add(ext.toLowerCase());
+    if (ext.toLowerCase().startsWith("ext_")) demoPromotedExts.add(ext.toLowerCase());
     demoPromotedSubnets.add(subnet);
     autoPromoted = true;
     reasons.push("Self-learning: auto-promoted live IOC to web3-confirmed-patterns");
@@ -917,9 +1062,11 @@ function handleSandboxEvaluate(body: LiveSandboxRequestPayload, dryRun = false):
 
   const isApprovalAction =
     (action || "").toUpperCase().includes("APPROVE") ||
+    (action || "").toUpperCase().includes("APPROVAL") ||
     (action || "").toUpperCase().includes("PERMIT");
   const revokeCalldata =
-    decision === "BLOCK" || (isApprovalAction && decision !== "ALLOW")
+    decision === "BLOCK" ||
+    (decision !== "ALLOW" && (Boolean(decodedIntent?.countermeasure_calldata) || isApprovalAction))
       ? decodedIntent
         ? decodedIntent.countermeasure_calldata
         : isApprovalAction
@@ -1171,10 +1318,17 @@ export async function apiFetch(
 
   const method = (init?.method || "GET").toUpperCase();
   const params = new URLSearchParams(queryStr);
-  const bodyObj =
-    typeof init?.body === "string" && init.body.trim().startsWith("{")
-      ? parseJsonPreservingLargeInts(init.body)
-      : {};
+  let bodyObj: Record<string, unknown> = {};
+  if (typeof init?.body === "string" && init.body.trim().startsWith("{")) {
+    try {
+      const parsed = parseJsonPreservingLargeInts(init.body);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        bodyObj = parsed;
+      }
+    } catch {
+      return jsonResp({ error: "Malformed JSON request body" }, 400);
+    }
+  }
 
   if (rawPath === "/api/overview") {
     const rawOv = await loadSnapshotJson<OverviewResponse>("overview.json");
@@ -1504,6 +1658,8 @@ export async function apiFetch(
     acct.account_status = verified ? "NORMAL" : "BLOCKED";
     if (verified) {
       demoGuardrails.push({ user_id: uid, device_hash: effDev, subnet: effSubnet });
+    } else if (effSubnet && effSubnet !== "invalid-ip" && effSubnet !== "ipv6-local") {
+      demoPromotedSubnets.add(effSubnet);
     }
     return jsonResp({
       resolved: true,

@@ -376,6 +376,36 @@ export function isLockedAccountEcho(reason?: string | null): boolean {
   return /account (?:already )?locked|already blocked/i.test(txt);
 }
 
+export function extractErrorFromText(rawText: string, fallback: string): string {
+  const trimmed = String(rawText ?? "").trim();
+  if (!trimmed || trimmed.startsWith("<")) return fallback;
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: string | { message?: string };
+        message?: string;
+      };
+      if (typeof parsed.error === "string" && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+      if (
+        parsed.error &&
+        typeof parsed.error === "object" &&
+        typeof parsed.error.message === "string" &&
+        parsed.error.message.trim()
+      ) {
+        return parsed.error.message.trim();
+      }
+      if (typeof parsed.message === "string" && parsed.message.trim()) {
+        return parsed.message.trim();
+      }
+    } catch {
+      // fall back to plain trimmed text
+    }
+  }
+  return trimmed.slice(0, 220);
+}
+
 export function toStatusNotice(input: string | StatusNotice): StatusNotice {
   if (typeof input !== "string") return input;
   const lower = input.toLowerCase();

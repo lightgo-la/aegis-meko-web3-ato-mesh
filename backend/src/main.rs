@@ -85,6 +85,7 @@ async fn main() -> anyhow::Result<()> {
     );
     let (initial_sandbox_run_id, initial_wt_signals, initial_wt_patterns) =
         bootstrap::load_or_init_sandbox_session(&db, &fallback_sandbox_id).await;
+    let initial_sandbox_convs = bootstrap::load_sandbox_convs_meta(&db).await;
 
     let http = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -116,7 +117,7 @@ async fn main() -> anyhow::Result<()> {
         copilot_pat_conv: RwLock::new(None),
         hitl_patterns: RwLock::new(Vec::new()),
         sandbox_run_id: RwLock::new(initial_sandbox_run_id),
-        sandbox_convs: RwLock::new(None),
+        sandbox_convs: RwLock::new(initial_sandbox_convs),
         sandbox_write_through: RwLock::new((initial_wt_signals, initial_wt_patterns)),
     });
 
