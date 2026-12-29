@@ -1437,27 +1437,94 @@ async function handleAssistantChat(body: {
 
   const w = ov.latest_with_meko;
   const wo = ov.latest_without_meko;
+  const qLower = q.toLowerCase();
+  const sbFocusedAcct = effUserId?.startsWith("sandbox_")
+    ? demoAccounts.find((a) => a.user_id === effUserId) || null
+    : null;
+  const sbFocusedEvents = sbFocusedAcct
+    ? demoEvents.filter((e) => e.user_id === sbFocusedAcct.user_id).slice(0, 4)
+    : [];
+
   const lines = [
-    "### AEGIS-MEKO Interactive Security Briefing (GitHub Pages Showcase)",
+    "### AEGIS-MEKO Interactive Security Briefing",
   ];
-  if (focusedCase) {
+
+  if (sbFocusedAcct) {
     lines.push(
-      `- **Target Incident**: \`${focusedCase.attack_case_id}\` (\`${focusedCase.victim_handle}\`) — Blocked at **Step ${focusedCase.with_meko_step}/${focusedCase.total_steps}** (**+${focusedCase.steps_earlier_with_meko} steps earlier** than isolated baseline, protecting **$${focusedCase.at_risk_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}**).`
+      `- **Live Sandbox Account**: \`${sbFocusedAcct.user_id}\` (\`${sbFocusedAcct.handle}\`, Home: ${sbFocusedAcct.home_city}, ${sbFocusedAcct.home_country}, Balance: **$${sbFocusedAcct.account_balance_usd.toLocaleString()}**) — Current Ledger Status: **${sbFocusedAcct.account_status}**.`
     );
-  }
-  if (targetTrace) {
+    if (sbFocusedEvents.length > 0) {
+      for (const sev of sbFocusedEvents) {
+        lines.push(
+          `- **Sandbox Evaluation (\`${sev.eval_id}\`)**: \`${sev.agent_name}\` -> **${sev.decision} (${sev.risk_score}/100)** — ${sev.reason}`
+        );
+      }
+    } else {
+      lines.push(
+        "- **Sandbox Activity**: Clean baseline state (no anomalous probes recorded in this session yet)."
+      );
+    }
+  } else if (
+    !hasMsgEntity &&
+    (qLower.includes("false positive") ||
+      qLower.includes("passkey") ||
+      qLower.includes("travel") ||
+      qLower.includes("hardware"))
+  ) {
     lines.push(
-      `- **Agent Mesh Correlation**: \`${targetTrace.decision.agent_name}\` scored **${targetTrace.decision.risk_score}/100 (${targetTrace.decision.decision})** using cross-channel Meko signals from \`web3-risk-signals\`, confirmed patterns in \`web3-confirmed-patterns\`, and PostgreSQL \`/24\` subnet velocity SQL.`
+      "- **Zero False Positives (`0 / 1,948` Benign Events)**: Overseas WebAuthn Passkey travel logins (`score 10 < 32`) and hardware-key-attested device upgrades (`score 10 < 32`) exit below the `STEP_UP` (32) and `BLOCK` (75) thresholds without polluting `web3-risk-signals`."
     );
+    lines.push(
+      "- **Anti-Poisoning Memory Governance**: `[FP-CLEARED]` and `[PASSKEY-VERIFIED]` clearances are prefix-anchored, scoped to `(run_id, user_id, device_hash | ip_subnet)`, and strictly bypassed whenever a hard malicious IOC (`crx_sha256` mismatch, `ext_*` clone, headless UA, or `MAX_UINT256`/`Permit2` drainer) is detected."
+    );
+  } else if (
+    !hasMsgEntity &&
+    (qLower.includes("self-learning") ||
+      qLower.includes("ring") ||
+      qLower.includes("memory_promote") ||
+      qLower.includes("herd immunity"))
+  ) {
+    lines.push(
+      "- **Patient Zero (`ATO-RING-01`)**: `device_agent` flags tampered `Rabby/0.92.98` CRX SHA-256 digest (`Step 1 -> STEP_UP`), and `login_agent` correlates the Meko signal with `api_key_creation_anomaly` -> **`BLOCK` at Step 2/4** (`$23,998` saved)."
+    );
+    lines.push(
+      "- **Runtime Auto-Promotion & Step-1 Herd Immunity**: `threat_intel_agent` promotes the novel CRX + `/24` subnet signature to `web3-confirmed-patterns` via `memory_promote` (with zero-sleep write-through caching), allowing `device_agent` + Postgres velocity SQL to block **`ATO-RING-02..04` immediately on Step 1/4**."
+    );
+  } else if (
+    !hasMsgEntity &&
+    (qLower.includes("permit2") ||
+      qLower.includes("seaport") ||
+      qLower.includes("3009") ||
+      qLower.includes("rpc") ||
+      qLower.includes("firewall") ||
+      qLower.includes("calldata"))
+  ) {
+    lines.push(
+      "- **EIP-1193 Pre-Sign RPC Firewall (`POST /api/web3/intercept`)**: Decodes 7 EVM ABI selectors (`approve`, `increaseAllowance`, DAI/EIP-2612 `permit`, `setApprovalForAll`, `transfer`, `transferFrom`) and gasless EIP-712 payloads (`Permit2` Allowance & 256-bit SignatureTransfer/Witness, `Seaport` zero-consideration/redirect/Dutch-zero, and `EIP-3009` `TransferWithAuthorization`)."
+    );
+    lines.push(
+      "- **Synthesized On-Chain Countermeasures**: Automatically outputs ready-to-broadcast `approve(spender, 0)` (`0x095ea7b3...`), `setApprovalForAll(false)` (`0xa22cb465...`), `Permit2.lockdown` (`0xcc53287f...`), or `Permit2.invalidateUnorderedNonces` (`0x3ff9dcb1...`) hex calldata alongside SIEM freeze webhooks."
+    );
+  } else {
+    if (focusedCase) {
+      lines.push(
+        `- **Target Incident**: \`${focusedCase.attack_case_id}\` (\`${focusedCase.victim_handle}\`) — Blocked at **Step ${focusedCase.with_meko_step}/${focusedCase.total_steps}** (**+${focusedCase.steps_earlier_with_meko} steps earlier** than isolated baseline, protecting **$${focusedCase.at_risk_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}**).`
+      );
+    }
+    if (targetTrace) {
+      lines.push(
+        `- **Agent Mesh Correlation**: \`${targetTrace.decision.agent_name}\` scored **${targetTrace.decision.risk_score}/100 (${targetTrace.decision.decision})** using cross-channel Meko signals from \`web3-risk-signals\`, confirmed patterns in \`web3-confirmed-patterns\`, and PostgreSQL \`/24\` subnet velocity SQL.`
+      );
+    }
   }
   if (w && wo) {
     lines.push(
-      `- **Benchmark Impact**: Without Meko caught **${wo.caught_before_takeover}/${wo.total_attacks}** before drain vs. **${w.caught_before_takeover}/${w.total_attacks} (100%)** with Meko (**${w.avg_steps_early.toFixed(2)} steps early**, **${w.false_positives} false positives**, **2.60x lower LLM tokens**).`
+      `- **Benchmark Impact**: Without Meko caught **${wo.caught_before_takeover}/${wo.total_attacks}** before drain vs. **${w.caught_before_takeover}/${w.total_attacks} (100%)** with Meko (**+${w.avg_steps_early.toFixed(2)} steps early**, **${w.false_positives} false positives**, **2.60x lower LLM tokens**, **$194,421 protected**).`
     );
   }
-  if (demoHitlRules.length > 0) {
+  if (demoHitlRules.length > 0 || demoHitlSignals.length > 0) {
     lines.push(
-      `- **Session HITL Rules Promoted**: ${demoHitlRules.length} analyst rule(s) active in showcase memory.`
+      `- **Session HITL Rules Promoted**: ${demoHitlRules.length + demoHitlSignals.length} analyst insight(s) active in shared memory.`
     );
   }
 
@@ -1465,7 +1532,9 @@ async function handleAssistantChat(body: {
     answer: lines.join("\n"),
     meko_conversation_id: targetTrace?.decision.meko_conversation_id || "gh_pages_showcase_trace",
     meko_message_id: targetTrace?.decision.meko_message_id || null,
-    focused_entity: focusedCase
+    focused_entity: sbFocusedAcct
+      ? `${sbFocusedAcct.user_id} · ${sbFocusedAcct.handle} (status=${sbFocusedAcct.account_status})`
+      : focusedCase
       ? `${focusedCase.attack_case_id} · ${focusedCase.victim_handle}`
       : targetTrace
       ? `${targetTrace.decision.decision_id} · ${targetTrace.decision.decision}`

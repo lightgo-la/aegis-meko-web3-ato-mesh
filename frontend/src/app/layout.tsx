@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AEGIS-MEKO | Web3 Multi-Agent ATO Defense",
+  title: "AEGIS-MEKO | Web3 Multi-Agent ATO Defense & Pre-Sign Firewall",
   description:
-    "Cross-channel Web3 Account Takeover detection powered by Rust, PostgreSQL, Claude, and Meko shared memory.",
+    "Autonomous 5-agent Web3 Account Takeover & wallet-drainer defense powered by Rust (Axum), PostgreSQL In-Context SQL, Meko Dual-Datapack self-learning memory, EIP-1193 Pre-Sign RPC Firewall, and Multi-LLM engines.",
 };
 
 export default function RootLayout({

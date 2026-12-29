@@ -46,19 +46,19 @@ const AGENTS = [
     id: "device_agent",
     label: "Device Agent",
     channel: "Browser & Wallet",
-    desc: "Wallet extension hash, spoofed fingerprint",
+    desc: "CRX SHA-256 digest, permission hooks, headless UA",
   },
   {
     id: "support_agent",
     label: "Support Agent",
     channel: "Recovery Desk",
-    desc: "2FA disable & whitelist cooldown bypass",
+    desc: "2FA/Passkey reset, whitelist bypass, urgency NLP",
   },
   {
     id: "transaction_agent",
     label: "On-Chain Tx Agent",
     channel: "Mempool & Signing",
-    desc: "Dust probes, MAX_UINT256 approve, drain exit",
+    desc: "7 ABI selectors, Permit2/Seaport/EIP-3009, probes",
   },
 ];
 

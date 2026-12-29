@@ -250,6 +250,69 @@ export function MekoTelemetryPanel({
         </div>
       </div>
 
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
+              Meko Cloud Full-Surface Integration
+            </div>
+            <h3 className="mt-0.5 text-sm font-bold text-slate-900">
+              6 Context Pillars Active Across Dual-Datapacks
+            </h3>
+          </div>
+          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+            MCP JSON-RPC + REST Telemetry
+          </span>
+        </div>
+        <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              pillar: "1. Collective Memory",
+              tools: "memory_add · memory_get_all · context_search",
+              desc: "Cross-channel risk signals & scoped [FP-CLEARED] / [PASSKEY-VERIFIED] guardrails.",
+            },
+            {
+              pillar: "2. Hybrid Knowledge Base",
+              tools: "knowledgebase_upload_document · knowledgebase_search",
+              desc: "Web3 ATO Playbook rules + exact IOC matching (ASN, CRX SHA-256, /24 subnet, spender).",
+            },
+            {
+              pillar: "3. Autonomous & HITL Learning",
+              tools: "memory_promote · selflearning_status · selflearning_verify",
+              desc: "Zero-sleep fraud-ring promotion (ATO-RING-01 -> 02..04) & analyst HITL rules.",
+            },
+            {
+              pillar: "4. Multi-Agent Conversations",
+              tools: "conversation_create · conversation_add_message",
+              desc: "Persistent dialog streams for all 4 detection agents, Threat Intel, & AI Copilot.",
+            },
+            {
+              pillar: "5. Decision Traces & Metering",
+              tools: "track_token_usage · /decision-trace · /token-savings",
+              desc: "2-minute non-engineer audit provenance & 2.60x BPE/LLM token compression.",
+            },
+            {
+              pillar: "6. Compliance Artifacts",
+              tools: "artifact_put · Multi-Format Audit Bundles",
+              desc: "1-click PDF, TXT, CSV, JSON, and XML export & archival to Meko Cloud storage.",
+            },
+          ].map((item) => (
+            <div
+              key={item.pillar}
+              className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"
+            >
+              <div className="font-bold text-slate-900">{item.pillar}</div>
+              <div className="mt-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                {item.tools}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                {item.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card text-xs">
           <div className="border-b border-slate-100 pb-3">

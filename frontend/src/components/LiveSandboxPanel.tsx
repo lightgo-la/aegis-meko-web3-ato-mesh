@@ -59,6 +59,64 @@ const PERMIT2_TYPED_DATA_PRESET = {
   },
 };
 
+const PERMIT2_SIG_TRANSFER_PRESET = {
+  domain: {
+    name: "Permit2",
+    chainId: 1,
+    verifyingContract: "0x000000000022d473030f116ddee9f6b43ac78ba3",
+  },
+  primaryType: "PermitTransferFrom",
+  message: {
+    permitted: {
+      token: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      amount:
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+    },
+    spender: DEFAULT_DRAINER_ADDR,
+    nonce: "258",
+    deadline: "4102444800",
+  },
+};
+
+const SEAPORT_DUTCH_ZERO_PRESET = {
+  domain: { name: "Seaport", version: "1.5", chainId: 1 },
+  primaryType: "OrderComponents",
+  message: {
+    offerer: "0xBb2200000000000000000000000000000000bB22",
+    offer: [
+      {
+        itemType: 2,
+        token: "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D",
+        identifierOrCriteria: "4421",
+        startAmount: "1",
+        endAmount: "1",
+      },
+    ],
+    consideration: [
+      {
+        itemType: 0,
+        startAmount: "1000000000000000000",
+        endAmount: "0",
+        recipient: "0xBb2200000000000000000000000000000000bB22",
+      },
+    ],
+    endTime: "4102444800",
+  },
+};
+
+const EIP3009_USDC_AUTH_PRESET = {
+  domain: { name: "USD Coin", version: "2", chainId: 1 },
+  primaryType: "TransferWithAuthorization",
+  message: {
+    from: "0xCc3300000000000000000000000000000000cC33",
+    to: DEFAULT_DRAINER_ADDR,
+    value: "25000000000",
+    validAfter: 0,
+    validBefore: "4102444800",
+    nonce: "0x91a2b3c4",
+  },
+};
+
 interface GuidedScenarioDef {
   id: string;
   title: string;
@@ -403,7 +461,15 @@ export function LiveSandboxPanel({
       onStatus("Live sandbox accounts reset cleanly to NORMAL.");
     });
 
-  const handleRpcInterceptPreset = (preset: "permit2" | "approve_raw" | "cold_vault") =>
+  const handleRpcInterceptPreset = (
+    preset:
+      | "permit2"
+      | "permit2_sig"
+      | "seaport_dutch"
+      | "eip3009"
+      | "approve_raw"
+      | "cold_vault"
+  ) =>
     runWithLock("Pre-Sign RPC Firewall error", async () => {
       let body: Record<string, unknown>;
       if (preset === "permit2") {
@@ -421,6 +487,60 @@ export function LiveSandboxPanel({
             wallet_extension: "MetaMask/12.8.1",
             crx_sha256: TROJAN_CRX_SHA256,
             tx_amount_usd: 24500,
+          },
+        };
+      } else if (preset === "permit2_sig") {
+        body = {
+          jsonrpc: "2.0",
+          id: 104,
+          dry_run: true,
+          method: "eth_signTypedData_v4",
+          params: [
+            "0xAa1100000000000000000000000000000000aA11",
+            PERMIT2_SIG_TRANSFER_PRESET,
+          ],
+          context: {
+            user_id: "sandbox_01",
+            ip_address: "91.214.124.42",
+            geo_city: "Bucharest",
+            geo_country: "RO",
+            is_tor_vpn: true,
+          },
+        };
+      } else if (preset === "seaport_dutch") {
+        body = {
+          jsonrpc: "2.0",
+          id: 105,
+          dry_run: true,
+          method: "eth_signTypedData_v4",
+          params: [
+            "0xBb2200000000000000000000000000000000bB22",
+            SEAPORT_DUTCH_ZERO_PRESET,
+          ],
+          context: {
+            user_id: "sandbox_02",
+            ip_address: "185.199.108.77",
+            geo_city: "Frankfurt",
+            geo_country: "DE",
+            is_tor_vpn: true,
+          },
+        };
+      } else if (preset === "eip3009") {
+        body = {
+          jsonrpc: "2.0",
+          id: 106,
+          dry_run: true,
+          method: "eth_signTypedData_v4",
+          params: [
+            "0xCc3300000000000000000000000000000000cC33",
+            EIP3009_USDC_AUTH_PRESET,
+          ],
+          context: {
+            user_id: "sandbox_03",
+            ip_address: "118.200.14.22",
+            geo_city: "Singapore",
+            geo_country: "SG",
+            is_tor_vpn: false,
           },
         };
       } else if (preset === "approve_raw") {
@@ -754,6 +874,7 @@ export function LiveSandboxPanel({
                   className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800"
                 >
                   <option value="DISABLE_2FA">DISABLE_2FA</option>
+                  <option value="DISABLE_PASSKEY">DISABLE_PASSKEY</option>
                   <option value="BYPASS_WHITELIST_COOLDOWN">
                     BYPASS_WHITELIST_COOLDOWN
                   </option>
@@ -790,6 +911,11 @@ export function LiveSandboxPanel({
                   className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800"
                 >
                   <option value="ERC20_APPROVE_MAX_UINT256">ERC20_APPROVE_MAX_UINT256</option>
+                  <option value="PERMIT2_GASLESS_APPROVAL">PERMIT2_GASLESS_APPROVAL</option>
+                  <option value="ERC721_SET_APPROVAL_FOR_ALL">ERC721_SET_APPROVAL_FOR_ALL</option>
+                  <option value="EIP3009_GASLESS_TRANSFER">EIP3009_GASLESS_TRANSFER</option>
+                  <option value="SEAPORT_ORDER_SIGNATURE">SEAPORT_ORDER_SIGNATURE</option>
+                  <option value="ERC20_TRANSFER_PROBE">ERC20_TRANSFER_PROBE</option>
                   <option value="BRIDGE_EXIT_TRANSFER">BRIDGE_EXIT_TRANSFER</option>
                   <option value="ERC20_TRANSFER">ERC20_TRANSFER</option>
                 </select>
@@ -944,12 +1070,16 @@ export function LiveSandboxPanel({
           <div>
             <div className="flex items-center gap-2 font-bold text-slate-900">
               <Code2 className="h-4 w-4 text-indigo-600" />
-              <span>EIP-1193 Pre-Sign JSON-RPC Firewall (Bytecode &amp; EIP-712 Permit2 Decoder)</span>
+              <span>
+                EIP-1193 Pre-Sign JSON-RPC Firewall (7 ABI Selectors · Permit2 · Seaport · EIP-3009)
+              </span>
             </div>
             <p className="mt-0.5 text-[11px] text-slate-600">
-              Intercepts raw <code>eth_sendTransaction</code> hex calldata and gasless{" "}
-              <code>eth_signTypedData_v4</code> Uniswap Permit2 payloads via{" "}
-              <code>POST /api/web3/intercept</code> before wallet signing.
+              Intercepts raw <code>eth_sendTransaction</code> calldata (<code>approve</code>,{" "}
+              <code>increaseAllowance</code>, DAI/EIP-2612 <code>permit</code>,{" "}
+              <code>setApprovalForAll</code>) and gasless <code>eth_signTypedData*</code> (
+              <code>Permit2</code>, <code>Seaport</code> Dutch-zero/redirect,{" "}
+              <code>EIP-3009</code> USDC) via <code>POST /api/web3/intercept</code>.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -960,6 +1090,30 @@ export function LiveSandboxPanel({
               className="rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-1.5 text-[11px] font-semibold text-rose-900 transition hover:bg-rose-100 disabled:opacity-50"
             >
               Intercept Permit2 Gasless Drain
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("permit2_sig")}
+              className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
+            >
+              Permit2 SigTransfer (Nonce Invalidate)
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("seaport_dutch")}
+              className="rounded-xl border border-fuchsia-200 bg-fuchsia-50/80 px-3 py-1.5 text-[11px] font-semibold text-fuchsia-900 transition hover:bg-fuchsia-100 disabled:opacity-50"
+            >
+              Seaport Dutch-Zero NFT Drain
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleRpcInterceptPreset("eip3009")}
+              className="rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-1.5 text-[11px] font-semibold text-sky-900 transition hover:bg-sky-100 disabled:opacity-50"
+            >
+              EIP-3009 USDC Auth (STEP_UP)
             </button>
             <button
               type="button"
